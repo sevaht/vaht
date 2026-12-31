@@ -432,6 +432,21 @@ mod tests {
     }
 
     #[test]
+    fn an_outputs_option_left_to_match_is_a_change_though_it_said_the_styles_default() {
+        let built_in = Settings::built_in_table();
+        let unsaid = Unsaid::new(&built_in, std::path::Path::new("/nonexistent"));
+        let own = file(
+            "style_options = { shading = \"soft\" }\n\
+             [outputs.DP-2]\nstyle_options = { shading = \"deep\" }\n",
+        );
+        let matching = SettingChange::unset(path("outputs.DP-2.style_options.shading"));
+        let changed = SettingOverrides::default()
+            .with(matching, &own)
+            .without_changes_back(&own, unsaid);
+        assert!(!changed.is_empty(), "it is soft now, as every output's");
+    }
+
+    #[test]
     fn a_change_back_to_what_the_profile_in_use_says_leaves_no_change() {
         let bare = file("");
         let built_in = Settings::built_in_table();

@@ -36,18 +36,17 @@ fn size_option() -> StyleOptionChoice {
 
 /// Returns the options `scope`'s style has, as the tab shows them.
 fn options(state: &State, scope: &Scope) -> StyleOptions {
-    let (_, shown) = state.look_column(scope);
-    state.style_options(&shown)
+    state.style_options(scope)
 }
 
 /// Chooses `choice` of the option `name` in `scope`'s column.
-fn choose(state: &mut State, scope: &Scope, name: &str, choice: &str) {
+fn choose(state: &mut State, scope: &Scope, name: &str, choice: Option<&str>) {
     let StyleOptions::Read(read) = options(state, scope) else {
         panic!("the options are read");
     };
     let option = read
         .into_iter()
-        .find(|option| option.name == name)
+        .find(|shown| shown.option.name == name)
         .expect("the option");
     act(state, |state| state.choose_option(scope, &option, choice));
 }
@@ -58,9 +57,9 @@ const INSTALLED: [&str; 3] = ["Adwaita", "HighContrast", "Orchis"];
 /// Returns the titles of the GTK themes offered for vaht's windows in
 /// `scope`'s column, of [`INSTALLED`].
 fn themes_offered(state: &State, scope: &Scope) -> Vec<String> {
-    let (_, shown) = state.look_column(scope);
     let installed = INSTALLED.map(str::to_owned);
-    State::dialog_themes_offered(scope, &shown, &installed)
+    state
+        .dialog_themes_offered(scope, &installed)
         .into_iter()
         .map(|theme| {
             theme
@@ -182,11 +181,44 @@ fn a_styles_options_are_asked_for_once_and_a_choice_of_one_is_sent() {
     ));
     link.sent.borrow_mut().clear();
     act(&mut state, |_| {});
-    choose(&mut state, &everywhere(), "size", "large");
+    choose(&mut state, &everywhere(), "size", Some("large"));
     assert_eq!(
         edits_sent(&link),
         [set("style_options.size", json!("large"))]
     );
+}
+
+#[test]
+fn an_outputs_own_look_matches_the_default_in_each_option_until_it_is_chosen() {
+    let mut told = reading(&json!({}));
+    told.settings.current_look = serde_json::from_value(json!({
+        "style": "dark",
+        "style_options": { "size": "large" },
+        "outputs": { "HDMI-A-1": { "style": "dark" } },
+    }))
+    .expect("the test's JSON has the type's shape");
+    let (mut state, link) = window_reading(
+        told,
+        [Update::StyleOptions(
+            "dark".to_owned(),
+            Ok(vec![size_option()]),
+        )],
+    );
+    let own = on_output("HDMI-A-1");
+    let StyleOptions::Read(read) = options(&state, &own) else {
+        panic!("the options are read");
+    };
+    assert_eq!(read[0].option.chosen, "large", "the Default's");
+    assert_eq!(read[0].own_choice(), None);
+    choose(&mut state, &own, "size", None);
+    assert_eq!(edits_sent(&link), [], "it matches already");
+    // The style's default is another choice than matching.
+    choose(&mut state, &own, "size", Some("small"));
+    let size = "outputs.HDMI-A-1.style_options.size";
+    assert_eq!(edits_sent(&link), [set(size, json!("small"))]);
+    link.sent.borrow_mut().clear();
+    choose(&mut state, &own, "size", None);
+    assert_eq!(edits_sent(&link), [ConfigEdit::Unset { path: key(size) }]);
 }
 
 #[test]
@@ -209,7 +241,7 @@ fn an_output_is_given_a_style_of_its_own_and_marked_in_the_picture() {
     });
     assert_eq!(
         edits_sent(&link),
-        [set("outputs.HDMI-A-1", json!({ "style": "dark" }))]
+        [set("outputs.HDMI-A-1.style", json!("dark"))]
     );
     let mut told = reading(&json!({}));
     told.settings.current_look.outputs = [(
@@ -304,8 +336,8 @@ fn an_options_default_is_written_out_where_the_profile_writes_it_out() {
         )],
     );
     act(&mut state, |state| state.choose_profile(Some("single")));
-    choose(&mut state, &everywhere(), "size", "large");
+    choose(&mut state, &everywhere(), "size", Some("large"));
     assert_eq!(state.unsaved_list(), "style");
-    choose(&mut state, &everywhere(), "size", "small");
+    choose(&mut state, &everywhere(), "size", Some("small"));
     assert_eq!(state.unsaved_list(), "");
 }

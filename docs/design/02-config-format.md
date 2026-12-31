@@ -1333,7 +1333,13 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     list (the styles there are) and a list for each option that style
     declares, under its group's heading, with **Reset options to the style's own**. A
     column without a look of its own says which it shows; its "Own style"
-    gives it a copy. Choosing another style drops the last one's choices of
+    gives it one of the same style, whose every option matches the wider
+    look's until it is chosen. Each list there begins with that, and what it
+    comes to ("Match default (graphite)"); a font has a **Match default**
+    check box beside its button; and the button above them is **Match default
+    in every option**. For an output on a workspace, what it matches may be
+    the output's own ("Match DP-2") or the workspace's ("Match workspace 2").
+    Choosing another style drops the last one's choices of
     options. The picture marks the outputs with a look of their own. A
     style's options are read once; when vaht reloads its configuration they
     are read again, and if a style's file changed, its column says so with
@@ -1814,11 +1820,25 @@ style = "light"
 style = "mine"
 ```
 
-Each is a whole choice: a style left out of it is `default`. **An output's own
-choice comes first.** An output shows its own for the workspace, else its own
-usual one, and only without either, every output's for the workspace, else the
-common one. So `DP-2` above stays `light` on every workspace but 2. An output
-given only `workspaces` shows every output's choices on the others.
+**An output's own choice comes first.** An output shows its own for the
+workspace, else its own usual one, and only without either, every output's for
+the workspace, else the common one. So `DP-2` above stays `light` on every
+workspace but 2. An output given only `workspaces` shows every output's choices
+on the others.
+
+**A choice says only what differs.** What it leaves out (the style, an option,
+`dialog_theme`) is as the next in that order has it, so
+
+```toml
+style_options = { font = "Adwaita Sans", shading = "deep" }
+[outputs.DP-2]
+style_options = { palette = "crimson" }
+```
+
+gives `DP-2` the font and the shading too, and changing either for every output
+changes it there. Options are the style's that declares them, so a choice of
+another style than the next one's takes none from it. An option a choice names is
+its own, the style's default included.
 
 A window has the look of the output showing the most of it and of *its own*
 workspace (one on every workspace, of the one shown), so switching workspaces
@@ -1835,9 +1855,11 @@ named on each workspace named instead.
 
 The `styles` list begins with check boxes for the menu's output ("Only this
 output", with several outputs) and the workspace shown ("Only this
-workspace", with several workspaces). Ticking one copies the look in effect to
-a choice of its own; with both ticked, that is the output's choice for the
-workspace. The list's choices and options change whichever choice is shown.
+workspace", with several workspaces). Ticking one makes a choice of its own of
+the style in effect, which matches the wider one in the rest; with both ticked,
+that is the output's choice for the workspace. The list's choices and options
+change whichever choice is shown, and each option of one not every output's can
+be put back to "Match default".
 Unticking the output takes away all its choices; unticking the workspace, the
 one shown. Like any menu choice, these are changes in place until
 `save-settings`.
@@ -1875,7 +1897,7 @@ has them; a theme's name (`Adwaita`,
 `HighContrast`, or the name of a theme with a `gtk-4.<minor>` directory in
 `~/.local/share/themes`, `~/.themes` or `/usr/share/themes`) is that theme,
 for vaht's windows alone. The Style tab lists those GTK 4 can use. A
-workspace's or output's look that says nothing of it has every output's. An
+workspace's or output's look that says nothing of it has the wider one's. An
 open window follows changes.
 
 ### 10.5 Options: choices a style lets people make
@@ -1943,7 +1965,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
   sorted by name, each with its default choice first.
 - **Choosing.** `settings.toml`'s `style_options = { palette = "blue", taskbar_size =
   "large" }` makes a choice for each option it names; an option left out has its
-  default. `set-setting style_options.palette blue` (and the `style-options` menu
+  default (in an output's or a workspace's look, the wider one's choice, §10.4). `set-setting style_options.palette blue` (and the `style-options` menu
   list, a submenu of choices for each option of the style in use, the one in
   effect checked, which leaves the menus open as `styles` does) change it in
   place until `save-settings`. `vaht config files` lists each option's choices,

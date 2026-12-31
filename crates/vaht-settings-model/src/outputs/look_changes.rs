@@ -4,9 +4,9 @@
 //! also made to the look a profile not in use is to carry ([`apply`]).
 //!
 //! The look of a [`Scope`] is at [`Scope::look_key`]: every output's is the
-//! file's own `style` and `style_options`. Giving a scope one of its own
-//! copies the style and options it shows now, and taking it away puts the
-//! scope back to what it would show without.
+//! file's own `style` and `style_options`. Giving a scope one of its own names
+//! the style it shows now, and what it does not say matches the wider ones;
+//! taking it away puts the scope back to what it would show without.
 
 use vaht_ipc::{
     ConfigEdit, ConfigPath, DialogTheme, Look, LookChoice, Scope, Scoped, StyleOptionChoice,
@@ -24,13 +24,15 @@ pub enum LookChange {
     Option {
         /// The option.
         name: String,
-        /// The choice; none for the style's default, which is not written.
+        /// The choice; none to say nothing of it, which has every output's at
+        /// the style's default and a narrower scope's match a wider one.
         choice: Option<String>,
     },
-    /// Every option is as the style says.
+    /// Nothing is said of any option: every output's are as the style says, and
+    /// a narrower scope's match a wider one's.
     ResetOptions,
-    /// vaht's own windows are drawn in this GTK theme; none for as every
-    /// output's are, which for every output is the desktop's.
+    /// vaht's own windows are drawn in this GTK theme; none for as a wider
+    /// scope's are, which for every output is the desktop's.
     DialogTheme(Option<DialogTheme>),
 }
 
@@ -114,22 +116,77 @@ pub fn apply(look: &Look, edits: &[ConfigEdit]) -> Result<Look, String> {
     edit_value::apply(look, edits, |parts| Look::is_key(parts).then_some(parts))
 }
 
-/// Returns the options of a style, `options`, each with the choice `choice`
-/// makes of it.
+/// An option of a style as a scope's look has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownOption {
+    /// The option, with the choice in effect there.
+    pub option: StyleOptionChoice,
+    /// What it can match in a wider scope; none for every output's.
+    pub matched: Option<MatchedOption>,
+}
+
+/// What an option matches where a scope's look says nothing of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchedOption {
+    /// What to call matching it: `Match default`.
+    pub title: String,
+    /// The choice it then has.
+    pub choice: String,
+    /// Whether it is left to match.
+    pub is_in_use: bool,
+}
+
+impl ShownOption {
+    /// Returns the choice the look itself makes, none where it is left to match
+    /// a wider one.
+    #[must_use]
+    pub fn own_choice(&self) -> Option<&str> {
+        let is_matching = self
+            .matched
+            .as_ref()
+            .is_some_and(|matched| matched.is_in_use);
+        (!is_matching).then_some(self.option.chosen.as_str())
+    }
+
+    /// Returns whether the look has it otherwise than one that says nothing.
+    #[must_use]
+    pub fn is_chosen(&self) -> bool {
+        match &self.matched {
+            Some(matched) => !matched.is_in_use,
+            None => self.option.chosen != self.option.default,
+        }
+    }
+}
+
+/// Returns the options of a style, `options`, each as `look` has it for
+/// `scope`.
 ///
-/// Its default where it makes none, or one the option does not take.
+/// Its default where nothing makes a choice of it, or one the option does not
+/// take.
 #[must_use]
-pub fn as_chosen(options: &[StyleOptionChoice], choice: &LookChoice) -> Vec<StyleOptionChoice> {
+pub fn as_shown(options: &[StyleOptionChoice], look: &Look, scope: &Scope) -> Vec<ShownOption> {
+    let chosen = |choice: &LookChoice, option: &StyleOptionChoice| {
+        choice
+            .style_options
+            .get(&option.name)
+            .filter(|chosen| option.kind.takes(chosen, &option.choices))
+            .unwrap_or(&option.default)
+            .clone()
+    };
+    let shown = look.resolved(scope);
+    let matched = look.matched_by(scope);
     options
         .iter()
-        .map(|option| StyleOptionChoice {
-            chosen: choice
-                .style_options
-                .get(&option.name)
-                .filter(|chosen| option.kind.takes(chosen, &option.choices))
-                .unwrap_or(&option.default)
-                .clone(),
-            ..option.clone()
+        .map(|option| ShownOption {
+            option: StyleOptionChoice {
+                chosen: chosen(&shown, option),
+                ..option.clone()
+            },
+            matched: matched.as_ref().map(|matched| MatchedOption {
+                title: matched.title(),
+                choice: chosen(&matched.choice, option),
+                is_in_use: matched.is_matching(&option.name),
+            }),
         })
         .collect()
 }
@@ -149,40 +206,16 @@ pub fn says_option(look: &Look, scope: &Scope, name: &str) -> bool {
         .is_some()
 }
 
-/// Returns the edits that give `scope` a look of its own, a copy of `shown`.
+/// Returns the edit that gives `scope` a look of its own, in the style it
+/// shows, `shown`.
+///
+/// It looks as before, and matches the wider ones in all else.
 #[must_use]
-pub fn give(scope: &Scope, shown: &LookChoice, look: &Look) -> Vec<ConfigEdit> {
-    let style = shown
-        .style
-        .clone()
-        .unwrap_or_else(|| LookChoice::DEFAULT_STYLE.to_owned());
-    let options: serde_json::Map<String, serde_json::Value> = shown
-        .style_options
-        .iter()
-        .map(|(option, choice)| (option.clone(), serde_json::Value::from(choice.clone())))
-        .collect();
-    let set = |rest: &[&str], value: serde_json::Value| ConfigEdit::Set {
-        path: path(scope, rest),
-        value,
-    };
-    // The workspaces' looks are in the table: only the usual one is written,
-    // a key at a time.
-    if look.shares_table_with_workspaces(scope) {
-        let mut edits = vec![set(&["style"], serde_json::Value::from(style))];
-        if !options.is_empty() {
-            edits.push(set(&["style_options"], serde_json::Value::Object(options)));
-        }
-        return edits;
+pub fn give(scope: &Scope, shown: &LookChoice) -> ConfigEdit {
+    ConfigEdit::Set {
+        path: path(scope, &["style"]),
+        value: serde_json::Value::from(shown.style_name()),
     }
-    let mut choice = serde_json::Map::new();
-    choice.insert("style".to_owned(), serde_json::Value::from(style));
-    if !options.is_empty() {
-        choice.insert(
-            "style_options".to_owned(),
-            serde_json::Value::Object(options),
-        );
-    }
-    vec![set(&[], serde_json::Value::Object(choice))]
 }
 
 /// Returns the edits that take away the look of its own `scope` has.
@@ -222,20 +255,21 @@ mod tests {
     }
 
     #[test]
-    fn a_scope_given_its_own_look_copies_the_shown_one_and_taking_it_away_falls_back() {
+    fn a_scope_given_its_own_look_names_the_shown_style_and_taking_it_away_falls_back() {
         let before = look(json!({ "style": "dark", "style_options": { "accent": "blue" } }));
         let dp2 = Scope::output("DP-2");
         let shown = before.shown_on("DP-2", None).choice;
-        let given = apply(&before, &give(&dp2, &shown, &before))
-            .expect("the test's change suits the settings");
+        let given =
+            apply(&before, &[give(&dp2, &shown)]).expect("the test's change suits the settings");
         assert_eq!(
             given.outputs["DP-2"].usual(),
             Some(LookChoice {
                 style: Some("dark".to_owned()),
-                style_options: [("accent".to_owned(), "blue".to_owned())].into(),
+                style_options: [].into(),
                 dialog_theme: None,
             })
         );
+        assert_eq!(given.shown_on("DP-2", None).choice, shown, "as it was");
         assert!(given.has_own(&dp2));
         let taken =
             apply(&given, &take_away(&dp2, &given)).expect("the test's change suits the settings");
@@ -249,8 +283,8 @@ mod tests {
         }));
         let dp2 = Scope::output("DP-2");
         let shown = before.shown_on("DP-2", None).choice;
-        let given = apply(&before, &give(&dp2, &shown, &before))
-            .expect("the test's change suits the settings");
+        let given =
+            apply(&before, &[give(&dp2, &shown)]).expect("the test's change suits the settings");
         assert_eq!(given.outputs["DP-2"].style.as_deref(), Some("default"));
         assert_eq!(given.outputs["DP-2"].workspaces.len(), 1, "kept");
         let taken =
@@ -313,20 +347,15 @@ mod tests {
             choices: vec!["small".to_owned(), "large".to_owned()],
             groups: [].into(),
         };
-        let choice = LookChoice {
-            style: None,
-            style_options: [
-                ("size".to_owned(), "large".to_owned()),
-                ("gap".to_owned(), "huge".to_owned()),
-            ]
-            .into(),
-            dialog_theme: None,
-        };
-        let chosen: Vec<String> =
-            as_chosen(&[option("size"), option("gap"), option("pad")], &choice)
-                .into_iter()
-                .map(|option| option.chosen)
-                .collect();
+        let look = look(json!({ "style_options": { "size": "large", "gap": "huge" } }));
+        let chosen: Vec<String> = as_shown(
+            &[option("size"), option("gap"), option("pad")],
+            &look,
+            &Scope::default(),
+        )
+        .into_iter()
+        .map(|shown| shown.option.chosen)
+        .collect();
         assert_eq!(chosen, ["large", "small", "small"], "huge is not offered");
     }
 
@@ -343,13 +372,26 @@ mod tests {
             choices: vec!["DejaVu Sans".to_owned()],
             groups: [].into(),
         };
-        let choice = LookChoice {
-            style: None,
-            style_options: [("font".to_owned(), "Adwaita Sans".to_owned())].into(),
-            dialog_theme: None,
-        };
-        let shown = as_chosen(&[font], &choice);
-        assert_eq!(shown[0].chosen, "Adwaita Sans", "though it is not listed");
+        let look = look(json!({
+            "style_options": { "font": "Adwaita Sans" },
+            "outputs": { "DP-2": { "style_options": { "font": "Serif" } } },
+        }));
+        let shown = as_shown(&[font], &look, &Scope::default());
+        assert_eq!(
+            shown[0].option.chosen, "Adwaita Sans",
+            "though it is not listed"
+        );
+        assert_eq!(shown[0].matched, None, "every output's matches nothing");
+        let shown = as_shown(&[shown[0].option.clone()], &look, &Scope::output("DP-2"));
+        assert_eq!(shown[0].own_choice(), Some("Serif"));
+        assert_eq!(
+            shown[0].matched,
+            Some(MatchedOption {
+                title: "Match default".to_owned(),
+                choice: "Adwaita Sans".to_owned(),
+                is_in_use: false,
+            })
+        );
     }
 
     #[test]
@@ -402,8 +444,8 @@ mod tests {
         let before = look(json!({ "dialog_theme": "Adwaita" }));
         let dp2 = Scope::output("DP-2");
         let shown = before.shown_on("DP-2", None).choice;
-        let given = apply(&before, &give(&dp2, &shown, &before))
-            .expect("the test's change suits the settings");
+        let given =
+            apply(&before, &[give(&dp2, &shown)]).expect("the test's change suits the settings");
         assert_eq!(given.outputs["DP-2"].dialog_theme, None);
         let chosen = LookChange::DialogTheme(Some(named("HighContrast")));
         let contrast =

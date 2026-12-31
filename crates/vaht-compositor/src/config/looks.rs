@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use vaht_ipc::{Look, LookChoice, Scope, Scoped, ScopedChoice, WorkspaceNumber};
+use vaht_ipc::{Look, LookChoice, Scope, Scoped, WorkspaceNumber};
 use vaht_ui::Style;
 
 /// Which of the [`Looks`]' styles; the default is every output's.
@@ -22,7 +22,8 @@ pub(crate) struct Looks {
     styles: Vec<Style>,
     /// The choices the styles were read for.
     look: Look,
-    /// Which style each choice of `look` is.
+    /// Which style each output with choices of its own, and every other, has on
+    /// each workspace some choice is for, and on the rest.
     scope_to_id: BTreeMap<Scope, LookId>,
     /// The workspace shown, which chrome (the taskbar, menus) is styled for;
     /// none before one is.
@@ -32,13 +33,13 @@ pub(crate) struct Looks {
 impl Looks {
     /// Returns the name of the style `choice` chooses.
     pub(crate) fn style_name(choice: &LookChoice) -> &str {
-        choice.style.as_deref().unwrap_or(Style::DEFAULT_NAME)
+        choice.style_name()
     }
 
-    /// Reads the style of every choice `look` makes, `read` once per distinct
-    /// choice.
+    /// Reads the style shown wherever `look` makes a choice, `read` once per
+    /// distinct one.
     ///
-    /// `read` is told the scope a choice is first made for.
+    /// `read` is told the scope it is first shown for, the widest first.
     ///
     /// # Errors
     ///
@@ -50,7 +51,8 @@ impl Looks {
         let mut styles = Vec::new();
         let mut choices: Vec<LookChoice> = Vec::new();
         let mut scope_to_id = BTreeMap::new();
-        for ScopedChoice { scope, choice } in look.choices() {
+        for scope in Self::told_apart(&look) {
+            let choice = look.resolved(&scope);
             let index = if let Some(index) = choices.iter().position(|known| *known == choice) {
                 index
             } else {
@@ -66,6 +68,26 @@ impl Looks {
             scope_to_id,
             shown: None,
         })
+    }
+
+    /// Returns every scope that may look unlike the others, each wider one
+    /// before those it holds.
+    ///
+    /// An output's choice matches every output's of a workspace where it says
+    /// nothing, so it may look otherwise there with no choice for it.
+    fn told_apart(look: &Look) -> Vec<Scope> {
+        let workspaces: Vec<Option<WorkspaceNumber>> = std::iter::once(None)
+            .chain(look.workspaces_with_own().into_iter().map(Some))
+            .collect();
+        std::iter::once(None)
+            .chain(look.outputs.keys().cloned().map(Some))
+            .flat_map(|output| {
+                workspaces.iter().map(move |&workspace| Scope {
+                    output: output.clone(),
+                    workspace,
+                })
+            })
+            .collect()
     }
 
     /// Returns every output looking as `style`.
@@ -93,8 +115,15 @@ impl Looks {
     /// Returns which look the output `connector` has on `workspace`; none is
     /// a workspace without choices of its own.
     pub(crate) fn id_for(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> LookId {
-        let scope = self.look.shown_on(connector, workspace).scope;
-        self.scope_to_id.get(&scope).copied().unwrap_or_default()
+        let there = Scope {
+            output: Some(connector.to_owned()),
+            workspace,
+        };
+        there
+            .widening()
+            .iter()
+            .find_map(|scope| self.scope_to_id.get(scope).copied())
+            .unwrap_or_default()
     }
 
     /// Returns which look the output `connector` has now.
@@ -180,5 +209,33 @@ mod tests {
             "its own, whatever the workspace"
         );
         assert!(!looks.show(two), "no change");
+    }
+
+    #[test]
+    fn an_output_of_its_own_look_follows_every_outputs_choices_for_a_workspace() {
+        let two = WorkspaceNumber::new(NonZeroUsize::new(2).expect("the number is not zero"));
+        let look: Look = serde_json::from_value(serde_json::json!({
+            "style_options": { "font": "Adwaita Sans" },
+            "workspace_styles": { "2": { "style_options": { "font": "Serif" } } },
+            "outputs": { "DP-2": { "style_options": { "palette": "crimson" } } },
+        }))
+        .expect("the test's JSON has the type's shape");
+        let mut read = Vec::new();
+        let looks = Looks::read(look, |_, choice| {
+            read.push(choice.style_options.clone());
+            Ok::<_, Infallible>(Style::built_in())
+        })
+        .expect("nothing fails");
+        let options_on = |connector: &str, workspace| {
+            let options = &read[looks.id_for(connector, workspace).0];
+            (
+                options["font"].as_str(),
+                options.get("palette").map(String::as_str),
+            )
+        };
+        assert_eq!(options_on("DP-1", None), ("Adwaita Sans", None));
+        assert_eq!(options_on("DP-1", Some(two)), ("Serif", None));
+        assert_eq!(options_on("DP-2", None), ("Adwaita Sans", Some("crimson")));
+        assert_eq!(options_on("DP-2", Some(two)), ("Serif", Some("crimson")));
     }
 }

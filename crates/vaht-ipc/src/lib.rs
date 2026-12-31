@@ -48,7 +48,7 @@ pub use descriptions::{
 pub use dialog::DialogTheme;
 pub use interface::InterfaceSettings;
 #[doc(inline)]
-pub use look::{Look, LookChoice, OutputLook};
+pub use look::{Look, LookChoice, MatchedLook, OutputLook};
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
     ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent,

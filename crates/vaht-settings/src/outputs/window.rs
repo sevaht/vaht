@@ -39,6 +39,7 @@ mod layout_tab;
 mod profile_tab;
 mod prompts;
 mod scoped;
+mod style_options;
 mod style_tab;
 mod taskbar_buttons;
 mod top_bar;

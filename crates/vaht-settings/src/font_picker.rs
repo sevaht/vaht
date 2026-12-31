@@ -53,6 +53,12 @@ impl FontPicker {
         &self.button
     }
 
+    /// Returns the family the button says, if it says one.
+    pub(crate) fn family(&self) -> Option<String> {
+        let font = self.button.font_desc()?;
+        font.family().map(Into::into)
+    }
+
     /// Returns what says that the font is not installed, to place after the
     /// button.
     pub(crate) const fn missing(&self) -> &gtk::Label {
@@ -62,11 +68,7 @@ impl FontPicker {
     /// Shows the font `family`.
     pub(crate) fn show(&self, family: &str) {
         family.clone_into(&mut self.shown.borrow_mut());
-        let is_said = self
-            .button
-            .font_desc()
-            .and_then(|font| font.family())
-            .is_some_and(|said| said == family);
+        let is_said = self.family().is_some_and(|said| said == family);
         if !is_said {
             let mut font = pango::FontDescription::new();
             font.set_family(family);

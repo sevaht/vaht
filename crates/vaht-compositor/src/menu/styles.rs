@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use vaht_ipc::{LookChoice, Scope, StyleOptionKind, WorkspaceNumber};
+use vaht_ipc::{LookChoice, MatchedLook, Scope, StyleOptionKind, WorkspaceNumber};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
 use crate::config::options::ListedOption;
@@ -23,6 +23,9 @@ pub(crate) struct StyleChoices {
     pub(crate) options: Vec<ListedOption>,
     /// What a choice changes.
     pub(crate) scope: Scope,
+    /// What that matches where it says nothing; none for every output's, which
+    /// matches nothing.
+    pub(crate) matched: Option<MatchedLook>,
     /// The connector of the output the menu is on, if it is offered a look of
     /// its own.
     ///
@@ -30,9 +33,6 @@ pub(crate) struct StyleChoices {
     pub(crate) output: Option<String>,
     /// The workspace shown, if it is offered one likewise.
     pub(crate) workspace: Option<WorkspaceNumber>,
-    /// That output's choices for workspaces, which giving it a usual one
-    /// keeps.
-    pub(crate) kept_workspaces: BTreeMap<WorkspaceNumber, LookChoice>,
 }
 
 impl StyleChoices {
@@ -91,7 +91,7 @@ impl StyleChoices {
     /// Returns the check box giving the output `connector` a look of its own,
     /// or taking that away.
     ///
-    /// The look is a copy of the one it has.
+    /// The look is of the style it has, and matches the wider one in the rest.
     fn own_output_item(&self, connector: &str) -> MenuItem {
         let has_own = self.scope.output.is_some();
         let change = if has_own {
@@ -102,8 +102,7 @@ impl StyleChoices {
                 output: Some(connector.to_owned()),
                 workspace: self.scope.workspace,
             };
-            SettingChange::giving(&scope, &self.look, &self.kept_workspaces)
-                .expect("an output's choice is its own")
+            SettingChange::of_style(&scope, Looks::style_name(&self.look))
         };
         Self::own_item(format!("Only this output ({connector})"), change, has_own)
     }
@@ -121,8 +120,7 @@ impl StyleChoices {
                 output: self.scope.output.clone(),
                 workspace: Some(number),
             };
-            SettingChange::giving(&scope, &self.look, &self.kept_workspaces)
-                .expect("a workspace's choice is its own")
+            SettingChange::of_style(&scope, Looks::style_name(&self.look))
         };
         Self::own_item(format!("Only this workspace ({number})"), change, has_own)
     }
@@ -135,6 +133,28 @@ impl StyleChoices {
             mark: Some(is_checked),
             icon: None,
         }
+    }
+
+    /// Returns the item leaving `option` to match a wider choice, checked while
+    /// it does; none for every output's.
+    fn matching_item(&self, option: &ListedOption) -> Option<MenuItem> {
+        let matched = self.matched.as_ref()?;
+        Some(MenuItem::Choice {
+            label: matched.title(),
+            choice: Self::change(
+                SettingChange::matching_style_option(&self.scope, &option.name)
+                    .expect("the options listed are named"),
+            ),
+            mark: Some(self.is_matching(option)),
+            icon: None,
+        })
+    }
+
+    /// Returns whether `option` is left to match a wider choice.
+    fn is_matching(&self, option: &ListedOption) -> bool {
+        self.matched
+            .as_ref()
+            .is_some_and(|matched| matched.is_matching(&option.name))
     }
 
     /// Returns `option` as a checkbox, if it says what to call one and has two
@@ -168,13 +188,15 @@ impl StyleChoices {
     /// Returns `option`, a font, as a submenu: the style's own, the one chosen
     /// if it is another, and the window that picks any there is.
     fn font_submenu(&self, option: &ListedOption) -> MenuItem {
+        let is_matching = self.is_matching(option);
         let item_of = |family: &String| MenuItem::Choice {
             label: family.clone(),
             choice: self.option_choice(option, family),
-            mark: Some(*family == option.chosen),
+            mark: Some(!is_matching && *family == option.chosen),
             icon: None,
         };
-        let mut items = vec![item_of(&option.default), MenuItem::Separator];
+        let mut items: Vec<MenuItem> = self.matching_item(option).into_iter().collect();
+        items.extend([item_of(&option.default), MenuItem::Separator]);
         if option.chosen != option.default {
             items.push(item_of(&option.chosen));
         }
@@ -192,16 +214,17 @@ impl StyleChoices {
 
     /// Returns `option` as a submenu of its choices, the one in effect checked.
     ///
-    /// The default is first, a line under it, then the choices in no group,
-    /// then a submenu for each group.
+    /// What matches a wider choice is first, then the default, a line under
+    /// it, then the choices in no group, then a submenu for each group.
     fn option_submenu(&self, option: &ListedOption) -> MenuItem {
         if option.kind == StyleOptionKind::Font {
             return self.font_submenu(option);
         }
+        let is_matching = self.is_matching(option);
         let item_of = |choice: &String| MenuItem::Choice {
             label: vaht_ipc::choice_title(choice),
             choice: self.option_choice(option, choice),
-            mark: Some(*choice == option.chosen),
+            mark: Some(!is_matching && *choice == option.chosen),
             icon: None,
         };
         let mut choices: Vec<MenuItem> = Vec::new();
@@ -222,6 +245,7 @@ impl StyleChoices {
         if choices.len() > 1 {
             choices.insert(1, MenuItem::Separator);
         }
+        choices.splice(0..0, self.matching_item(option));
         MenuBuilder::submenu_of(option.title(), choices)
     }
 
@@ -244,7 +268,7 @@ impl StyleChoices {
     /// it and no group (each its own, so checking one never changes another),
     /// then a submenu for each of the other options, and one for each group,
     /// which holds its options (checkboxes among them), then an item putting
-    /// every option back to its default.
+    /// every option back to its default, or to match a wider choice.
     pub(super) fn options(&self) -> Vec<MenuItem> {
         if self.options.is_empty() {
             return vec![MenuItem::Inert {
@@ -279,7 +303,10 @@ impl StyleChoices {
         items.extend(plain);
         items.push(MenuItem::Separator);
         items.push(MenuItem::Choice {
-            label: "Reset options to the style's own".to_owned(),
+            label: self.matched.as_ref().map_or_else(
+                || "Reset options to the style's own".to_owned(),
+                |matched| format!("{} in every option", matched.title()),
+            ),
             choice: Self::change(SettingChange::resetting_options(&self.scope)),
             mark: None,
             icon: None,
@@ -638,6 +665,61 @@ mod tests {
     }
 
     #[test]
+    fn an_output_of_its_own_look_can_match_every_outputs_in_each_option() {
+        let option = |name: &str, kind| ListedOption {
+            name: name.to_owned(),
+            kind,
+            label: None,
+            checkbox: None,
+            checked: None,
+            group: None,
+            default: "plain".to_owned(),
+            chosen: "fancy".to_owned(),
+            choices: vec!["plain".to_owned(), "fancy".to_owned()],
+            groups: BTreeMap::new(),
+        };
+        let items = StyleChoices {
+            options: vec![
+                option("font", StyleOptionKind::Font),
+                option("palette", StyleOptionKind::Listed),
+            ],
+            scope: Scope::output("DP-1"),
+            matched: Some(MatchedLook {
+                scope: Scope::default(),
+                choice: LookChoice::default(),
+                own_options: ["palette".to_owned()].into(),
+            }),
+            ..StyleChoices::default()
+        }
+        .options();
+        let checked = |item: &MenuItem| -> Vec<String> {
+            let MenuItem::Submenu { menu, .. } = item else {
+                panic!("an option: {item:?}");
+            };
+            menu.items
+                .iter()
+                .filter_map(|item| match item {
+                    MenuItem::Choice {
+                        label,
+                        mark: Some(true),
+                        ..
+                    } => Some(label.clone()),
+                    MenuItem::Choice { .. }
+                    | MenuItem::Submenu { .. }
+                    | MenuItem::Inert { .. }
+                    | MenuItem::Separator => None,
+                })
+                .collect()
+        };
+        assert_eq!(checked(&items[0]), ["Match default"], "the font");
+        assert_eq!(checked(&items[1]), ["fancy"], "the palette");
+        let Some(MenuItem::Choice { label, .. }) = items.last() else {
+            panic!("the last matches in every option: {items:?}");
+        };
+        assert_eq!(label, "Match default in every option");
+    }
+
+    #[test]
     fn an_output_with_a_look_of_its_own_gets_the_choices_made_on_it() {
         let own = StyleChoices {
             names: vec!["dark".to_owned()],
@@ -695,19 +777,19 @@ mod tests {
             };
             (action.to_string(), *mark)
         };
-        // With neither, each box copies the look for itself.
+        // With neither, each box names the style for itself.
         let items = offered(Scope::default()).styles();
         assert_eq!(
             changed(&items[0]),
             (
-                "set-setting outputs.DP-1 { style = \"default\" }".to_owned(),
+                "set-setting outputs.DP-1.style \"default\"".to_owned(),
                 Some(false)
             )
         );
         assert_eq!(
             changed(&items[1]),
             (
-                "set-setting workspace_styles.2 { style = \"default\" }".to_owned(),
+                "set-setting workspace_styles.2.style \"default\"".to_owned(),
                 Some(false)
             )
         );
@@ -715,7 +797,7 @@ mod tests {
         let items = offered(Scope::output("DP-1")).styles();
         assert_eq!(
             changed(&items[1]).0,
-            "set-setting outputs.DP-1.workspaces.2 { style = \"default\" }"
+            "set-setting outputs.DP-1.workspaces.2.style \"default\""
         );
         // With the workspace's, unticking takes it away.
         let both = Scope {

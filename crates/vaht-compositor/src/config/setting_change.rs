@@ -8,12 +8,9 @@ use std::fmt;
 use std::path::Path;
 
 use vaht_ipc::interface::InterfaceKey;
-use vaht_ipc::{
-    ConfigEdit, ConfigPath, InterfaceSettings, Look, LookChoice, OutputLook, Scope, Wallpapers,
-    WorkspaceNumber,
-};
+use vaht_ipc::{ConfigEdit, ConfigPath, InterfaceSettings, Look, Scope, Wallpapers};
 
-use super::{Looks, Settings, Style, StyleFile, schema};
+use super::{Settings, Style, StyleFile, schema};
 
 /// What a setting is where nothing says it.
 #[derive(Debug, Clone, Copy)]
@@ -34,22 +31,22 @@ impl<'config> Unsaid<'config> {
         }
     }
 
-    /// Returns whether `said`, at `key` of `table`, is what the style named
-    /// there has for it unsaid.
+    /// Returns whether `said`, at `key` of `table`, is what every output's style
+    /// has for it unsaid.
     ///
     /// A choice of a style option that is its default, or a table of such
-    /// choices.
+    /// choices. An output's or a workspace's choice, unsaid, matches a wider
+    /// one instead.
     fn is_style_default(&self, key: &[String], table: &toml::Table, said: &toml::Value) -> bool {
         const OPTIONS: &str = "style_options";
-        let (look, option) = match key {
-            [look @ .., options] if options == OPTIONS => (look, None),
-            [look @ .., options, option] if options == OPTIONS => (look, Some(option)),
+        let option = match key {
+            [options] if options == OPTIONS => None,
+            [options, option] if options == OPTIONS => Some(option),
             _ => return false,
         };
-        let name = look
-            .iter()
-            .try_fold(table, |table, part| table.get(part)?.as_table())
-            .and_then(|look| look.get("style")?.as_str())
+        let name = table
+            .get("style")
+            .and_then(toml::Value::as_str)
             .unwrap_or(Style::DEFAULT_NAME);
         let Ok(style) = StyleFile::load(self.directory, name, &BTreeMap::new()) else {
             return false;
@@ -193,31 +190,6 @@ impl SettingChange {
         self.key.parts().iter().eq(key.iter())
     }
 
-    /// Returns the change giving `scope` a choice of its own, at first
-    /// `look`. An output's choices for workspaces, `kept`, stay in its table.
-    ///
-    /// None for every output, whose choice is not one of its own: its
-    /// settings stand at the top of the file.
-    pub(crate) fn giving(
-        scope: &Scope,
-        look: &LookChoice,
-        kept: &BTreeMap<WorkspaceNumber, LookChoice>,
-    ) -> Option<Self> {
-        let own = OutputLook {
-            style: Some(Looks::style_name(look).to_owned()),
-            style_options: look.style_options.clone(),
-            // Its own starts as every output's.
-            dialog_theme: None,
-            // A workspace's choice is a table of its own, with none in it.
-            workspaces: match scope.workspace {
-                Some(_) => BTreeMap::new(),
-                None => kept.clone(),
-            },
-        };
-        let value = toml::Value::try_from(own).expect("a look is tables of strings");
-        Some(Self::set(scope.look_key(&[])?, &value))
-    }
-
     /// Returns the change taking `scope`'s own choice away; none for every
     /// output, whose choice is always there.
     pub(crate) fn taking_away(scope: &Scope) -> Option<Self> {
@@ -225,6 +197,9 @@ impl SettingChange {
     }
 
     /// Returns the change of `scope`'s style to `name`.
+    ///
+    /// It gives a scope with no choice of its own one, which matches the wider
+    /// ones in everything else.
     pub(crate) fn of_style(scope: &Scope, name: &str) -> Self {
         let key = scope
             .look_key(&["style"])
@@ -239,7 +214,14 @@ impl SettingChange {
         Some(Self::set(key, &toml::Value::String(choice.to_owned())))
     }
 
-    /// Returns the change putting every option of `scope` back to its default.
+    /// Returns the change leaving `scope`'s choice of the style's option
+    /// `option` to match a wider one; none for an option with no name.
+    pub(crate) fn matching_style_option(scope: &Scope, option: &str) -> Option<Self> {
+        Some(Self::unset(scope.look_key(&["style_options", option])?))
+    }
+
+    /// Returns the change putting every option of `scope` back to its default,
+    /// or, but for every output's, to match a wider choice.
     pub(crate) fn resetting_options(scope: &Scope) -> Self {
         let key = scope
             .look_key(&["style_options"])
@@ -324,7 +306,8 @@ impl SettingChange {
     ///
     /// That is what `table` says there; where it says nothing, leaving the key
     /// unsaid or setting it to what `unsaid` has for it. Taking out a style
-    /// option that says the style's own default changes nothing either.
+    /// option that says the style's own default for every output changes
+    /// nothing either.
     pub(super) fn is_back_to(&self, table: &toml::Table, unsaid: Unsaid<'_>) -> bool {
         let value = self.value();
         match self.read_from(table) {

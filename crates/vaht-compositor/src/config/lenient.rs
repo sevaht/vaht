@@ -313,10 +313,19 @@ impl Reading<'_> {
     /// Reads the styles `settings` name.
     ///
     /// One that cannot be read is the built-in one, and a choice of an option
-    /// it has not is left out.
+    /// it has not is left out. What a narrower choice takes from a wider one is
+    /// noted once, against the wider.
     fn looks(&mut self, settings: &Settings) -> Looks {
         let directory = self.directory;
         let problems = &mut self.problems;
+        let mut note = |problem: ConfigProblem| {
+            let is_noted = problems
+                .iter()
+                .any(|noted| noted.file == problem.file && noted.message == problem.message);
+            if !is_noted {
+                problems.push(problem);
+            }
+        };
         let read = |scope: &Scope, choice: &LookChoice| {
             let name = Looks::style_name(choice);
             let key = |setting: &str| {
@@ -328,7 +337,7 @@ impl Reading<'_> {
             // other and only falls back to the copy built in.
             let style =
                 StyleFile::load(directory, name, &choice.style_options).unwrap_or_else(|error| {
-                    problems.push(ConfigProblem {
+                    note(ConfigProblem {
                         file: format!("style {name}"),
                         key: (*scope != Scope::default()).then(|| key("style")),
                         message: error.to_string(),
@@ -336,12 +345,14 @@ impl Reading<'_> {
                     });
                     Style::built_in()
                 });
-            problems.extend(style.option_problems().iter().map(|message| ConfigProblem {
-                file: format!("style {name}"),
-                key: Some(key("style_options")),
-                message: message.clone(),
-                instead: Instead::Left,
-            }));
+            for message in style.option_problems() {
+                note(ConfigProblem {
+                    file: format!("style {name}"),
+                    key: Some(key("style_options")),
+                    message: message.clone(),
+                    instead: Instead::Left,
+                });
+            }
             Ok::<_, Infallible>(style)
         };
         match Looks::read(settings.whole_look(), read) {
@@ -571,6 +582,21 @@ mod tests {
         assert_eq!(loaded.problems.len(), 1);
         assert!(loaded.problems[0].file.contains("no-such-style"));
         assert_eq!(loaded.problems[0].instead, Instead::BuiltIn);
+    }
+
+    #[test]
+    fn a_choice_no_option_has_is_noted_once_though_an_outputs_look_matches_it() {
+        let loaded = load(&directory(&[(
+            "settings.toml",
+            "style_options = { shading = \"none such\" }\n\
+             [outputs.DP-2]\nstyle_options = { outline = \"off\" }\n",
+        )]));
+        let keys: Vec<_> = loaded
+            .problems
+            .iter()
+            .map(|problem| problem.key.as_deref())
+            .collect();
+        assert_eq!(keys, [Some("style_options")], "{:?}", loaded.problems);
     }
 
     #[test]

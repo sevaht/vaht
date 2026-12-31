@@ -217,20 +217,21 @@ impl Compositor {
             .unwrap_or_else(|| self.outputs.primary())
             .name();
         let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
+        let whole = settings.whole_look();
         let ScopedChoice {
             scope,
             choice: look,
-        } = settings.whole_look().shown_on(&connector, Some(workspace));
-        let own = settings.outputs.get(&connector);
-        let is_output_offered = own.is_some() || self.outputs.others().next().is_some();
+        } = whole.shown_on(&connector, Some(workspace));
+        let is_output_offered =
+            settings.outputs.contains_key(&connector) || self.outputs.others().next().is_some();
         let is_workspace_offered =
             scope.workspace.is_some() || self.window_manager.workspaces().count() > 1;
         StyleChoices {
             names: StyleFile::available(directory),
             look,
             options: OptionLibrary::new(directory).listed(self.config.looks.on(&connector)),
+            matched: whole.matched_by(&scope),
             scope,
-            kept_workspaces: own.map(|own| own.workspaces.clone()).unwrap_or_default(),
             output: is_output_offered.then_some(connector),
             workspace: is_workspace_offered.then_some(workspace),
         }

@@ -38,7 +38,10 @@ pub fn look_lines(look: &Look) -> Vec<SummaryLine> {
         .into_iter()
         .map(|ScopedChoice { scope, choice }| SummaryLine {
             title: scope_name(&scope),
-            pieces: vec![Piece::Text(look_words(&choice))],
+            pieces: vec![Piece::Text(look_words(
+                look.resolved(&scope).style_name(),
+                &choice,
+            ))],
         })
         .collect()
 }
@@ -113,9 +116,8 @@ fn value_words(value: &Value) -> String {
 
 /// Returns a style in words, as `dark (accent blue, size large)`.
 ///
-/// That is its name, and the choice of each option it has one for.
-fn look_words(choice: &LookChoice) -> String {
-    let style = choice.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE);
+/// That is `style`, its name, and the choices `choice` itself makes.
+fn look_words(style: &str, choice: &LookChoice) -> String {
     let theme = choice
         .dialog_theme
         .as_ref()

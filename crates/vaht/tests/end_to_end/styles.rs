@@ -370,6 +370,36 @@ fn an_output_can_be_given_a_look_of_its_own_in_place_and_it_can_be_saved() {
 }
 
 #[test]
+fn a_font_chosen_for_every_output_shows_on_one_with_only_its_shading_of_its_own() {
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[(
+            "settings.toml",
+            b"[outputs.HEADLESS-2]\nstyle = \"default\"\nstyle_options = { shading = \"soft\" }\n",
+        )],
+    );
+    let font_of = |arguments: &[&str]| {
+        let shown = print(&vaht, &[&["style", "show"], arguments].concat());
+        shown
+            .lines()
+            .find_map(|line| line.strip_prefix("elements.window.titlebar.font.family = "))
+            .expect("the titlebar's font")
+            .to_owned()
+    };
+    let own = ["--output", "HEADLESS-2"];
+    run(&vaht, &["set-setting", "style_options.font", "\"Serif\""]);
+    assert_eq!(font_of(&[]), "\"Serif\"");
+    assert_eq!(font_of(&own), "\"Serif\"");
+    let key = "outputs.HEADLESS-2.style_options.font";
+    run(&vaht, &["set-setting", key, "\"Monospace\""]);
+    assert_eq!(font_of(&own), "\"Monospace\"", "its own");
+    assert_eq!(font_of(&[]), "\"Serif\"");
+    run(&vaht, &["unset-setting", key]);
+    assert_eq!(font_of(&own), "\"Serif\"", "every output's again");
+}
+
+#[test]
 fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
     let vaht = HeadlessVaht::start_with_outputs(
         Path::new(EXECUTABLE),
@@ -393,7 +423,7 @@ fn the_styles_menu_gives_the_output_it_is_on_a_look_of_its_own() {
     let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("the settings");
     assert!(
-        saved.contains("HEADLESS-1 = { style = \"mine\" }"),
+        saved.contains("[outputs.HEADLESS-1]") && saved.contains("style = \"mine\""),
         "{saved}"
     );
 }

@@ -1,8 +1,8 @@
 //! What the Style tab decides: the look of each scope, its style, the GTK
 //! theme of vaht's own windows and the style's options.
 
-use vaht_ipc::{ConfigEdit, DialogTheme, LookChoice, Scope, Scoped as _, StyleOptionChoice};
-use vaht_settings_model::outputs::look_changes::{self, LookChange};
+use vaht_ipc::{ConfigEdit, DialogTheme, LookChoice, Scope, Scoped as _};
+use vaht_settings_model::outputs::look_changes::{self, LookChange, ShownOption};
 use vaht_settings_model::outputs::scoped::ColumnState;
 use vaht_settings_model::outputs::style_option_lists::Wanted;
 
@@ -17,7 +17,7 @@ pub(crate) enum StyleOptions {
     /// The style cannot be read, for this reason.
     Unreadable(String),
     /// Each option, with its choice as the column's look makes it.
-    Read(Vec<StyleOptionChoice>),
+    Read(Vec<ShownOption>),
 }
 
 impl<L: Link> Outputs<L> {
@@ -25,9 +25,7 @@ impl<L: Link> Outputs<L> {
     /// it shows.
     pub(crate) fn look_column(&self, scope: &Scope) -> (ColumnState, LookChoice) {
         let look = self.model.shown_look();
-        let connector = scope.output.as_deref().unwrap_or_default();
-        let shown = look.shown_on(connector, scope.workspace).choice;
-        (ColumnState::of(&look, scope), shown)
+        (ColumnState::of(&look, scope), look.resolved(scope))
     }
 
     /// Makes `edits` to the look shown: into the profile not in use, which
@@ -44,9 +42,8 @@ impl<L: Link> Outputs<L> {
     /// away.
     pub(crate) fn set_look_own(&mut self, scope: &Scope, is_own: bool) {
         let look = self.model.shown_look();
-        let (_, shown) = self.look_column(scope);
         let edits = if is_own {
-            look_changes::give(scope, &shown, &look)
+            vec![look_changes::give(scope, &look.resolved(scope))]
         } else {
             look_changes::take_away(scope, &look)
         };
@@ -55,27 +52,32 @@ impl<L: Link> Outputs<L> {
 
     /// Makes `change` to `scope`'s look.
     pub(crate) fn change_look(&mut self, scope: &Scope, change: LookChange) {
-        let (_, shown) = self.look_column(scope);
-        let change = self.written_as_saved(scope, &shown, change);
+        let change = self.written_as_saved(scope, change);
         self.edit_look(look_changes::edits(scope, &change));
     }
 
-    /// Chooses `choice` of the option `option` of `scope`'s style: none for
-    /// its default.
+    /// Chooses `choice` of the option `shown` of `scope`'s style: none to match
+    /// a wider scope's.
+    ///
+    /// The style's default is written out but for every output, where it is what
+    /// saying nothing means.
     pub(crate) fn choose_option(
         &mut self,
         scope: &Scope,
-        option: &StyleOptionChoice,
-        choice: &str,
+        shown: &ShownOption,
+        choice: Option<&str>,
     ) {
-        if choice == option.chosen {
+        if choice == shown.own_choice() {
             return;
         }
+        let is_unsaid = |choice: &str| scope.is_everywhere() && choice == shown.option.default;
         self.change_look(
             scope,
             LookChange::Option {
-                choice: (choice != option.default).then(|| choice.to_owned()),
-                name: option.name.clone(),
+                name: shown.option.name.clone(),
+                choice: choice
+                    .filter(|choice| !is_unsaid(choice))
+                    .map(str::to_owned),
             },
         );
     }
@@ -83,14 +85,13 @@ impl<L: Link> Outputs<L> {
     /// Returns `change` of `scope`'s look, writing defaults out as the selected
     /// profile does.
     ///
-    /// An option's default is written out where the profile saves it written
-    /// out, so choosing what is saved again leaves nothing to save.
-    fn written_as_saved(
-        &self,
-        scope: &Scope,
-        shown: &LookChoice,
-        change: LookChange,
-    ) -> LookChange {
+    /// An option's default for every output is written out where the profile
+    /// saves it written out, so choosing what is saved again leaves nothing to
+    /// save.
+    fn written_as_saved(&self, scope: &Scope, change: LookChange) -> LookChange {
+        if !scope.is_everywhere() {
+            return change;
+        }
         let LookChange::Option { name, choice: None } = change else {
             return change;
         };
@@ -99,11 +100,11 @@ impl<L: Link> Outputs<L> {
             .selected_profile()
             .and_then(|profile| profile.fields.look.as_ref())
             .is_some_and(|look| look_changes::says_option(look, scope, &name));
-        let default = match is_written.then(|| self.style_options(shown)) {
+        let default = match is_written.then(|| self.style_options(scope)) {
             Some(StyleOptions::Read(options)) => options
                 .into_iter()
-                .find(|option| option.name == name)
-                .map(|option| option.default),
+                .find(|shown| shown.option.name == name)
+                .map(|shown| shown.option.default),
             Some(StyleOptions::Reading | StyleOptions::Unreadable(_)) | None => None,
         };
         LookChange::Option {
@@ -113,17 +114,17 @@ impl<L: Link> Outputs<L> {
     }
 
     /// Returns the GTK themes vaht's own windows can be drawn in, for
-    /// `scope`, whose look is `shown`, of those `installed`: every output's
-    /// choice has no other to match, so it does not offer that.
+    /// `scope`, of those `installed`: every output's choice has no other to
+    /// match, so it does not offer that.
     ///
-    /// The desktop's first, then each theme; one `shown` names that is not
+    /// The desktop's first, then each theme; one the scope names that is not
     /// installed is offered too, as it is the choice.
     pub(crate) fn dialog_themes_offered(
+        &self,
         scope: &Scope,
-        shown: &LookChoice,
         installed: &[String],
     ) -> Vec<Option<DialogTheme>> {
-        let missing = shown.dialog_theme.clone().filter(|theme| match theme {
+        let missing = self.dialog_theme_shown(scope).filter(|theme| match theme {
             DialogTheme::MatchSystem => false,
             DialogTheme::Named(name) => !installed.iter().any(|known| **known == **name),
         });
@@ -140,28 +141,36 @@ impl<L: Link> Outputs<L> {
             .collect()
     }
 
-    /// Returns the GTK theme of vaht's windows in `shown`, `scope`'s look:
-    /// every output's says the desktop's, unsaid.
-    pub(crate) fn dialog_theme_shown(scope: &Scope, shown: &LookChoice) -> Option<DialogTheme> {
+    /// Returns the GTK theme `scope`'s own look has vaht's windows in; none if
+    /// it matches a wider scope's. Every output's says the desktop's, unsaid.
+    pub(crate) fn dialog_theme_shown(&self, scope: &Scope) -> Option<DialogTheme> {
+        let own = self
+            .model
+            .shown_look()
+            .choice_of(scope)
+            .and_then(|choice| choice.dialog_theme);
         if scope.is_everywhere() {
-            Some(shown.dialog_theme.clone().unwrap_or_default())
+            Some(own.unwrap_or_default())
         } else {
-            shown.dialog_theme.clone()
+            own
         }
     }
 
-    /// Returns the name of the style `shown` names.
-    pub(crate) fn style_name(shown: &LookChoice) -> &str {
-        shown.style.as_deref().unwrap_or(LookChoice::DEFAULT_STYLE)
+    /// Returns what to call matching a wider scope than `scope`; none for every
+    /// output's, which has none to match.
+    pub(crate) fn match_title(&self, scope: &Scope) -> Option<String> {
+        let matched = self.model.shown_look().matched_by(scope)?;
+        Some(matched.title())
     }
 
-    /// Returns what vaht says of the options of the style `shown` names, as
-    /// `shown` chooses them.
-    pub(crate) fn style_options(&self, shown: &LookChoice) -> StyleOptions {
-        match self.style_options.shown(Self::style_name(shown)) {
+    /// Returns what vaht says of the options of `scope`'s style, as its look has
+    /// them.
+    pub(crate) fn style_options(&self, scope: &Scope) -> StyleOptions {
+        let look = self.model.shown_look();
+        match self.style_options.shown(look.resolved(scope).style_name()) {
             None => StyleOptions::Reading,
             Some(Err(why)) => StyleOptions::Unreadable(why.clone()),
-            Some(Ok(options)) => StyleOptions::Read(look_changes::as_chosen(options, shown)),
+            Some(Ok(options)) => StyleOptions::Read(look_changes::as_shown(options, &look, scope)),
         }
     }
 
@@ -175,7 +184,7 @@ impl<L: Link> Outputs<L> {
         if self.tab == super::Tab::Style {
             for scope in self.columns().scopes() {
                 let (_, shown) = self.look_column(scope);
-                styles.push(Self::style_name(&shown).to_owned());
+                styles.push(shown.style_name().to_owned());
             }
         }
         for style in styles {
@@ -196,13 +205,13 @@ impl<L: Link> Outputs<L> {
     /// Returns whether the file of the style `shown` names changed since its
     /// options were read.
     pub(crate) fn has_newer_options(&self, shown: &LookChoice) -> bool {
-        self.style_options.has_newer(Self::style_name(shown))
+        self.style_options.has_newer(shown.style_name())
     }
 
     /// Shows the options of the style `shown` names as its file has them
     /// now.
     pub(crate) fn show_newer_options(&mut self, shown: &LookChoice) {
-        let style = Self::style_name(shown).to_owned();
+        let style = shown.style_name().to_owned();
         self.style_options.show_newer(&style);
     }
 }

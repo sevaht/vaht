@@ -189,6 +189,14 @@ pub trait Scoped {
             .map(|(_, choices)| choices)
     }
 
+    /// Returns the choice made for `scope`, if it has one of its own.
+    fn choice_of(&self, scope: &Scope) -> Option<Self::Choice> {
+        self.choices()
+            .into_iter()
+            .find(|made| made.scope == *scope)
+            .map(|made| made.choice)
+    }
+
     /// Returns what the output `connector` shows on `workspace`, and the scope
     /// that says so.
     ///
@@ -262,7 +270,7 @@ pub trait Scoped {
 
     /// Returns whether `scope` has a choice of its own.
     fn has_own(&self, scope: &Scope) -> bool {
-        self.scopes().contains(scope)
+        self.choice_of(scope).is_some()
     }
 
     /// Returns whether the output `connector` shows a choice of its own on
