@@ -266,6 +266,11 @@ pub struct ProfileOutput {
     /// connector. For an output the profile turns off, it is what its entry
     /// would match.
     pub label: String,
+    /// The name of its table in what one output is given: in a look, wallpapers
+    /// and interface variants.
+    ///
+    /// It is its display's make and model, or a connector its entry names.
+    pub table: String,
     /// The connected output it is, by connector; none if none connected
     /// matches it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

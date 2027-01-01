@@ -716,7 +716,7 @@ impl Compositor {
         let allows_xwayland = options.allows_xwayland;
         // Read first: the outputs are set up in the modes it wants.
         let config_source = ConfigSource::new(options.config_directory);
-        let (config, config_banner) = Self::first_config(&config_source);
+        let (mut config, config_banner) = Self::first_config(&config_source);
         let (mailbox, mailbox_source) =
             Mailbox::open(handle, &ledger).map_err(RunError::EventLoop)?;
         // Opening the GPU takes far longer than reading the desktop's settings
@@ -748,6 +748,7 @@ impl Compositor {
             .map_err(RunError::WatchSignals)?;
 
         let (outputs, output_changes) = Self::first_outputs(&mut backend, &config);
+        config.show_on(outputs.display_names());
         let (desktop_watch, desktop) = desktop_settings.wait();
         let window_manager =
             WindowManager::new(&config.settings, Self::bare_output_areas(&outputs, &config));

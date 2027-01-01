@@ -115,7 +115,8 @@ pub struct Look {
     /// another.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub workspace_styles: BTreeMap<WorkspaceNumber, LookChoice>,
-    /// The outputs, by connector, with choices of their own.
+    /// The outputs, by connector (`DP-2`) or by the display's make and model
+    /// (`"Dell Inc. DELL E2416H"`), with choices of their own.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, OutputLook>,
 }
@@ -173,7 +174,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::Scope;
+    use crate::{DisplayNames, Scope};
 
     /// A choice of the style `name`.
     fn choice(name: &str) -> LookChoice {
@@ -212,7 +213,7 @@ mod tests {
             outputs: BTreeMap::from([("DP-2".to_owned(), dell), ("eDP-1".to_owned(), panel)]),
             ..Look::default()
         };
-        let shown = look.shown_on(connector, Some(workspace(number)));
+        let shown = look.shown_on(connector, Some(workspace(number)), &DisplayNames::default());
         assert_eq!(shown.choice, choice(expected));
         assert_eq!(look.choice_of(&shown.scope), Some(choice(expected)));
     }
@@ -230,7 +231,8 @@ mod tests {
         };
         assert_eq!(look.scopes(), [Scope::default(), third]);
         assert_eq!(
-            look.shown_on("DP-2", Some(workspace(2))).scope,
+            look.shown_on("DP-2", Some(workspace(2)), &DisplayNames::default())
+                .scope,
             Scope::default()
         );
     }

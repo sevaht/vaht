@@ -600,6 +600,7 @@ profile_applied = \"true\"
             let layout = [ProfileOutput {
                 entry: Some(0),
                 label: "HDMI-A-1".to_owned(),
+                table: "HDMI-A-1".to_owned(),
                 connector: None,
                 is_enabled: true,
                 mode: None,

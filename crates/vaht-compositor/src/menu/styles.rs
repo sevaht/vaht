@@ -124,9 +124,11 @@ impl<'state> StyleLister<'state> {
     ///
     /// The options alone are of the look in effect there.
     pub(crate) fn lists(&mut self, look: &LookWithVariants, place: &MenuPlace) -> StyleLists {
-        let shown = look.look.shown_on(&place.connector, Some(place.workspace));
+        let shown = look
+            .look
+            .shown_on(&place.connector, Some(place.workspace), &look.displays);
         StyleLists {
-            styles: self.choices_within(look, &place.offered(&look.look)),
+            styles: self.choices_within(look, &place.offered(&look.look, &look.displays)),
             in_effect: self.choices(look, shown.scope),
         }
     }
@@ -155,7 +157,7 @@ impl<'state> StyleLister<'state> {
         StyleChoices {
             variants: self.variants.clone(),
             assigned,
-            wider_title: look.look.wider_title(&scope),
+            wider_title: look.look.wider_title(&scope, &look.displays),
             scope,
             options,
             narrower: Vec::new(),

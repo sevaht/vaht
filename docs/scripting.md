@@ -382,6 +382,8 @@ vaht config set interface_variants.tv.windows.frame.handle true
 vaht config set interface.variant compact
 vaht config set interface.outputs.HDMI-A-1.variant tv
 vaht config unset interface.outputs.HDMI-A-1
+# A display by its make and model, on whatever connector it is:
+vaht config set 'interface.outputs."Dell Inc. DELL E2416H".variant' tv
 vaht config save
 vaht interface rename-variant compact small
 vaht interface absorb-parent tv

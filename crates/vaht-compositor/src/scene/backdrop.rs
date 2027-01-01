@@ -30,7 +30,9 @@ use std::time::SystemTime;
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::element::solid::SolidColorBuffer;
 use smithay::utils::{Buffer, Logical, Rectangle, Scale, Size};
-use vaht_ipc::{Background, Scoped, WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber};
+use vaht_ipc::{
+    Background, DisplayNames, Scoped, WallpaperChoice, WallpaperFit, Wallpapers, WorkspaceNumber,
+};
 use vaht_ui::{Color, Pixmap, Wallpaper};
 
 use super::{ImageBytes, PanelTexture, SceneItem};
@@ -101,6 +103,8 @@ impl ReadImage {
 pub(crate) struct Backdrop {
     /// What the settings say.
     settings: Wallpapers,
+    /// What the displays connected are called, which the wallpapers may name.
+    displays: DisplayNames,
     /// Where the configuration is, which a relative image path is from.
     config_directory: PathBuf,
     /// Where threads post what they made.
@@ -271,6 +275,7 @@ impl Backdrop {
     pub(crate) fn new(settings: &Wallpapers, config_directory: &Path, mailbox: Mailbox) -> Self {
         let mut backdrop = Self {
             settings: settings.clone(),
+            displays: DisplayNames::default(),
             config_directory: config_directory.to_owned(),
             mailbox,
             images: HashMap::new(),
@@ -299,6 +304,11 @@ impl Backdrop {
             self.version += 1;
         }
         self.read_images();
+    }
+
+    /// Notes that the displays connected are `displays`.
+    pub(crate) fn show_on(&mut self, displays: DisplayNames) {
+        self.displays = displays;
     }
 
     /// Has a thread read the images the settings name that are not read yet.
@@ -511,7 +521,10 @@ impl Backdrop {
             if outputs[..index].iter().any(|(_, other, _)| other == area) {
                 continue;
             }
-            let choice = self.settings.shown_on(connector, Some(workspace)).choice;
+            let choice = self
+                .settings
+                .shown_on(connector, Some(workspace), &self.displays)
+                .choice;
             let scale = scale_at(area).unwrap_or(1.0);
             self.show(*area, &choice);
             self.request_painting(*area, &choice, scale);
@@ -531,7 +544,10 @@ impl Backdrop {
         workspace: WorkspaceNumber,
     ) {
         for (connector, area, scale) in outputs {
-            let wanted = self.settings.shown_on(connector, Some(workspace)).choice;
+            let wanted = self
+                .settings
+                .shown_on(connector, Some(workspace), &self.displays)
+                .choice;
             if self
                 .paintings
                 .iter()

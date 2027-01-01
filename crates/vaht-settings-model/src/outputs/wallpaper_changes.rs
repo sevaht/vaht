@@ -110,7 +110,7 @@ mod tests {
     use std::num::NonZeroUsize;
 
     use serde_json::json;
-    use vaht_ipc::{Color, WorkspaceNumber};
+    use vaht_ipc::{Color, DisplayNames, WorkspaceNumber};
 
     use super::*;
 
@@ -170,7 +170,9 @@ mod tests {
     #[test]
     fn a_scope_is_given_a_table_copying_what_it_shows_and_loses_it_whole() {
         let every = wallpapers(r#"{ "image": "sky.png", "fit": "tile" }"#);
-        let shown = every.shown_on("DP-2", Some(workspace(2))).choice;
+        let shown = every
+            .shown_on("DP-2", Some(workspace(2)), &DisplayNames::default())
+            .choice;
         let scope = Scope {
             output: None,
             workspace: Some(workspace(2)),
@@ -200,7 +202,7 @@ mod tests {
             r#"{ "outputs": { "DP-2": { "workspaces": { "2": { "image": "two.png" } } } } }"#,
         );
         let scope = Scope::output("DP-2");
-        let shown = own.shown_on("DP-2", None).choice;
+        let shown = own.shown_on("DP-2", None, &DisplayNames::default()).choice;
         let given = give(&scope, &shown, &own);
         assert_eq!(
             given.len(),
@@ -226,7 +228,9 @@ mod tests {
     fn edits_made_to_wallpapers_give_what_the_file_would_say() {
         let every = wallpapers(r#"{ "image": "sky.png" }"#);
         let scope = Scope::output("DP-2");
-        let shown = every.shown_on("DP-2", None).choice;
+        let shown = every
+            .shown_on("DP-2", None, &DisplayNames::default())
+            .choice;
         let mut edits = give(&scope, &shown, &every);
         edits.push(edit(&scope, &Change::Image(Some("tv.png".to_owned()))));
         let given = apply(&every, &edits).expect("the test's change suits the settings");

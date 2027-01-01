@@ -8,9 +8,8 @@ use std::collections::BTreeSet;
 use std::rc::Weak;
 
 use gtk::prelude::*;
-use vaht_ipc::{Scope, WorkspaceNumber};
+use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
 use vaht_settings_model::outputs::Part;
-use vaht_settings_model::outputs::scoped;
 
 use super::{OutputsWindow, changed};
 use crate::outputs::link::VahtLink;
@@ -219,8 +218,13 @@ impl AlsoSet {
         &self.root
     }
 
-    /// Shows `others`.
-    pub(super) fn show(&self, others: Vec<Scope>) {
+    /// Shows `others`, of the `choices` `state` shows.
+    pub(super) fn show(
+        &self,
+        state: &Outputs<VahtLink>,
+        choices: &impl Scoped,
+        others: Vec<Scope>,
+    ) {
         self.root.set_visible(!others.is_empty());
         if *self.shown.borrow() == others {
             return;
@@ -230,7 +234,7 @@ impl AlsoSet {
         }
         for scope in &others {
             let link = gtk::LinkButton::builder()
-                .label(scoped::scope_name(scope))
+                .label(state.model().scope_title(scope, choices))
                 .uri("")
                 .tooltip_text("Show it above")
                 .build();

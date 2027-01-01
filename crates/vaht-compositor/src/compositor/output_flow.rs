@@ -74,6 +74,11 @@ impl Compositor {
     /// Layer surfaces on outputs gone are closed, windows are placed again,
     /// the taskbar is laid out anew, and the hooks are told of `changes`.
     pub(crate) fn follow_output_changes(&mut self, changes: &OutputChanges) {
+        let displays = self.outputs.display_names();
+        self.backdrop.show_on(displays.clone());
+        if self.config.show_on(displays) {
+            self.window_manager.repaint_frames();
+        }
         self.layers.follow_outputs(&self.outputs);
         for taskbar in self.taskbars.iter_mut() {
             taskbar.invalidate();

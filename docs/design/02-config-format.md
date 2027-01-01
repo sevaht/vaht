@@ -301,7 +301,8 @@ rest by name, so a setting never silently does nothing:
   Each of `[wallpaper.workspaces.N]` (a workspace's number from 1),
   `[wallpaper.outputs.CONNECTOR]` and `[wallpaper.outputs.CONNECTOR.workspaces.N]`
   has the same three keys and is complete: what it leaves out is the
-  default, not the setting above it. The first two for an output may leave
+  default, not the setting above it. An output may be named by its display's
+  make and model instead (§10.4). The first two for an output may leave
   all three out, for an output with wallpapers only for workspaces. An output
   with wallpapers of its own shows its own, that of the workspace shown if
   it has one, else its usual one; only without either does it show those
@@ -1427,6 +1428,14 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     wallpapers of its own, else into the default wallpapers
     (`settings.toml`'s), which every profile without its own shows (**Give "name" its own wallpaper** starts it with
     those shown).
+
+    The lines of this tab, the Style tab and the Interface tab call an output by
+    its connector, though its choice is written for its display (§10.4). One for a
+    display on several outputs has a line of its own, "Every Dell Inc. U2720Q",
+    and each of them can have **Same as every such display**. One of a display
+    whose output has a choice by connector, which comes first, is called "DP-2
+    (Dell Inc. U2720Q)", and one of an output not connected says so; each can be
+    taken away there.
   - **Interface:** as the Style tab, with the interface variants (§10.3): which
     each output shows, then one to edit, with every interface setting under its
     table's heading (Windows, Taskbar, Menus, Blur), each with a control of the
@@ -1863,9 +1872,9 @@ variant = "tv"
 variant = "compact"
 ```
 
-An output shows the variant of the narrowest scope that names one, as it takes
-its look (§10.4): its own on the workspace shown, its own, the workspace's, then
-every output's. A taskbar follows its output on the
+An output shows the variant of the narrowest scope that names one, and is named
+by connector or by make and model, as for its look (§10.4): its own on the
+workspace shown, its own, the workspace's, then every output's. A taskbar follows its output on the
 workspace shown, made anew when switching workspaces changes its settings; a
 window's frame, opacity and blur follow the output whose look it has (the
 one showing most of it); a menu follows the output it opens on, and the
@@ -1956,6 +1965,17 @@ the workspace, else the common one. So `DP-2` above stays `classic (red tint)`
 on every workspace but 2. An output given only `workspaces` shows what every
 output does on the others. `style_variant` without `style` is of `classic`.
 
+**An output is named by its connector or by its display.** `[outputs.DP-2]` is
+whatever is on that connector, on any computer that reads the file.
+`[outputs."Dell Inc. DELL E2416H"]`, the display's make and model as `vaht
+outputs` lists them, is that display on any connector, and every other one that
+is the same. Where an output has both, its connector's table comes first, and
+what that leaves unsaid is its display's. The wallpaper's and the interface's
+`outputs` tables are the same. The Output settings window, the menus and
+`set-style` write the display's, and a connector's only where it has a table
+already, another display connected is the same, or the display does not say what
+it is. A setting named by its key is written where the key says.
+
 A window has the look of the output showing the most of it and of *its own*
 workspace (one on every workspace, of the one shown), so switching workspaces
 redraws and moves no window. The taskbar, menus and overlays have the look of
@@ -1967,8 +1987,8 @@ framed like any other.
 
 `set-style <name>` sets the common style. `--output <connector>` and
 `--workspace <number>`, each as often as wanted, set the choice of each output
-named on each workspace named instead. `--style-variant <name>` names a variant
-of the style, and `--match-wider` in place of the style has them name none, and
+named on each workspace named instead. An output may also be named by its
+display, in quotation marks. `--style-variant <name>` names a variant of the style, and `--match-wider` in place of the style has them name none, and
 match the next choice again.
 
 The `styles` list has each style, with its variants after it, for every output.

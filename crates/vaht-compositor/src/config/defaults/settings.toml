@@ -16,7 +16,9 @@
 # [style_variants.classic."red tint"]
 # parent = "main"
 # style_options = { palette = "red" }
-# An output, by connector, can show another:
+# An output can show another. It is named by its connector, or by its display's
+# make and model, [outputs."Dell Inc. DELL E2416H"], to have it on any connector
+# (`vaht outputs` lists both):
 # [outputs.HDMI-A-1]
 # style = "classic"
 # style_variant = "red tint"
@@ -26,8 +28,8 @@
 # another is made, and cannot be changed: it has the values below. One has
 # another as its parent, the built-in one when it names none, and says only
 # what differs. Which shows where is the interface table: the one every output
-# shows, and what an output by connector, or a workspace by number, shows
-# instead.
+# shows, and what an output (by connector, or make and model) or a workspace (by
+# number) shows instead.
 # [interface]
 # variant = "compact"
 # [interface.outputs.HDMI-A-1]

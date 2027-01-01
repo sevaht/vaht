@@ -207,7 +207,7 @@ pub struct Wallpapers {
     /// wallpaper of its own has another.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub workspaces: BTreeMap<WorkspaceNumber, WallpaperChoice>,
-    /// The outputs, by connector, with wallpapers of their own.
+    /// The outputs, by connector or display, with wallpapers of their own.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, OutputWallpaper>,
 }
@@ -261,6 +261,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::DisplayNames;
 
     /// Wallpapers naming an image for each kind of scope.
     fn wallpapers() -> Wallpapers {
@@ -288,7 +289,9 @@ mod tests {
     ) {
         let number =
             WorkspaceNumber::new(NonZeroUsize::new(workspace).expect("the number is not zero"));
-        let shown = wallpapers().shown_on(connector, Some(number)).choice;
+        let shown = wallpapers()
+            .shown_on(connector, Some(number), &DisplayNames::default())
+            .choice;
         assert_eq!(shown.image.as_deref(), Some(image));
     }
 

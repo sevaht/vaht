@@ -45,7 +45,9 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use vaht_ipc::{InterfaceVariantName, ResolvedStyleVariant, StyleVariantName, VariantProblem};
+use vaht_ipc::{
+    DisplayNames, InterfaceVariantName, ResolvedStyleVariant, StyleVariantName, VariantProblem,
+};
 use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
@@ -493,6 +495,17 @@ impl Config {
             }
         }
         Ok(())
+    }
+
+    /// Notes that the displays connected are `displays`, which what one output
+    /// is given may be given by; returns whether they were others.
+    pub(crate) fn show_on(&mut self, displays: DisplayNames) -> bool {
+        if self.settings.displays == displays {
+            return false;
+        }
+        self.looks.show_on(displays.clone());
+        self.settings.displays = displays;
+        true
     }
 
     /// Returns the style the settings name for every output without one of

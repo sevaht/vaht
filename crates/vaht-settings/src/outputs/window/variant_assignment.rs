@@ -71,7 +71,7 @@ impl<Name: TabVariant> VariantAssignment<Name> {
             .iter()
             .map(|scope| ScopeLine {
                 scope: scope.clone(),
-                title: state.listed_title(scope),
+                title: state.listed_title(scope, choices),
                 choices: state
                     .variants_offered(scope)
                     .into_iter()
@@ -83,6 +83,6 @@ impl<Name: TabVariant> VariantAssignment<Name> {
             .collect();
         self.shown.show(lines);
         self.naming.show(state);
-        self.also_set.show(listed.also_set(choices));
+        self.also_set.show(state, choices, listed.also_set(choices));
     }
 }

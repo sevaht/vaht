@@ -16,6 +16,7 @@ pub(crate) use self::snapshot::OutputsSnapshot;
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, Rectangle, Transform};
+use vaht_ipc::DisplayNames;
 
 use self::arrangement::Arrangement;
 use crate::config::{
@@ -921,6 +922,23 @@ impl Outputs {
                 }
             })
             .collect()
+    }
+
+    /// Returns what the displays connected are called.
+    pub(crate) fn display_names(&self) -> DisplayNames {
+        let mut names = DisplayNames::default();
+        for output in self.connected() {
+            let OwnedIdentity {
+                connector,
+                make,
+                model,
+                ..
+            } = Self::identity(output);
+            if let Some(display) = DisplayNames::name_of(&make, &model) {
+                names.insert(&connector, display);
+            }
+        }
+        names
     }
 
     /// Returns every output the backend has, on or off.

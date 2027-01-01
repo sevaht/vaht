@@ -148,6 +148,7 @@ fn layout(on: &[(&str, i32)], missing: &[&str]) -> Vec<ProfileOutput> {
     let output = |entry: usize, label: &str, connector: Option<&str>, x: i32| ProfileOutput {
         entry: Some(entry),
         label: label.to_owned(),
+        table: label.to_owned(),
         connector: connector.map(str::to_owned),
         is_enabled: true,
         mode: None,
@@ -871,6 +872,7 @@ fn what_a_profile_in_use_leaves_to_vaht_is_not_a_change() {
     office.layout.push(ProfileOutput {
         entry: None,
         label: "C".to_owned(),
+        table: "C".to_owned(),
         connector: Some("C".to_owned()),
         is_enabled: false,
         mode: None,

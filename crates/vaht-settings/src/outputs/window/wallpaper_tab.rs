@@ -10,7 +10,6 @@ use gtk::prelude::*;
 use vaht_ipc::Scoped as _;
 use vaht_ipc::{Background, Color, GradientDirection, Scope, WallpaperFit};
 use vaht_settings_model::outputs::Part;
-use vaht_settings_model::outputs::scoped::scope_name;
 
 use super::scope_list::{ScopeLine, ScopeList};
 use super::scoped::{AlsoSet, TargetNote, WorkspaceRow};
@@ -154,7 +153,7 @@ impl WallpaperTab {
             .iter()
             .map(|scope| ScopeLine {
                 scope: scope.clone(),
-                title: state.listed_title(scope),
+                title: state.listed_title(scope, &wallpapers),
                 choices: state
                     .wallpaper_sources(scope)
                     .into_iter()
@@ -165,7 +164,8 @@ impl WallpaperTab {
             })
             .collect();
         self.shown.show(lines);
-        self.also_set.show(listed.also_set(&wallpapers));
+        self.also_set
+            .show(state, &wallpapers, listed.also_set(&wallpapers));
         self.editor.show(state);
     }
 }
@@ -281,8 +281,10 @@ impl WallpaperEditor {
     fn show(&self, state: &Outputs<VahtLink>) {
         let scope = state.edited_wallpaper();
         let shown = state.wallpaper_of(&scope);
-        self.owner
-            .set_label(&format!("Wallpaper of {}", scope_name(&scope)));
+        let owner = state
+            .model()
+            .scope_title(&scope, &state.model().shown_wallpapers());
+        self.owner.set_label(&format!("Wallpaper of {owner}"));
         let uses = state.uses_of_wallpaper();
         let said = if uses.is_empty() {
             "No output here shows it.".to_owned()

@@ -618,7 +618,7 @@ fn set_style_can_name_the_output_it_is_for() {
     run(&vaht, &["save-settings"]);
     let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("the settings are there");
-    assert!(saved.contains("HEADLESS-1"), "{saved}");
+    assert!(saved.contains("[outputs.\"vaht headless\"]"), "{saved}");
     assert!(!saved.starts_with("style ="), "not every output's: {saved}");
 }
 

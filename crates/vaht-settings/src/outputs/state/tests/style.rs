@@ -368,7 +368,7 @@ fn every_output_has_a_line_and_one_not_connected_says_so() {
     let titles: Vec<String> = listed
         .scopes()
         .iter()
-        .map(|scope| state.listed_title(scope))
+        .map(|scope| state.listed_title(scope, &state.model().shown_look()))
         .collect();
     assert_eq!(
         titles,

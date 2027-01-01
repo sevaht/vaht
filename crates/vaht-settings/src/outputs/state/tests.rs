@@ -173,6 +173,7 @@ fn side_by_side() -> Vec<ProfileOutput> {
         .map(|(entry, (connector, x))| ProfileOutput {
             entry: Some(entry),
             label: connector.to_owned(),
+            table: connector.to_owned(),
             connector: Some(connector.to_owned()),
             is_enabled: true,
             mode: None,
@@ -580,6 +581,7 @@ fn profile_with_one_missing(name: &str) -> ProfileDescription {
     let placed = |connector: Option<&str>, label: &str, x: i32| ProfileOutput {
         entry: Some(0),
         label: label.to_owned(),
+        table: label.to_owned(),
         connector: connector.map(str::to_owned),
         is_enabled: true,
         mode: Some(WantedMode {

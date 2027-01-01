@@ -157,10 +157,16 @@ impl<L: Link> Outputs<L> {
             Part::Style => {
                 let titles = self.style_variant_titles();
                 let look = fields.look.as_ref();
-                look.map(|look| summary::look_lines(look, titles))
+                look.map(|look| {
+                    summary::look_lines(look, titles, |scope| self.model.scope_title(scope, look))
+                })
             }
-            Part::Wallpaper => fields.wallpaper.as_deref().map(summary::wallpaper_lines),
-            Part::Interface => fields.interface.as_deref().map(summary::interface_lines),
+            Part::Wallpaper => fields.wallpaper.as_deref().map(|own| {
+                summary::wallpaper_lines(own, |scope| self.model.scope_title(scope, own))
+            }),
+            Part::Interface => fields.interface.as_deref().map(|own| {
+                summary::interface_lines(own, |scope| self.model.scope_title(scope, own))
+            }),
         }
     }
 

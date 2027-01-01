@@ -335,6 +335,7 @@ impl Settings {
             variants: serde_json::to_value(&self.interface_variants)
                 .and_then(serde_json::from_value)
                 .expect("the variants are plain data of the same shape"),
+            displays: self.displays.clone(),
         }
     }
 
@@ -344,7 +345,9 @@ impl Settings {
         connector: &str,
         workspace: Option<WorkspaceNumber>,
     ) -> InterfaceVariantName {
-        let shown = self.interface.shown_on(connector, workspace);
+        let shown = self
+            .interface
+            .shown_on(connector, workspace, &self.displays);
         shown.choice.variant.unwrap_or_default()
     }
 
@@ -621,5 +624,19 @@ mod tests {
         let built_in = built_in_interface();
         assert_eq!(InterfaceSettings::of(compact), built_in);
         assert_eq!(built_in.said().count(), vaht_ipc::interface::KEYS.len());
+    }
+
+    #[test]
+    fn a_display_has_its_variant_on_whatever_connector_it_is() {
+        let mut settings = settings(
+            "[interface_variants.grip.windows.frame]\nhandle = true\n\
+             [interface.outputs.\"Dell Inc. E2416H\"]\nvariant = \"grip\"\n",
+        );
+        let handle = |settings: &Settings| settings.frame_on("DP-3", None).frame.handle;
+        assert!(!handle(&settings), "not connected");
+        settings
+            .displays
+            .insert("DP-3", "Dell Inc. E2416H".to_owned());
+        assert!(handle(&settings));
     }
 }

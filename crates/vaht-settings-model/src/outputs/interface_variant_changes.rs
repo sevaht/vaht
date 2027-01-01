@@ -270,6 +270,7 @@ fn scopes_assigned(interface: &Interface, name: &InterfaceVariantName) -> Vec<Sc
 mod tests {
     use rstest::rstest;
     use serde_json::json;
+    use vaht_ipc::DisplayNames;
     use vaht_ipc::interface::{BLUR, TASKBAR_EDGE, TASKBAR_ROWS, TITLEBAR_BUTTONS};
 
     use super::*;
@@ -300,6 +301,7 @@ mod tests {
                 "top": { "parent": "plain", "taskbar": { "edge": "top" } },
             }))
             .expect("the test's JSON has the type's shape"),
+            displays: DisplayNames::default(),
         }
     }
 
@@ -407,6 +409,7 @@ mod tests {
             interface: apply_to_shown(&now.interface, &edits.shown).expect("of the interface"),
             variants: InterfaceVariantName::apply(&now.variants, &edits.variant)
                 .expect("of variants"),
+            displays: DisplayNames::default(),
         };
         assert_eq!(after.variant_of(&dp2), named("mine"));
         assert_eq!(after.variant_of(&Scope::default()), named("plain"));

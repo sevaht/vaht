@@ -357,6 +357,7 @@ mod tests {
         ProfileOutput {
             entry,
             label: connector.to_owned(),
+            table: connector.to_owned(),
             connector: Some(connector.to_owned()),
             is_enabled: true,
             mode: None,

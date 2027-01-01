@@ -8,6 +8,7 @@
 use std::fmt;
 
 use toml_edit::InlineTable;
+use vaht_ipc::DisplayNames;
 
 use super::OutputProfile;
 
@@ -72,7 +73,9 @@ struct OutputMatch {
     /// Its connector's name.
     connector: String,
     /// The display, as a matcher giving its make and model says it.
-    display: String,
+    ///
+    /// None for one that does not say what it is.
+    display: Option<String>,
     /// What the profile finds it by.
     matcher: OutputMatcher,
 }
@@ -89,7 +92,7 @@ impl OutputMatches {
                 .iter()
                 .map(|output| OutputMatch {
                     connector: output.connector.to_owned(),
-                    display: format!("{} {}", output.make, output.model),
+                    display: DisplayNames::name_of(output.make, output.model),
                     matcher: named.iter().find(|(_, found)| found == output).map_or_else(
                         || OutputMatcher::for_output(*output, connected),
                         |(matcher, _)| (*matcher).clone(),
@@ -120,7 +123,7 @@ impl OutputMatches {
             .find(|output| {
                 output.connector == name
                     || output.matcher.to_string() == name
-                    || output.display == name
+                    || output.display.as_deref() == Some(name)
             })
             .map(|output| output.matcher.clone())
     }
@@ -176,6 +179,18 @@ impl OutputMatcher {
             model: Some(output.model.to_owned()),
             serial: None,
         }
+    }
+
+    /// Returns the name of the table of an output it finds, in what one output
+    /// is given: its connector's if it names one, else its display's.
+    ///
+    /// It is what it is for a person where it says too little for either.
+    pub(crate) fn table(&self) -> String {
+        let part = |part: &Option<String>| part.clone().unwrap_or_default();
+        self.connector
+            .clone()
+            .or_else(|| DisplayNames::name_of(&part(&self.make), &part(&self.model)))
+            .unwrap_or_else(|| self.to_string())
     }
 
     /// Returns it as a file writes it.
@@ -338,6 +353,23 @@ mod tests {
         #[case] expected: &[Option<&str>],
     ) {
         assert_eq!(assigned(matchers), expected);
+    }
+
+    #[rstest]
+    #[case::a_display(
+        "{ make = \"Dell\", model = \"U2720Q\", serial = \"1\" }",
+        "Dell U2720Q"
+    )]
+    #[case::a_display_on_its_connector(
+        "{ connector = \"DP-3\", make = \"Dell\", model = \"U2720Q\" }",
+        "DP-3"
+    )]
+    #[case::only_a_make("{ make = \"Dell\" }", "Dell")]
+    fn what_an_output_is_given_is_in_the_table_of_its_connector_or_display(
+        #[case] written: &str,
+        #[case] table: &str,
+    ) {
+        assert_eq!(matcher(written).table(), table);
     }
 
     #[rstest]

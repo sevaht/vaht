@@ -25,8 +25,8 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use smithay::utils::{Logical, Point, Size};
 use vaht_ipc::{
-    Interface, InterfaceVariants, Look, LookChoice, LookWithVariants, OutputLook, StyleVariants,
-    Wallpapers, WorkspaceNumber,
+    DisplayNames, Interface, InterfaceVariants, Look, LookChoice, LookWithVariants, OutputLook,
+    StyleVariants, Wallpapers, WorkspaceNumber,
 };
 
 pub(crate) use self::blur::BlurSettings;
@@ -67,9 +67,9 @@ pub(crate) struct Settings {
     /// The workspaces that show another style variant, by number:
     /// `[workspace_styles.2]`.
     pub(crate) workspace_styles: BTreeMap<WorkspaceNumber, LookChoice>,
-    /// The outputs, by connector, that show another style variant, perhaps
-    /// others on some workspaces: `[outputs.HDMI-A-1]`,
-    /// `[outputs.HDMI-A-1.workspaces.2]`.
+    /// The outputs, by connector or by the display's make and model, that show
+    /// another style variant, perhaps others on some workspaces:
+    /// `[outputs.HDMI-A-1]`, `[outputs."Dell Inc. DELL E2416H".workspaces.2]`.
     pub(crate) outputs: BTreeMap<String, OutputLook>,
     /// The style variants: choices of a style's options, and the GTK theme of
     /// vaht's windows, under a name; by style, then by name:
@@ -131,6 +131,12 @@ pub(crate) struct Settings {
     pub(crate) ipc: IpcSettings,
     /// How big the log file may grow, and how many are kept.
     pub(crate) logging: LoggingSettings,
+    /// What the displays connected are called, which the tables of one output
+    /// may be named after.
+    ///
+    /// The outputs say it, not the file: see [`super::Config::show_on`].
+    #[serde(skip)]
+    pub(super) displays: DisplayNames,
 }
 
 impl Settings {
@@ -149,6 +155,7 @@ impl Settings {
         LookWithVariants {
             look: self.whole_look(),
             variants: self.style_variants.clone(),
+            displays: self.displays.clone(),
         }
     }
 }

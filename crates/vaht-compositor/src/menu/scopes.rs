@@ -1,7 +1,7 @@
 //! The scopes a menu offers choices for: every output, and within that the
 //! output and the workspace the menu is on.
 
-use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
+use vaht_ipc::{DisplayNames, Scope, Scoped, WorkspaceNumber};
 
 /// Where a menu is, and whether there are others to tell it from.
 #[derive(Debug, Clone)]
@@ -26,13 +26,17 @@ pub(crate) struct OfferedScope {
 }
 
 impl MenuPlace {
-    /// Returns the scopes offered for the choices `made`.
+    /// Returns the scopes offered for the choices `made`, the displays being
+    /// `displays`.
     ///
     /// The output and the workspace are offered where there are others, or
     /// they have a choice of their own.
-    pub(crate) fn offered(&self, made: &impl Scoped) -> OfferedScope {
-        let is_output_offered =
-            self.has_other_outputs || made.own_choices_of(&self.connector).is_some();
+    pub(crate) fn offered(&self, made: &impl Scoped, displays: &DisplayNames) -> OfferedScope {
+        let is_output_offered = self.has_other_outputs
+            || displays
+                .tables_of(&self.connector)
+                .any(|table| made.own_choices_in(table).is_some());
+        let own_scope = made.own_scope(&Scope::output(&self.connector), displays);
         let is_workspace_offered =
             self.has_other_workspaces || made.workspaces_with_own().contains(&self.workspace);
         let on_workspace = |output: Option<String>| {
@@ -48,10 +52,8 @@ impl MenuPlace {
         };
         let on_output = is_output_offered.then(|| {
             let offered = OfferedScope {
-                scope: Scope::output(&self.connector),
-                narrower: on_workspace(Some(self.connector.clone()))
-                    .into_iter()
-                    .collect(),
+                narrower: on_workspace(own_scope.output.clone()).into_iter().collect(),
+                scope: own_scope,
             };
             (format!("Only this output ({})", self.connector), offered)
         });

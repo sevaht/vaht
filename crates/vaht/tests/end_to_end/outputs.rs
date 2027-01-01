@@ -689,6 +689,47 @@ fn an_output_plugged_in_joins_the_layout_on_the_right() {
 }
 
 #[test]
+fn a_display_has_what_it_is_given_on_any_connector_which_wins_where_it_has_its_own() {
+    const BY_DISPLAY: [u8; 3] = [0x20, 0x40, 0xc0];
+    const BY_CONNECTOR: [u8; 3] = [0xc0, 0x20, 0x40];
+    let settings = "[wallpaper]\nbackground = { solid = \"#102030\" }\n\
+                    [wallpaper.outputs.\"vaht headless\"]\n\
+                    background = { solid = \"#2040c0\" }\n\
+                    [wallpaper.outputs.LEFT]\nbackground = { solid = \"#c02040\" }\n";
+    let mut desk = Desk::with_files(&[("settings.toml", settings.as_bytes())]);
+    let mut color = |output| desk.client.screenshot_of(output).rgb(5, 200);
+    assert_eq!(color("LEFT"), BY_CONNECTOR);
+    assert_eq!(color("RIGHT"), BY_DISPLAY);
+    desk.plug(
+        "LEFT 800x600\nRIGHT 640x480\nNEW 640x480\n",
+        "output connected",
+    );
+    let new = desk.client.screenshot_of("NEW").rgb(5, 200);
+    assert_eq!(new, BY_DISPLAY, "on a connector it was not on before");
+}
+
+#[test]
+fn a_style_for_an_output_is_saved_for_its_display_unless_another_is_the_same() {
+    let desk = Desk::new();
+    let style_saved = |style: &str| {
+        run(&desk.vaht, &["set-style", "--output", "LEFT", style]);
+        run(&desk.vaht, &["save-settings"]);
+        std::fs::read_to_string(desk.vaht.config_directory().join("settings.toml"))
+            .expect("the settings were saved")
+    };
+    let of_two = style_saved("classic");
+    assert!(of_two.contains("[outputs.LEFT]"), "{of_two}");
+    run(
+        &desk.vaht,
+        &["set-style", "--output", "LEFT", "--match-wider"],
+    );
+    desk.plug("LEFT 800x600\n", "output disconnected");
+    let of_one = style_saved("classic");
+    assert!(of_one.contains("[outputs.\"vaht headless\"]"), "{of_one}");
+    assert!(!of_one.contains("LEFT"), "{of_one}");
+}
+
+#[test]
 fn unplugging_an_output_brings_its_windows_to_the_others() {
     let mut desk = Desk::new();
     desk.client.move_pointer_to(900, 100);
@@ -1620,6 +1661,7 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
             ProfileOutput {
                 entry: Some(0),
                 label: "HEADLESS-2".to_owned(),
+                table: "HEADLESS-2".to_owned(),
                 connector: Some("HEADLESS-2".to_owned()),
                 is_enabled: true,
                 mode: Some(WantedMode {
@@ -1635,6 +1677,7 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
             ProfileOutput {
                 entry: None,
                 label: "vaht headless on HEADLESS-1".to_owned(),
+                table: "HEADLESS-1".to_owned(),
                 connector: Some("HEADLESS-1".to_owned()),
                 is_enabled: false,
                 mode: None,

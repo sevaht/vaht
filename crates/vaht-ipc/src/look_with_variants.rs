@@ -1,8 +1,8 @@
 //! What each scope of a look shows, with all its style variant has.
 
 use crate::{
-    DialogTheme, Look, ResolvedStyleVariant, Scope, Scoped as _, ScopedChoice, StyleVariantName,
-    StyleVariants, VariantFamily as _, WorkspaceNumber,
+    DialogTheme, DisplayNames, Look, ResolvedStyleVariant, Scope, Scoped as _, ScopedChoice,
+    StyleVariantName, StyleVariants, VariantFamily as _, WorkspaceNumber,
 };
 
 /// A look, and the style variants it may name.
@@ -12,6 +12,8 @@ pub struct LookWithVariants {
     pub look: Look,
     /// Every style variant there is.
     pub variants: StyleVariants,
+    /// What the displays are called that the look may name.
+    pub displays: DisplayNames,
 }
 
 impl LookWithVariants {
@@ -19,7 +21,7 @@ impl LookWithVariants {
     #[must_use]
     pub fn variant_of(&self, scope: &Scope) -> StyleVariantName {
         scope
-            .widening()
+            .widening(&self.displays)
             .iter()
             .find_map(|scope| self.look.choice_of(scope))
             .unwrap_or_default()
@@ -52,7 +54,7 @@ impl LookWithVariants {
         connector: &str,
         workspace: Option<WorkspaceNumber>,
     ) -> ScopedChoice<ResolvedStyleVariant> {
-        let shown = self.look.shown_on(connector, workspace);
+        let shown = self.look.shown_on(connector, workspace, &self.displays);
         ScopedChoice {
             scope: shown.scope,
             choice: self.variants.resolved(&shown.choice.variant()),
@@ -136,6 +138,7 @@ mod tests {
                 "other": { "night": { "dialog_theme": "HighContrast" } },
             }))
             .expect("the variants have the type's shape"),
+            displays: DisplayNames::default(),
         }
     }
 
@@ -187,7 +190,7 @@ mod tests {
                 workspace: number.map(workspace),
             };
             (
-                look.look.wider_title(&scope),
+                look.look.wider_title(&scope, &look.displays),
                 look.assigned_to(&scope).is_some(),
             )
         };

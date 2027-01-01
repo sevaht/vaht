@@ -529,10 +529,11 @@ impl<L: Link> Outputs<L> {
         let shown = self.model.shown_wallpapers();
         let look = self.model.shown_look();
         let interface = self.model.shown_interface();
+        let displays = self.model.displays();
         let has_own = |name: &str| match self.tab {
-            Tab::Style => look.is_own_on(name, workspace),
-            Tab::Wallpaper => shown.is_own_on(name, workspace),
-            Tab::Interface => interface.is_own_on(name, workspace),
+            Tab::Style => look.is_own_on(name, workspace, &displays),
+            Tab::Wallpaper => shown.is_own_on(name, workspace, &displays),
+            Tab::Interface => interface.is_own_on(name, workspace, &displays),
             Tab::Layout | Tab::Profile => false,
         };
         self.model
@@ -541,7 +542,7 @@ impl<L: Link> Outputs<L> {
             .iter()
             .map(|output| {
                 let connector = output.connector();
-                let choice = shown.shown_on(connector, workspace).choice;
+                let choice = shown.shown_on(connector, workspace, &displays).choice;
                 let [width, height] = output.size();
                 let pixels = |logical: i32| {
                     #[expect(

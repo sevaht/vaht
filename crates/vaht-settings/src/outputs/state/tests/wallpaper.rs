@@ -309,3 +309,110 @@ fn reverting_the_settings_has_the_wallpapers_painted_again() {
     assert!(state.take_thumbnail_news().is_stale);
     assert!(!state.take_thumbnail_news().is_stale, "told once");
 }
+
+/// Returns a window on the Wallpaper tab whose output DP-2 has a display of its
+/// own kind, the settings' wallpapers as `wallpaper` says.
+fn window_with_a_dell(wallpaper: &Value) -> (State, FakeLink) {
+    let mut told = reading(wallpaper);
+    for output in &mut told.outputs {
+        if output.connector == "DP-2" {
+            "Dell Inc.".clone_into(&mut output.make);
+            "E2416H".clone_into(&mut output.model);
+        }
+    }
+    let (mut state, link) = window_of(told);
+    act(&mut state, |state| state.show_tab(Tab::Wallpaper));
+    (state, link)
+}
+
+/// Returns each line of the tab's list: whose it is, and what that is called.
+fn lines(state: &State) -> Vec<(Scope, String)> {
+    state
+        .listed_scopes(&state.model().shown_wallpapers())
+        .scopes()
+        .iter()
+        .map(|scope| {
+            (
+                scope.clone(),
+                state.listed_title(scope, &state.model().shown_wallpapers()),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn an_output_is_given_its_own_wallpaper_by_what_its_display_is() {
+    let (mut state, link) = window_with_a_dell(&json!({ "image": "sky.png" }));
+    let (dell, title) = lines(&state).remove(2);
+    assert_eq!(dell, on_output("Dell Inc. E2416H"));
+    assert_eq!(title, "DP-2");
+    act(&mut state, |state| {
+        state.choose_wallpaper_source(&dell, WallpaperSource::Own);
+    });
+    assert_eq!(state.output(), Some("DP-2"), "its output is selected");
+    assert_eq!(state.edited_wallpaper(), dell);
+    assert_eq!(state.uses_of_wallpaper(), ["DP-2"]);
+    let sent = edits_sent(&link);
+    let [ConfigEdit::Set { path, .. }] = sent.as_slice() else {
+        panic!("one edit: {sent:?}");
+    };
+    assert_eq!(path, &key("wallpaper.outputs.\"Dell Inc. E2416H\""));
+    let marked: Vec<bool> = state.faces().iter().map(|face| face.has_own).collect();
+    assert_eq!(marked, [false, true], "marked in the picture");
+}
+
+#[test]
+fn a_wallpaper_given_by_connector_stays_so_and_wins() {
+    let (state, _link) = window_with_a_dell(&json!({ "outputs": {
+        "DP-2": { "image": "connector.png" },
+        "Dell Inc. E2416H": { "image": "display.png" },
+        "Acme TV": { "image": "tv.png" },
+    } }));
+    let titles: Vec<String> = lines(&state).into_iter().map(|(_, title)| title).collect();
+    assert_eq!(
+        titles,
+        [
+            "Default",
+            "HDMI-A-1",
+            "DP-2",
+            "Acme TV (not connected)",
+            "DP-2 (Dell Inc. E2416H)",
+        ],
+        "each can be seen and taken away"
+    );
+    assert_eq!(state.wallpaper_title(&on_output("DP-2")), "connector.png");
+}
+
+#[test]
+fn one_wallpaper_for_two_displays_that_are_the_same_is_called_so() {
+    let (mut state, _link) = window_on_tab(&json!({ "outputs": {
+        "Maker Model": { "image": "both.png" },
+    } }));
+    let both = on_output("Maker Model");
+    assert_eq!(
+        lines(&state).pop(),
+        Some((both.clone(), "Every Maker Model".to_owned()))
+    );
+    let dell = on_output("DP-2");
+    assert_eq!(state.wallpaper_title(&dell), "both.png");
+    assert_eq!(
+        state.wallpaper_sources(&dell)[0].title,
+        "Same as every such display"
+    );
+    act(&mut state, |state| state.edit_wallpaper_of(&both));
+    assert_eq!(state.edited_wallpaper(), both);
+}
+
+#[test]
+fn an_output_not_connected_is_given_its_own_in_the_table_its_profile_names() {
+    let mut told = reading(&json!({}));
+    let mut profile = profile_with_one_missing("tv");
+    profile.layout[1].table = "HDMI-A-9".to_owned();
+    told.profiles.push(profile);
+    let (mut state, _link) = window_of(told);
+    act(&mut state, |state| state.choose_profile(Some("tv")));
+    act(&mut state, |state| state.show_tab(Tab::Wallpaper));
+    let (tv, title) = lines(&state).remove(2);
+    assert_eq!(tv, on_output("HDMI-A-9"));
+    assert_eq!(title, "HDMI-A-9 (not connected)");
+}

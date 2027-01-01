@@ -20,8 +20,8 @@ use serde_json::{Map, Value};
 
 use crate::variant_family::unused_variant_name;
 use crate::{
-    CommonChoices, ConfigEdit, ConfigPath, OwnChoices, Scope, Scoped, UsesOfRemoved, VariantFamily,
-    VariantNameError, VariantProblem, WorkspaceNumber, check_variant_name,
+    CommonChoices, ConfigEdit, ConfigPath, DisplayNames, OwnChoices, Scope, Scoped, UsesOfRemoved,
+    VariantFamily, VariantNameError, VariantProblem, WorkspaceNumber, check_variant_name,
 };
 
 /// A setting's key, its parts.
@@ -463,7 +463,7 @@ pub struct Interface {
     /// own shows another.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub workspaces: BTreeMap<WorkspaceNumber, InterfaceChoice>,
-    /// The outputs, by connector, with variants of their own.
+    /// The outputs, by connector or display, with variants of their own.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub outputs: BTreeMap<String, OutputInterface>,
 }
@@ -545,6 +545,8 @@ pub struct InterfaceWithVariants {
     pub interface: Interface,
     /// Every interface variant there is.
     pub variants: InterfaceVariants,
+    /// What the displays are called that the interface may name.
+    pub displays: DisplayNames,
 }
 
 impl InterfaceWithVariants {
@@ -554,7 +556,7 @@ impl InterfaceWithVariants {
         // An empty connector is no output's: what every output shows there.
         let connector = scope.output.as_deref().unwrap_or_default();
         self.interface
-            .shown_on(connector, scope.workspace)
+            .shown_on(connector, scope.workspace, &self.displays)
             .choice
             .variant
             .unwrap_or_default()
@@ -646,6 +648,7 @@ mod tests {
                 "top": { "parent": "plain", "taskbar": { "edge": "top" } },
             }))
             .expect("the test's JSON has the type's shape"),
+            displays: DisplayNames::default(),
         }
     }
 

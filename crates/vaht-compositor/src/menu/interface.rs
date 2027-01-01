@@ -87,9 +87,11 @@ impl InterfaceLists {
 
     /// Returns what a menu at `place` shows of `interface`.
     pub(crate) fn new(interface: &InterfaceWithVariants, place: &MenuPlace) -> Self {
-        let shown = interface
-            .interface
-            .shown_on(&place.connector, Some(place.workspace));
+        let shown = interface.interface.shown_on(
+            &place.connector,
+            Some(place.workspace),
+            &interface.displays,
+        );
         let variant = shown.choice.variant.unwrap_or_default();
         let made_instead = variant.is_built_in().then(|| {
             let name = interface.variants.unused_name(Self::MADE_NAME);
@@ -101,7 +103,10 @@ impl InterfaceLists {
             .filter(|parent| !parent.is_built_in())
             .map(|parent| parent.title().to_owned());
         Self {
-            choices: VariantChoices::new(interface, place.offered(&interface.interface)),
+            choices: VariantChoices::new(
+                interface,
+                place.offered(&interface.interface, &interface.displays),
+            ),
             in_effect: VariantInEffect {
                 place: Some((place.connector.clone(), place.workspace)),
                 variant,
@@ -119,7 +124,9 @@ impl VariantChoices {
         Self {
             variants: interface.variants.names().collect(),
             assigned: interface.assigned_to(&offered.scope),
-            wider_title: interface.interface.wider_title(&offered.scope),
+            wider_title: interface
+                .interface
+                .wider_title(&offered.scope, &interface.displays),
             scope: offered.scope,
             narrower: offered
                 .narrower

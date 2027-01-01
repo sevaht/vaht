@@ -299,7 +299,7 @@ fn variant_words<Name: TabVariant>(
         _ if new.change.is_some() => format!("Name of a new variant of {parent} with this change"),
         Some(scope) => format!(
             "Name of a new variant of {parent} for {}",
-            state.listed_title(scope)
+            state.listed_title(scope, Name::choices(&Name::shown_in(state.model())))
         ),
         None => format!("Name of a new variant of {parent}"),
     };

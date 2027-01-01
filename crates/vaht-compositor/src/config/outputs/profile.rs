@@ -138,6 +138,7 @@ impl OutputProfile {
                 ProfileOutput {
                     entry: Some(index),
                     label: entry.matcher.to_string(),
+                    table: entry.matcher.table(),
                     connector: connector.map(str::to_owned),
                     is_enabled: entry.enabled,
                     mode: entry.mode,
@@ -154,9 +155,11 @@ impl OutputProfile {
         let matches = OutputMatches::of(connected, Some(self));
         for output in connected {
             if !assigned.iter().any(|(_, found)| *found == Some(*output)) {
+                let found_by = matches.of_connector(output.connector);
                 layout.push(ProfileOutput {
                     entry: None,
-                    label: matches.of_connector(output.connector).to_string(),
+                    label: found_by.to_string(),
+                    table: found_by.table(),
                     connector: Some(output.connector.to_owned()),
                     is_enabled: false,
                     mode: None,

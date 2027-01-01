@@ -66,22 +66,39 @@ impl<L: Link> Outputs<L> {
             outputs.iter().map(ArrangedOutput::connector),
             self.scoped_workspace,
             choices,
+            &self.model.displays(),
         )
     }
 
-    /// Returns what a tab's list calls `scope`, on the workspace chosen above
-    /// it: `Default`, `DP-2`.
-    pub(crate) fn listed_title(&self, scope: &Scope) -> String {
-        match &scope.output {
-            None => "Default".to_owned(),
-            Some(connector) if self.is_there(connector) => connector.clone(),
-            Some(connector) => format!("{connector} (not connected)"),
-        }
+    /// Returns what a tab's list calls `scope` of `choices`, on the workspace
+    /// chosen above it: `Default`, `DP-2`.
+    pub(crate) fn listed_title(&self, scope: &Scope, choices: &impl Scoped) -> String {
+        scope.output.as_deref().map_or_else(
+            || "Default".to_owned(),
+            |table| {
+                self.model
+                    .output_title(table, choices)
+                    .unwrap_or_else(|| format!("{table} (not connected)"))
+            },
+        )
     }
 
-    /// Returns whether the output `connector` is pictured and connected.
-    fn is_there(&self, connector: &str) -> bool {
-        self.model.arrangement().output(connector).is_some() && !self.model.is_missing(connector)
+    /// Returns the one output pictured that `scope` is of, by connector; none
+    /// for every output's, and for a display on several or on none.
+    fn output_of(&self, scope: &Scope) -> Option<String> {
+        let is_pictured = |name: &str| self.model.arrangement().output(name).is_some();
+        let table = scope.output.as_deref()?;
+        if is_pictured(table) {
+            return Some(table.to_owned());
+        }
+        let displays = self.model.displays();
+        let mut outputs = displays
+            .connectors_of(table)
+            .filter(|connector| is_pictured(connector));
+        outputs
+            .next()
+            .filter(|_| outputs.next().is_none())
+            .map(str::to_owned)
     }
 
     /// Returns the selected output's scope on the workspace chosen, or every
@@ -95,10 +112,8 @@ impl<L: Link> Outputs<L> {
 
     /// Selects the output of `scope`, if it is of one that is pictured.
     pub(super) fn select_scope(&mut self, scope: &Scope) {
-        if let Some(connector) = &scope.output
-            && self.model.arrangement().output(connector).is_some()
-        {
-            self.select_output(connector);
+        if let Some(connector) = self.output_of(scope) {
+            self.select_output(&connector);
         }
     }
 
@@ -158,7 +173,7 @@ impl<L: Link> Outputs<L> {
     /// chosen.
     pub(crate) fn show_scope(&mut self, scope: &Scope) {
         if let Some(output) = &scope.output {
-            self.output = Some(output.clone());
+            self.output = self.output_of(scope).or_else(|| Some(output.clone()));
         }
         self.scoped_workspace = scope.workspace;
     }

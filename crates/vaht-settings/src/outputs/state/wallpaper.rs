@@ -37,7 +37,7 @@ impl<L: Link> Outputs<L> {
         let connector = scope.output.as_deref().unwrap_or_default();
         self.model
             .shown_wallpapers()
-            .shown_on(connector, scope.workspace)
+            .shown_on(connector, scope.workspace, &self.model.displays())
             .choice
     }
 
@@ -61,14 +61,15 @@ impl<L: Link> Outputs<L> {
         let connector = scope.output.as_deref().unwrap_or_default();
         self.model
             .shown_wallpapers()
-            .shown_on(connector, scope.workspace)
+            .shown_on(connector, scope.workspace, &self.model.displays())
             .scope
     }
 
     /// Returns where `scope` can have its wallpaper from; nothing for every
     /// output's on every workspace, which always has its own.
     pub(crate) fn wallpaper_sources(&self, scope: &Scope) -> Vec<Offered<WallpaperSource>> {
-        let Some(wider) = self.model.shown_wallpapers().wider_title(scope) else {
+        let wallpapers = self.model.shown_wallpapers();
+        let Some(wider) = wallpapers.wider_title(scope, &self.model.displays()) else {
             return Vec::new();
         };
         vec![
@@ -123,11 +124,12 @@ impl<L: Link> Outputs<L> {
     /// Returns what shows the wallpaper edited, of the scopes listed.
     pub(crate) fn uses_of_wallpaper(&self) -> Vec<String> {
         let edited = self.edited_wallpaper();
-        self.listed_scopes(&self.model.shown_wallpapers())
+        let wallpapers = self.model.shown_wallpapers();
+        self.listed_scopes(&wallpapers)
             .scopes()
             .iter()
             .filter(|scope| self.wallpaper_owner(scope) == edited)
-            .map(|scope| self.listed_title(scope))
+            .map(|scope| self.listed_title(scope, &wallpapers))
             .collect()
     }
 

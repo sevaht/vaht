@@ -289,7 +289,7 @@ pub fn as_shown(
 mod tests {
     use rstest::rstest;
     use serde_json::json;
-    use vaht_ipc::StyleOptionKind;
+    use vaht_ipc::{DisplayNames, StyleOptionKind};
 
     use super::*;
     use crate::outputs::variants::{
@@ -313,6 +313,7 @@ mod tests {
                 "crimson": { "parent": "main", "style_options": { "font": "Serif" } },
             } }))
             .expect("the test's JSON has the type's shape"),
+            displays: DisplayNames::default(),
         }
     }
 
@@ -322,6 +323,7 @@ mod tests {
             look: look_changes::apply(&now.look, &edits.shown).expect("the edits are of the look"),
             variants: StyleVariantName::apply(&now.variants, &edits.variant)
                 .expect("the edits are of variants"),
+            displays: DisplayNames::default(),
         }
     }
 

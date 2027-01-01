@@ -5,11 +5,9 @@
 
 use serde_json::Value;
 use vaht_ipc::{
-    Background, Color, GradientDirection, Interface, Look, Scoped, ScopedChoice,
+    Background, Color, GradientDirection, Interface, Look, Scope, Scoped, ScopedChoice,
     StyleVariantTitles, WallpaperChoice, WallpaperFit, Wallpapers,
 };
-
-use super::scoped::scope_name;
 
 /// A part of a line: words, or a color to paint.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,41 +28,51 @@ pub struct SummaryLine {
 }
 
 /// Returns a line for each style variant `look` assigns, called as `titles`
-/// says, the Default's first.
+/// says, the Default's first, each scope called what `title` says.
 #[must_use]
-pub fn look_lines(look: &Look, titles: StyleVariantTitles) -> Vec<SummaryLine> {
+pub fn look_lines(
+    look: &Look,
+    titles: StyleVariantTitles,
+    title: impl Fn(&Scope) -> String,
+) -> Vec<SummaryLine> {
     look.choices()
         .into_iter()
         .map(|ScopedChoice { scope, choice }| SummaryLine {
-            title: scope_name(&scope),
+            title: title(&scope),
             pieces: vec![Piece::Text(titles.of(&choice.variant()))],
         })
         .collect()
 }
 
 /// Returns a line for each wallpaper chosen in `wallpapers`, the Default's
-/// first.
+/// first, each scope called what `title` says.
 #[must_use]
-pub fn wallpaper_lines(wallpapers: &Wallpapers) -> Vec<SummaryLine> {
+pub fn wallpaper_lines(
+    wallpapers: &Wallpapers,
+    title: impl Fn(&Scope) -> String,
+) -> Vec<SummaryLine> {
     wallpapers
         .choices()
         .into_iter()
         .map(|ScopedChoice { scope, choice }| SummaryLine {
-            title: scope_name(&scope),
+            title: title(&scope),
             pieces: wallpaper_pieces(&choice),
         })
         .collect()
 }
 
 /// Returns a line for each interface variant `interface` assigns, the Default's
-/// first.
+/// first, each scope called what `title` says.
 #[must_use]
-pub fn interface_lines(interface: &Interface) -> Vec<SummaryLine> {
+pub fn interface_lines(
+    interface: &Interface,
+    title: impl Fn(&Scope) -> String,
+) -> Vec<SummaryLine> {
     interface
         .choices()
         .into_iter()
         .map(|ScopedChoice { scope, choice }| SummaryLine {
-            title: scope_name(&scope),
+            title: title(&scope),
             pieces: vec![Piece::Text(
                 choice.variant.unwrap_or_default().title().to_owned(),
             )],
@@ -148,6 +156,7 @@ const fn direction_name(direction: GradientDirection) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::outputs::scoped::scope_name;
 
     /// Returns `text` as a piece.
     fn text(text: &str) -> Piece {
@@ -166,7 +175,7 @@ mod tests {
         .expect("the test's JSON has the type's shape");
         let gray = Color::rgb(0x1a, 0x1a, 0x1a);
         assert_eq!(
-            wallpaper_lines(&wallpapers),
+            wallpaper_lines(&wallpapers, scope_name),
             [
                 SummaryLine {
                     title: "Default".to_owned(),
@@ -196,7 +205,7 @@ mod tests {
         }))
         .expect("the test's JSON has the type's shape");
         assert_eq!(
-            look_lines(&look, StyleVariantTitles::OfSeveralStyles),
+            look_lines(&look, StyleVariantTitles::OfSeveralStyles, scope_name),
             [("Default", "Classic"), ("DP-2", "night (light)")].map(|(title, words)| SummaryLine {
                 title: title.to_owned(),
                 pieces: vec![text(words)],
@@ -222,7 +231,7 @@ mod tests {
         }))
         .expect("the test's JSON has the type's shape");
         assert_eq!(
-            interface_lines(&interface),
+            interface_lines(&interface, scope_name),
             [("Default", "Built-in"), ("DP-2", "compact")].map(|(title, words)| SummaryLine {
                 title: title.to_owned(),
                 pieces: vec![text(words)],

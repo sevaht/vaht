@@ -6,13 +6,16 @@
 //! of its own shows its own: for the workspace shown if it has one for it,
 //! else its usual one. Only where it has neither does it show every output's,
 //! again the workspace's first.
+//!
+//! An output's own choices are in a table named after its connector or its
+//! display ([`DisplayNames`]); where it has both, its connector's win.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ConfigPath, Interface, Wallpapers, WorkspaceNumber};
+use crate::{ConfigPath, DisplayNames, Interface, Wallpapers, WorkspaceNumber};
 
 /// Where a choice applies: every output or one, on every workspace or one.
 /// The default is every output on every workspace.
@@ -21,7 +24,7 @@ use crate::{ConfigPath, Interface, Wallpapers, WorkspaceNumber};
 )]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
-    /// The connector of the one output.
+    /// The one output: its connector, or what its display is called.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
     /// The one workspace.
@@ -30,7 +33,8 @@ pub struct Scope {
 }
 
 impl Scope {
-    /// Returns the output `connector`, on every workspace.
+    /// Returns the output `connector`, or the display of that name, on every
+    /// workspace.
     #[must_use]
     pub fn output(connector: &str) -> Self {
         Self {
@@ -66,25 +70,29 @@ impl Scope {
     }
 
     /// Returns it and each wider scope an output takes a setting from where it
-    /// says none, narrowest first.
+    /// says none, narrowest first, the displays being `displays`.
     ///
-    /// An output on a workspace, the output, the workspace, then every output
-    /// on every workspace.
+    /// An output on a workspace, the output, its display on the workspace, its
+    /// display, the workspace, then every output on every workspace.
     #[must_use]
-    pub fn widening(&self) -> Vec<Self> {
-        let mut scopes = vec![self.clone()];
-        if self.output.is_some() && self.workspace.is_some() {
+    pub fn widening(&self, displays: &DisplayNames) -> Vec<Self> {
+        let tables = self
+            .output
+            .iter()
+            .flat_map(|output| displays.tables_of(output))
+            .map(|table| Some(table.to_owned()));
+        let mut scopes = Vec::new();
+        for output in tables.chain([None]) {
+            if self.workspace.is_some() {
+                scopes.push(Self {
+                    output: output.clone(),
+                    workspace: self.workspace,
+                });
+            }
             scopes.push(Self {
+                output,
                 workspace: None,
-                ..self.clone()
             });
-            scopes.push(Self {
-                output: None,
-                ..self.clone()
-            });
-        }
-        if !self.is_everywhere() {
-            scopes.push(Self::default());
         }
         scopes
     }
@@ -102,10 +110,8 @@ impl Scope {
         let table = match (&self.output, &number) {
             (None, None) => Vec::new(),
             (None, Some(number)) => vec![workspaces_table, number],
-            (Some(connector), None) => vec!["outputs", connector],
-            (Some(connector), Some(number)) => {
-                vec!["outputs", connector, "workspaces", number]
-            }
+            (Some(output), None) => vec!["outputs", output],
+            (Some(output), Some(number)) => vec!["outputs", output, "workspaces", number],
         };
         within
             .iter()
@@ -158,8 +164,8 @@ pub trait Scoped {
     /// Returns every output's choices.
     fn common_choices(&self) -> CommonChoices<'_, Self::Choice>;
 
-    /// Returns the choices of each output with a table of its own, by
-    /// connector.
+    /// Returns the choices of each output with a table of its own, by what the
+    /// table is named after: a connector or a display.
     fn own_choices(&self) -> impl Iterator<Item = (&str, OwnChoices<'_, Self::Choice>)>;
 
     /// Returns whether `choice` says anything: one that does not is none.
@@ -167,12 +173,34 @@ pub trait Scoped {
         true
     }
 
-    /// Returns the choices of the output `connector`, if it has a table of
-    /// its own.
-    fn own_choices_of(&self, connector: &str) -> Option<OwnChoices<'_, Self::Choice>> {
+    /// Returns the choices in the table `table` of one output, if there is one.
+    fn own_choices_in(&self, table: &str) -> Option<OwnChoices<'_, Self::Choice>> {
         self.own_choices()
-            .find(|(own, _)| *own == connector)
+            .find(|(own, _)| *own == table)
             .map(|(_, choices)| choices)
+    }
+
+    /// Returns where the own choice of `scope` is made, its output being given
+    /// by connector and the displays being `displays`.
+    ///
+    /// That is in its connector's table if that says anything, else where a new
+    /// one goes ([`DisplayNames::table_for_new`]). A scope of a display by its
+    /// name, or of every output, is itself.
+    #[must_use]
+    fn own_scope(&self, scope: &Scope, displays: &DisplayNames) -> Scope {
+        let Some(connector) = &scope.output else {
+            return scope.clone();
+        };
+        let has_choices = self.scopes().iter().any(|made| made.output == scope.output);
+        let table = if has_choices {
+            connector
+        } else {
+            displays.table_for_new(connector)
+        };
+        Scope {
+            output: Some(table.to_owned()),
+            workspace: scope.workspace,
+        }
     }
 
     /// Returns the choice made for `scope`, if it has one of its own.
@@ -184,13 +212,14 @@ pub trait Scoped {
     }
 
     /// Returns the choice made for the output `connector` on `workspace` by the
-    /// narrowest scope with one, and that scope.
+    /// narrowest scope with one, and that scope, the displays being `displays`.
     ///
     /// With no workspace it is a workspace without choices of its own.
     fn shown_on(
         &self,
         connector: &str,
         workspace: Option<WorkspaceNumber>,
+        displays: &DisplayNames,
     ) -> ScopedChoice<Self::Choice> {
         let said = |workspaces: &BTreeMap<WorkspaceNumber, Self::Choice>| {
             workspace
@@ -198,8 +227,11 @@ pub trait Scoped {
                 .filter(|choice| Self::says_something(choice))
                 .cloned()
         };
-        if let Some(own) = self.own_choices_of(connector) {
-            let scope = Scope::output(connector);
+        for table in displays.tables_of(connector) {
+            let Some(own) = self.own_choices_in(table) else {
+                continue;
+            };
+            let scope = Scope::output(table);
             if let Some(choice) = said(own.workspaces) {
                 return ScopedChoice {
                     scope: Scope { workspace, ..scope },
@@ -253,8 +285,8 @@ pub trait Scoped {
             );
         };
         add(None, Some(common.usual), common.workspaces);
-        for (connector, own) in self.own_choices() {
-            add(Some(connector), own.usual, own.workspaces);
+        for (output, own) in self.own_choices() {
+            add(Some(output), own.usual, own.workspaces);
         }
         choices
     }
@@ -270,12 +302,12 @@ pub trait Scoped {
         self.choice_of(scope).is_some()
     }
 
-    /// Returns the scope whose choice `scope` shows without one of its own;
-    /// none for every output on every workspace.
+    /// Returns the scope whose choice `scope` shows without one of its own, the
+    /// displays being `displays`; none for every output on every workspace.
     #[must_use]
-    fn next_wider(&self, scope: &Scope) -> Option<Scope> {
+    fn next_wider(&self, scope: &Scope, displays: &DisplayNames) -> Option<Scope> {
         scope
-            .widening()
+            .widening(displays)
             .into_iter()
             .skip(1)
             .find(|wider| self.has_own(wider))
@@ -285,12 +317,15 @@ pub trait Scoped {
     /// does; none for every output on every workspace.
     ///
     /// `Same on every workspace` where that is the same output's, or every
-    /// output's, without a workspace, else `Same as Default`.
+    /// output's, without a workspace, `Same as every such display` where it is
+    /// the one of the output's display, else `Same as Default`.
     #[must_use]
-    fn wider_title(&self, scope: &Scope) -> Option<&'static str> {
-        let wider = self.next_wider(scope)?;
+    fn wider_title(&self, scope: &Scope, displays: &DisplayNames) -> Option<&'static str> {
+        let wider = self.next_wider(scope, displays)?;
         Some(if wider.output == scope.output {
             "Same on every workspace"
+        } else if wider.output.is_some() {
+            "Same as every such display"
         } else {
             "Same as Default"
         })
@@ -300,8 +335,16 @@ pub trait Scoped {
     /// `workspace`.
     ///
     /// That is one it does not share with every output.
-    fn is_own_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> bool {
-        self.shown_on(connector, workspace).scope.output.is_some()
+    fn is_own_on(
+        &self,
+        connector: &str,
+        workspace: Option<WorkspaceNumber>,
+        displays: &DisplayNames,
+    ) -> bool {
+        self.shown_on(connector, workspace, displays)
+            .scope
+            .output
+            .is_some()
     }
 
     /// Returns each workspace some choice is for.
@@ -321,7 +364,7 @@ pub trait Scoped {
             && scope
                 .output
                 .as_deref()
-                .and_then(|connector| self.own_choices_of(connector))
+                .and_then(|table| self.own_choices_in(table))
                 .is_some_and(|own| !own.workspaces.is_empty())
     }
 }
@@ -383,5 +426,76 @@ mod tests {
                 .map(|key| key.to_string()),
             Some("outputs.DP-2".to_owned())
         );
+    }
+
+    /// Wallpapers of the connector DP-2 on workspace 3, and of its display and
+    /// another.
+    fn by_connector_and_display() -> (Wallpapers, DisplayNames) {
+        let wallpapers = toml::from_str(
+            "image = \"common.png\"\n\
+             [workspaces.2]\nimage = \"second.png\"\n\
+             [outputs.DP-2.workspaces.3]\nimage = \"connector.png\"\n\
+             [outputs.\"Dell Inc. E2416H\"]\nimage = \"display.png\"\n\
+             [outputs.\"Acme TV\".workspaces.2]\nimage = \"tv.png\"\n",
+        )
+        .expect("the test's TOML is well-formed");
+        let mut displays = DisplayNames::default();
+        for (connector, display) in [
+            ("DP-2", "Dell Inc. E2416H"),
+            ("DP-3", "Dell Inc. E2416H"),
+            ("HDMI-A-1", "Acme TV"),
+            ("eDP-1", "Panel"),
+        ] {
+            displays.insert(connector, display.to_owned());
+        }
+        (wallpapers, displays)
+    }
+
+    /// Workspace `number`.
+    fn workspace(number: usize) -> WorkspaceNumber {
+        WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
+    }
+
+    #[rstest]
+    #[case::its_connectors_first("DP-2", 3, "connector.png")]
+    #[case::then_its_displays("DP-2", 2, "display.png")]
+    #[case::on_whatever_connector("DP-3", 3, "display.png")]
+    #[case::its_displays_on_a_workspace("HDMI-A-1", 2, "tv.png")]
+    #[case::then_every_outputs("HDMI-A-1", 1, "common.png")]
+    #[case::one_with_none("eDP-1", 2, "second.png")]
+    fn an_output_shows_what_its_connector_or_its_display_is_given(
+        #[case] connector: &str,
+        #[case] number: usize,
+        #[case] image: &str,
+    ) {
+        let (wallpapers, displays) = by_connector_and_display();
+        let number = Some(workspace(number));
+        let shown = wallpapers.shown_on(connector, number, &displays);
+        assert_eq!(shown.choice.image.as_deref(), Some(image));
+        let widest_to = Scope {
+            output: Some(connector.to_owned()),
+            workspace: number,
+        }
+        .widening(&displays)
+        .into_iter()
+        .find(|scope| wallpapers.has_own(scope));
+        assert_eq!(widest_to, Some(shown.scope), "the same, a scope at a time");
+    }
+
+    #[rstest]
+    #[case::where_its_connector_has_some("DP-2", "DP-2", "Same as every such display")]
+    #[case::one_of_two_the_same("DP-3", "DP-3", "Same as every such display")]
+    #[case::its_displays_table("HDMI-A-1", "Acme TV", "Same as Default")]
+    #[case::a_new_one_for_its_display("eDP-1", "Panel", "Same as Default")]
+    fn an_outputs_own_choice_is_made_for_its_display_where_it_can_be(
+        #[case] connector: &str,
+        #[case] table: &str,
+        #[case] without: &str,
+    ) {
+        let (wallpapers, displays) = by_connector_and_display();
+        let own = wallpapers.own_scope(&Scope::output(connector), &displays);
+        assert_eq!(own, Scope::output(table));
+        assert_eq!(wallpapers.own_scope(&own, &displays), own);
+        assert_eq!(wallpapers.wider_title(&own, &displays), Some(without));
     }
 }

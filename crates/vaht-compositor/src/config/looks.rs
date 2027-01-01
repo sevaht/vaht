@@ -7,7 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use vaht_ipc::{LookWithVariants, ResolvedStyleVariant, Scope, Scoped as _, WorkspaceNumber};
+use vaht_ipc::{
+    DisplayNames, LookWithVariants, ResolvedStyleVariant, Scope, Scoped as _, WorkspaceNumber,
+};
 use vaht_ui::Style;
 
 /// Which of the [`Looks`]' styles; the default is every output's.
@@ -86,6 +88,11 @@ impl Looks {
                 .any(|named| *named == workspace || Some(*named) == before)
     }
 
+    /// Notes that the displays connected are `displays`.
+    pub(super) fn show_on(&mut self, displays: DisplayNames) {
+        self.look.displays = displays;
+    }
+
     /// Returns which look the output `connector` has on `workspace`; none is
     /// a workspace without choices of its own.
     pub(crate) fn id_for(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> LookId {
@@ -98,7 +105,7 @@ impl Looks {
     /// Returns which look `scope` has.
     pub(crate) fn id_of(&self, scope: &Scope) -> LookId {
         scope
-            .widening()
+            .widening(&self.look.displays)
             .iter()
             .find_map(|scope| self.scope_to_id.get(scope).copied())
             .unwrap_or_default()

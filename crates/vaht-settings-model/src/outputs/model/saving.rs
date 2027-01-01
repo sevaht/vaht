@@ -10,7 +10,6 @@ use vaht_ipc::{
 };
 
 use super::OutputsWindow;
-use crate::outputs::scoped::scope_name;
 use crate::outputs::variants::{NewVariantEdits, Variant, VariantUses};
 use crate::outputs::{interface_variant_changes, look_changes, wallpaper_changes};
 
@@ -347,6 +346,7 @@ impl OutputsWindow {
         LookWithVariants {
             look: self.shown_look(),
             variants: self.settings_now.style_variants.all.clone(),
+            displays: self.displays(),
         }
     }
 
@@ -373,6 +373,7 @@ impl OutputsWindow {
         InterfaceWithVariants {
             interface: self.shown_interface(),
             variants: self.settings_now.interface_variants.all.clone(),
+            displays: self.displays(),
         }
     }
 
@@ -460,7 +461,11 @@ impl OutputsWindow {
         title: impl Fn(&Name) -> String,
     ) -> VariantUses {
         let shown = Name::shown_in(self);
-        let here: Vec<String> = name.scopes_in(&shown).iter().map(scope_name).collect();
+        let here: Vec<String> = name
+            .scopes_in(&shown)
+            .iter()
+            .map(|scope| self.scope_title(scope, Name::choices(&shown)))
+            .collect();
         let is_carried = self.carries(Name::PART);
         let of_settings = (is_carried && !name.scopes_in_settings(self).is_empty())
             .then(|| "the default settings".to_owned());

@@ -17,6 +17,7 @@ mod computer;
 mod config_path;
 mod descriptions;
 mod dialog;
+mod display_names;
 pub mod interface;
 mod look;
 mod look_with_variants;
@@ -54,6 +55,7 @@ pub use descriptions::{
     WorkspaceDescription,
 };
 pub use dialog::DialogTheme;
+pub use display_names::DisplayNames;
 pub use interface::{
     ChildVariant, Interface, InterfaceChoice, InterfaceSettings, InterfaceVariant,
     InterfaceVariantEdit, InterfaceVariantName, InterfaceVariants, InterfaceWithVariants,

@@ -1,5 +1,6 @@
 //! `set-style`'s arguments: which style variant, and the outputs to show it.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use vaht_ipc::{LookWithVariants, Scope, Scoped as _, StyleVariantName, WorkspaceNumber};
@@ -111,18 +112,20 @@ impl StyleAssignment {
     /// `now`.
     ///
     /// What has it already is not changed. What then has none has its table
-    /// taken away.
+    /// taken away. An output named by its connector is given it where its own
+    /// choices are made ([`vaht_ipc::Scoped::own_scope`]).
     pub(crate) fn changes(&self, now: &LookWithVariants) -> Vec<SettingChange> {
         self.scopes
             .iter()
+            .map(|scope| now.look.own_scope(scope, &now.displays))
             .filter(|scope| now.assigned_to(scope) != self.variant)
-            .flat_map(|scope| match SettingChange::taking_away(scope) {
+            .flat_map(|scope| match SettingChange::taking_away(&scope) {
                 Some(taken)
-                    if self.variant.is_none() && !now.look.shares_table_with_workspaces(scope) =>
+                    if self.variant.is_none() && !now.look.shares_table_with_workspaces(&scope) =>
                 {
                     vec![taken]
                 }
-                _ => SettingChange::assigning(scope, self.variant.as_ref()).to_vec(),
+                _ => SettingChange::assigning(&scope, self.variant.as_ref()).to_vec(),
             })
             .collect()
     }
@@ -137,6 +140,16 @@ impl StyleAssignment {
         };
         (!word.is_empty()).then_some((word, rest.trim_start()))
     }
+
+    /// Returns `name` as [`Self::first_word`] reads it: in quotation marks where
+    /// it has a space.
+    fn word(name: &str) -> Cow<'_, str> {
+        if name.contains(char::is_whitespace) {
+            format!("\"{name}\"").into()
+        } else {
+            name.into()
+        }
+    }
 }
 
 impl fmt::Display for StyleAssignment {
@@ -145,10 +158,10 @@ impl fmt::Display for StyleAssignment {
         let mut outputs: Vec<&str> = Vec::new();
         let mut workspaces: Vec<WorkspaceNumber> = Vec::new();
         for scope in &self.scopes {
-            if let Some(connector) = scope.output.as_deref()
-                && !outputs.contains(&connector)
+            if let Some(output) = scope.output.as_deref()
+                && !outputs.contains(&output)
             {
-                outputs.push(connector);
+                outputs.push(output);
             }
             if let Some(number) = scope.workspace
                 && !workspaces.contains(&number)
@@ -156,8 +169,8 @@ impl fmt::Display for StyleAssignment {
                 workspaces.push(number);
             }
         }
-        for connector in outputs {
-            write!(formatter, "{} {connector} ", Self::OUTPUT_FLAG)?;
+        for output in outputs {
+            write!(formatter, "{} {} ", Self::OUTPUT_FLAG, Self::word(output))?;
         }
         for number in workspaces {
             write!(formatter, "{} {number} ", Self::WORKSPACE_FLAG)?;
@@ -165,12 +178,8 @@ impl fmt::Display for StyleAssignment {
         let Some(variant) = &self.variant else {
             return formatter.write_str(Self::MATCH_WIDER);
         };
-        match &variant.style_variant {
-            Some(name) if name.contains(char::is_whitespace) => {
-                write!(formatter, "{} \"{name}\" ", Self::VARIANT_FLAG)?;
-            }
-            Some(name) => write!(formatter, "{} {name} ", Self::VARIANT_FLAG)?,
-            None => {}
+        if let Some(name) = &variant.style_variant {
+            write!(formatter, "{} {} ", Self::VARIANT_FLAG, Self::word(name))?;
         }
         formatter.write_str(&variant.style)
     }
@@ -180,14 +189,23 @@ impl fmt::Display for StyleAssignment {
 mod tests {
     use rstest::rstest;
     use serde_json::json;
+    use vaht_ipc::DisplayNames;
 
     use super::*;
+
+    /// A display of its own kind on HDMI-A-1.
+    fn displays() -> DisplayNames {
+        let mut displays = DisplayNames::default();
+        displays.insert("HDMI-A-1", "Acme Inc. TV".to_owned());
+        displays
+    }
 
     /// Returns the changes `arguments` makes to `look`, each as it is written.
     fn changes(arguments: &str, look: serde_json::Value) -> Vec<String> {
         let now = LookWithVariants {
             look: serde_json::from_value(look).expect("the look has the type's shape"),
             variants: vaht_ipc::StyleVariants::default(),
+            displays: displays(),
         };
         StyleAssignment::parse(arguments)
             .expect("the arguments are well-formed")
@@ -203,6 +221,7 @@ mod tests {
     #[case::a_variant("--output DP-2 --style-variant night nord")]
     #[case::a_variant_with_spaces("--style-variant \"red tint\" classic")]
     #[case::matching("--output DP-2 --match-wider")]
+    #[case::a_display("--output \"Acme Inc. TV\" --workspace 2 nord")]
     fn it_is_written_as_it_is_read(#[case] written: &str) {
         let parsed = StyleAssignment::parse(written).expect("the arguments are well-formed");
         assert_eq!(parsed.to_string(), written);
@@ -224,6 +243,23 @@ mod tests {
                 "outputs.eDP-1.workspaces.3.style \"nord\"",
             ]
         );
+    }
+
+    #[rstest]
+    #[case::a_new_one_for_its_display(json!({}), "HDMI-A-1", "outputs.\"Acme Inc. TV\".style \"nord\"")]
+    #[case::the_display_by_its_name(json!({}), "\"Acme Inc. TV\"", "outputs.\"Acme Inc. TV\".style \"nord\"")]
+    #[case::where_its_connector_has_one(
+        json!({ "outputs": { "HDMI-A-1": { "style": "dark" } } }),
+        "HDMI-A-1",
+        "outputs.HDMI-A-1.style \"nord\""
+    )]
+    fn an_output_gets_it_by_what_its_display_is(
+        #[case] look: serde_json::Value,
+        #[case] output: &str,
+        #[case] written: &str,
+    ) {
+        let made = changes(&format!("--output {output} nord"), look);
+        assert_eq!(made.first().map(String::as_str), Some(written));
     }
 
     #[test]

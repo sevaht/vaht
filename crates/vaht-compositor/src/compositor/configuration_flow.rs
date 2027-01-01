@@ -332,6 +332,7 @@ impl Compositor {
         config.outputs.use_on(ComputerAlias::this_computer());
         let shown = self.window_manager.current_workspace().number();
         config.looks.show(WorkspaceNumber::new(shown));
+        config.show_on(self.outputs.display_names());
         let session_before = LiveSessionSettings::of(&self.config.settings);
         if let Some(rotation) = &self.log_rotation {
             rotation.follow(config.settings.logging);

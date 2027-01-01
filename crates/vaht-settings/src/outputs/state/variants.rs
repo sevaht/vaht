@@ -135,7 +135,7 @@ impl<L: Link> Outputs<L> {
     ) -> Vec<Offered<VariantChoice<Name>>> {
         let shown = Name::shown_in(&self.model);
         let wider = Name::choices(&shown)
-            .wider_title(scope)
+            .wider_title(scope, &self.model.displays())
             .map(|title| Offered {
                 value: VariantChoice::Wider,
                 title: title.to_owned(),
@@ -230,7 +230,7 @@ impl<L: Link> Outputs<L> {
             let selected = self.selected_scope();
             let scope = (self.shown_variant::<Name>(&selected) == edited).then(|| {
                 selected
-                    .widening()
+                    .widening(&self.model.displays())
                     .into_iter()
                     .find(|scope| Name::assigned_to(&shown, scope).is_some())
                     .unwrap_or_default()
