@@ -1657,7 +1657,10 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
     let edit = ProfileEdit::Save {
         name: "tv".to_owned(),
         fields: tv.fields.clone(),
-        layout: ProfileLayout::Given(layout),
+        layout: ProfileLayout::Given {
+            outputs: layout,
+            copied_from: None,
+        },
     };
     assert_eq!(
         request(&vaht, &Request::EditProfiles { edit }),
@@ -1685,27 +1688,40 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
     );
     run(&vaht, &["apply-profile", "tv"]);
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1", "HEADLESS-2"]);
-    // A copy under a new name: its outputs entries of its own.
-    let mut copied = tv.layout.clone();
-    for output in &mut copied {
-        output.entry = None;
-    }
-    let reloads = vaht.logged_count("configuration reloaded");
+}
+
+#[test]
+fn a_copy_of_a_profile_finds_its_outputs_as_it_does_those_not_connected_too() {
+    let outputs = "[[profile]]\nname = \"couch\"\ncomputers = [\"attic\"]\n\
+                   outputs = [{ match = { make = \"Acme\", model = \"TV\" }, vrr = \"off\" }]\n";
+    let (vaht, _client) = start_with("", outputs);
+    let couch = described_profiles(&vaht).remove(0);
+    assert_eq!(couch.missing, ["Acme TV"]);
     let edit = ProfileEdit::Save {
-        name: "tv 2".to_owned(),
-        fields: tv.fields.clone(),
-        layout: ProfileLayout::Given(copied),
+        name: "mine".to_owned(),
+        fields: ProfileFields {
+            computers: None,
+            ..couch.fields.clone()
+        },
+        layout: ProfileLayout::Given {
+            outputs: couch.layout.clone(),
+            copied_from: Some("couch".to_owned()),
+        },
     };
-    assert_eq!(
-        request(&vaht, &Request::EditProfiles { edit }),
-        Reply::Done {}
-    );
+    let reloads = vaht.logged_count("configuration reloaded");
+    let save = Request::EditProfiles { edit };
+    assert_eq!(request(&vaht, &save), Reply::Done {});
     vaht.wait_for_logged("configuration reloaded", reloads + 1);
-    let copy = described_profiles(&vaht)
-        .into_iter()
-        .find(|profile| profile.name == "tv 2")
-        .expect("the test made it before looking");
-    assert_eq!(copy.layout.len(), 2, "{:?}", copy.layout);
+    let mine = described_profiles(&vaht).remove(1);
+    assert_eq!((mine.fields.computers, mine.missing), (None, couch.missing));
+    assert_eq!(mine.layout, couch.layout);
+    let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
+        .expect("outputs.toml is there");
+    assert_eq!(text.matches("vrr = \"off\"").count(), 2, "{text}");
+    assert!(
+        matches!(request(&vaht, &save), Reply::Error { .. }),
+        "the name is taken"
+    );
 }
 
 #[test]

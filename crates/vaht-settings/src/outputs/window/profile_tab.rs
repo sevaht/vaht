@@ -14,6 +14,7 @@ use vaht_settings_model::outputs::{AutoApply, Outranking, Part};
 
 use super::bottom_bar::SaveAsNew;
 use super::scoped::PartWords;
+use super::used_on::UsedOn;
 use super::{OutputsWindow, changed};
 use crate::ordered_list::OrderedList;
 use crate::outputs::link::VahtLink;
@@ -23,7 +24,7 @@ use crate::widgets::{self, column, labeled_by, row};
 /// How vaht picks the profile that applies by itself, for a person.
 const AUTO_APPLY_RULE: &str = "When outputs are connected or vaht starts, the profile whose ticked \
      outputs are all connected applies by itself; if several are, the one ticking the most, \
-     and on a tie the one listed first.";
+     and on a tie one only for some computers, then the one listed first.";
 
 /// What an output the layout turns on says, which cannot be unticked.
 const REQUIRED: &str = "The layout turns this output on, so the profile cannot apply without it.";
@@ -54,6 +55,8 @@ pub(super) struct ProfileTab {
     some: gtk::Box,
     /// The profile's name.
     title: gtk::Label,
+    /// The computers it is for.
+    used_on: UsedOn,
     /// Whether it is in the cycle.
     cycled: gtk::CheckButton,
     /// The outputs whose being connected applies it, each to tick.
@@ -133,7 +136,9 @@ impl ProfileTab {
         applies.set_tooltip_text(Some(AUTO_APPLY_RULE));
         let connections = widgets::flow();
         let auto_note = widgets::dim("");
+        let used_on = UsedOn::new(window);
         some.append(&title);
+        some.append(used_on.widget());
         some.append(&cycled);
         some.append(&applies);
         some.append(&connections);
@@ -177,6 +182,7 @@ impl ProfileTab {
             save_as_new,
             some,
             title,
+            used_on,
             cycled,
             connections,
             connection_boxes: RefCell::default(),
@@ -207,6 +213,7 @@ impl ProfileTab {
         self.title
             .set_label(&format!("Profile \"{}\"", profile.name));
         let fields = state.model().fields();
+        self.used_on.show(state);
         self.cycled.set_active(fields.is_cycled);
         self.show_connections(state);
         self.show_patterns(state, &fields.audio);
@@ -248,6 +255,7 @@ impl ProfileTab {
         }
         for (name, check) in &*self.connection_boxes.borrow() {
             let (is_listed, is_required) = state.connection(name);
+            check.set_label(Some(&state.connection_title(name)));
             check.set_active(is_listed);
             check.set_sensitive(!is_required);
             check.set_tooltip_text(Some(if is_required {
@@ -260,6 +268,9 @@ impl ProfileTab {
             None | Some(AutoApply::WhenAsked) => {
                 "With none ticked, it is applied only when chosen.".to_owned()
             }
+            Some(AutoApply::Elsewhere) => {
+                "It applies by itself only on the computers it is used on.".to_owned()
+            }
             Some(AutoApply::NotConnected) => "Not every output ticked is connected now.".to_owned(),
             Some(AutoApply::Applies) => {
                 "With the outputs connected now, it applies by itself.".to_owned()
@@ -267,6 +278,7 @@ impl ProfileTab {
             Some(AutoApply::Outranked { by, reason }) => {
                 let why = match reason {
                     Outranking::ListsMore => "it lists more outputs",
+                    Outranking::NamesThisComputer => "it lists as many and is for this computer",
                     Outranking::WrittenFirst => "it lists as many and comes first",
                 };
                 format!(

@@ -79,6 +79,20 @@ impl<L: Link> Outputs<L> {
         });
     }
 
+    /// Returns what the output the selected profile names `name` is called: with
+    /// the connector it is on, if it is connected and named otherwise.
+    pub(crate) fn connection_title(&self, name: &str) -> String {
+        self.model
+            .selected_profile()
+            .and_then(|profile| profile.layout.iter().find(|output| output.label == name))
+            .and_then(|output| output.connector.as_deref())
+            .filter(|connector| !name.contains(connector))
+            .map_or_else(
+                || name.to_owned(),
+                |connector| format!("{connector} ({name})"),
+            )
+    }
+
     /// Returns whether the output `name` applies the selected profile by
     /// itself by being connected, and whether that cannot be changed: the
     /// layout turns it on, so the profile waits for it always.

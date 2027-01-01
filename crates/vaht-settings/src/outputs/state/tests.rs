@@ -11,9 +11,9 @@ use std::rc::Rc;
 use serde_json::json;
 use vaht_audio::Sink;
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, Look, ModeDescription, OutputDescription, OutputTransform,
-    ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout, ProfileOutput, Scope,
-    Wallpapers, WantedMode,
+    ComputerEdit, Computers, ConfigEdit, ConfigPath, Look, ModeDescription, OutputDescription,
+    OutputTransform, ProfileEdit, ProfileFields, ProfileLayout, ProfileOutput, ProfilesOfRemoved,
+    Scope, ThisComputer, Wallpapers, WantedMode,
 };
 use vaht_settings_model::outputs::{Part, SettingsNow};
 
@@ -81,6 +81,7 @@ fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
             | Command::Edit(_)
             | Command::EditStyleVariant(_)
             | Command::EditInterfaceVariant(_)
+            | Command::EditComputer(_)
             | Command::UseSink(_)
             | Command::Complete(_)
             | Command::SaveSettings
@@ -236,6 +237,7 @@ fn reading(wallpaper: &Value) -> Reading {
             profile("office", true, &["alsa_output\\.pci-", "bluez"]),
             profile("single", false, &[]),
         ],
+        computer: ThisComputer::default(),
         workspaces: workspaces
             .map(|(number, name, is_current)| WorkspaceDescription {
                 number,
@@ -725,4 +727,154 @@ fn an_image_picked_in_the_configuration_directory_is_written_from_there() {
         let image = state.wallpaper_of(&Scope::default()).image;
         assert_eq!(image.as_deref(), Some(written));
     }
+}
+
+/// Returns the computer `name`.
+fn computer(name: &str) -> ComputerName {
+    name.parse().expect("the test's names are names")
+}
+
+/// Returns a window on the computer `legion`, `office` in use on any, `single`
+/// only for `attic`, and `both` for `attic` and `desk`.
+fn window_of_several_computers() -> (State, FakeLink) {
+    let for_computers = |name: &str, names: &[&str]| {
+        let mut described = profile(name, false, &[]);
+        let names: Vec<ComputerName> = names.iter().map(|name| computer(name)).collect();
+        described.fields.computers = Computers::try_from(names).ok();
+        described
+    };
+    let mut told = reading(&json!({ "image": "~/sky.png" }));
+    told.computer = ThisComputer::HostName {
+        name: computer("legion"),
+    };
+    told.profiles = vec![
+        profile("office", true, &[]),
+        for_computers("single", &["attic"]),
+        for_computers("both", &["attic", "desk"]),
+    ];
+    window_of(told)
+}
+
+/// Returns the computer edit the window sent last.
+fn last_computer_edit(link: &FakeLink) -> ComputerEdit {
+    let sent = link.sent.borrow();
+    let Some(Command::EditComputer(edit)) = sent.last() else {
+        panic!("a computer edit: {sent:?}");
+    };
+    edit.clone()
+}
+
+#[test]
+fn profiles_for_other_computers_are_apart_and_can_be_changed_but_not_applied() {
+    let (mut state, link) = window_of_several_computers();
+    let listed = state.profile_choices();
+    assert_eq!(listed.here, [Some("office".to_owned())]);
+    assert_eq!(listed.elsewhere, ["single", "both"]);
+    assert_eq!(state.profile_title(Some("both")), "both (attic, desk)");
+    state.choose_profile(Some("single"));
+    assert!(state.selected_for_others().is_some());
+    state.apply_selected();
+    assert!(link.sent.borrow().is_empty(), "it is for another computer");
+    // Ticked here, and then only here.
+    state.set_used_on(&computer("legion"), true);
+    state.set_used_on(&computer("attic"), false);
+    state.set_used_on(&computer("legion"), false);
+    act(&mut state, State::save);
+    let (name, fields) = saved_fields(&link);
+    assert_eq!(name, "single");
+    assert_eq!(
+        fields.computers,
+        Some(Computers::only(computer("legion"))),
+        "the last stays"
+    );
+}
+
+#[test]
+fn a_copy_of_another_computers_profile_is_for_this_one() {
+    let (mut state, link) = window_of_several_computers();
+    state.choose_profile(Some("single"));
+    state.start_new(NewSettings::Shown);
+    state.type_name("both");
+    assert!(!state.can_name());
+    assert_eq!(
+        state.whose_name().as_deref(),
+        Some("There is a \"both\" already, for attic, desk.")
+    );
+    state.type_name("mine");
+    assert_eq!(state.whose_name(), None);
+    state.finish_naming();
+    let ProfileEdit::Save { fields, layout, .. } = last_profile_edit(&link) else {
+        panic!("a save: {:?}", link.sent.borrow());
+    };
+    assert_eq!(fields.computers, Some(Computers::only(computer("legion"))));
+    let ProfileLayout::Given { copied_from, .. } = layout else {
+        panic!("a layout of its own: {layout:?}");
+    };
+    assert_eq!(copied_from.as_deref(), Some("single"));
+}
+
+#[test]
+fn a_computer_is_renamed_or_removed_once_nothing_is_unsaved() {
+    let (mut state, link) = window_of_several_computers();
+    state.list_computers();
+    let known = state.model().known_computers();
+    let names: Vec<&str> = known.iter().map(|known| known.name.as_str()).collect();
+    assert_eq!(names, ["legion", "attic", "desk"]);
+    let attic = computer("attic");
+    state.start_rename_computer(&attic);
+    for (typed, can_be) in [
+        ("desk", false),
+        (" ", false),
+        ("loft", true),
+        ("legion", true),
+    ] {
+        state.type_name(typed);
+        assert_eq!(state.can_name(), can_be, "{typed:?}");
+    }
+    state.finish_naming();
+    assert_eq!(
+        last_computer_edit(&link),
+        ComputerEdit::Rename {
+            from: attic.clone(),
+            to: computer("legion"),
+        }
+    );
+    let asked = State::removal_asked(&known[1]);
+    assert_eq!(
+        asked.consequence,
+        "Deleted, being only for it: \"single\".\nKept for the others it is for: \"both\".\n\
+         outputs.toml is written now; there is no undoing it."
+    );
+    state.remove_computer(attic.clone());
+    assert_eq!(
+        last_computer_edit(&link),
+        ComputerEdit::Remove {
+            name: attic,
+            profiles: ProfilesOfRemoved::Delete,
+        }
+    );
+    state.edit_fields(|fields| fields.is_cycled = false);
+    assert!(!state.can_rewrite_computers(), "a profile is changed");
+}
+
+#[test]
+fn this_computer_is_called_what_is_typed_if_that_is_another_name() {
+    let (mut state, link) = window_of_several_computers();
+    state.list_computers();
+    assert_eq!(state.typed_computer(), "legion");
+    for typed in ["legion", "  "] {
+        state.type_computer(typed);
+        state.call_as_typed();
+        assert!(link.sent.borrow().is_empty(), "{typed:?}");
+    }
+    state.type_computer("legion-office");
+    state.call_as_typed();
+    assert_eq!(
+        last_computer_edit(&link),
+        ComputerEdit::Call {
+            name: computer("legion-office"),
+        }
+    );
+    state.call_by_host_name();
+    assert_eq!(last_computer_edit(&link), ComputerEdit::CallByHostName {});
 }

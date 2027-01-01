@@ -291,7 +291,7 @@ pub struct ProfileOutput {
 
 /// The layout a saved profile is given.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", content = "outputs", rename_all = "kebab-case")]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ProfileLayout {
     /// The outputs as they are now; a profile saved so counts as applied.
     AsTheOutputsAre,
@@ -299,7 +299,14 @@ pub enum ProfileLayout {
     ///
     /// The outputs on are its entries from now on, each keeping what else its
     /// entry said.
-    Given(Vec<ProfileOutput>),
+    Given {
+        /// The outputs.
+        outputs: Vec<ProfileOutput>,
+        /// The profile it starts as a copy of, whose entries those of `outputs`
+        /// are; it must be new then. Its own without.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        copied_from: Option<String>,
+    },
     /// The layout the profile has; it must exist.
     Unchanged,
 }

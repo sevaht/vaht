@@ -434,6 +434,7 @@ fn heading_factory(headings: &Rc<RefCell<Vec<(u32, String)>>>) -> gtk::SignalLis
             .unwrap_or_default();
         if let Some(label) = header.child().and_downcast::<gtk::Label>() {
             label.set_label(&words);
+            label.set_visible(!words.is_empty());
         }
     });
     factory

@@ -228,7 +228,7 @@ fn the_profile_in_use_saves_the_outputs_as_they_are_and_another_its_own_layout()
     );
     outputs.arrangement_mut().set_scale("B", 2.0);
     assert_eq!(outputs.unsaved(), [Unsaved::Layout]);
-    let ProfileLayout::Given(given) = saved_layout(outputs.save()) else {
+    let ProfileLayout::Given { outputs: given, .. } = saved_layout(outputs.save()) else {
         panic!("a layout given");
     };
     assert_eq!(given.len(), 2);
@@ -279,7 +279,7 @@ fn a_profile_not_in_use_shows_its_own_layout_with_its_outputs_not_connected() {
     assert!(outputs.is_missing("Dell U2720Q") && !outputs.is_missing("A"));
     assert!(!outputs.is_arranged());
     outputs.arrangement_mut().set_scale("Dell U2720Q", 2.0);
-    let ProfileLayout::Given(given) = saved_layout(outputs.save()) else {
+    let ProfileLayout::Given { outputs: given, .. } = saved_layout(outputs.save()) else {
         panic!("a layout given");
     };
     assert_eq!(
@@ -995,4 +995,55 @@ fn a_built_in_screen_is_called_that_and_a_model_that_is_only_a_number_is_left_ou
         described("DP-2", "E2416H"),
         ("E2416H".to_owned(), "DP-2 · Maker E2416H".to_owned())
     );
+}
+
+#[test]
+fn of_profiles_listing_as_many_the_one_naming_this_computer_applies_and_others_never_do() {
+    let name = |text: &str| -> vaht_ipc::ComputerName { text.parse().expect("a name") };
+    let mut outputs = listing(listing(window(), "office", &["A"]), "single", &["A"]);
+    let mut profiles = outputs.profiles().to_vec();
+    for profile in &mut profiles {
+        profile.layout = layout(&[("A", 0)], &[]);
+        if profile.name == "single" {
+            profile.fields.computers = Some(vaht_ipc::Computers::only(name("legion")));
+        }
+    }
+    outputs.read_computer(vaht_ipc::ThisComputer::HostName {
+        name: name("legion"),
+    });
+    outputs.read_profiles(profiles.clone());
+    outputs.select("office");
+    assert_eq!(
+        outputs.auto_apply(),
+        Some(AutoApply::Outranked {
+            by: "single".to_owned(),
+            reason: Outranking::NamesThisComputer,
+        })
+    );
+    outputs.read_computer(vaht_ipc::ThisComputer::HostName { name: name("desk") });
+    assert_eq!(outputs.auto_apply(), Some(AutoApply::Applies));
+    assert_eq!(
+        outputs.move_selected(CycleStep::Later),
+        outputs
+            .profiles()
+            .iter()
+            .position(|profile| profile.name == "away")
+            .map(|index| ProfileEdit::Move {
+                name: "office".to_owned(),
+                index,
+            }),
+        "past the one for another computer"
+    );
+    let mut profiles = outputs.profiles().to_vec();
+    for profile in &mut profiles {
+        profile.layout = layout(&[("A", 0), ("B", 1920)], &[]);
+        let off = &mut profile.layout[1];
+        (off.entry, off.is_enabled) = (None, false);
+    }
+    outputs.read_profiles(profiles);
+    outputs.select("single");
+    assert_eq!(outputs.connection_choices(), ["A"], "B is only off here");
+    assert!(outputs.arrangement().output("B").is_none());
+    assert_eq!(outputs.auto_apply(), Some(AutoApply::Elsewhere));
+    assert_eq!(outputs.applicable(), None);
 }

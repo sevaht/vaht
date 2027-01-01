@@ -280,11 +280,25 @@ impl Compositor {
                 // What is saved is what shows, so the reload keeps it.
                 self.outputs.name_profile(name);
             }
-            ProfileLayout::Given(outputs) => self.change_profiles(|profiles| {
+            ProfileLayout::Given {
+                outputs,
+                copied_from: None,
+            } => self.change_profiles(|profiles| {
                 profiles.add_if_absent(name)?;
                 profiles.set_layout(name, &outputs, &matches)?;
                 profiles.set_fields(name, fields, &matches)
             })?,
+            ProfileLayout::Given {
+                outputs,
+                copied_from: Some(from),
+            } => {
+                let matches = self.output_matches(&from);
+                self.change_profiles(|profiles| {
+                    profiles.add_copy(&from, name)?;
+                    profiles.set_layout(name, &outputs, &matches)?;
+                    profiles.set_fields(name, fields, &matches)
+                })?;
+            }
             ProfileLayout::Unchanged => {
                 self.change_profiles(|profiles| profiles.set_fields(name, fields, &matches))?;
             }

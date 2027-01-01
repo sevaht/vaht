@@ -1342,7 +1342,18 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   outputs as they are with the settings a profile has when nothing is said (in
   the cycle, applying itself when the outputs it turns on are connected, no
   audio), renames, deletes and moves one earlier
-  or later in the cycle. Under it, the outputs are drawn to scale, each with
+  or later in the cycle. Once a profile is for other computers only, the list has
+  two headings, **This computer** and **Other computers**, and says which those
+  are for. Choosing one of those shows it in the same tabs, to be changed, saved,
+  renamed and deleted, but not applied; outputs not connected here are dashed.
+  The Profile tab's **Used on** has a profile for any computer or for those ticked,
+  of all that the profiles name and this one: ticking this one has another's used
+  here too, and **Save as new profile…** makes a copy for this one instead.
+  **Profiles… > Computers…** lists them all with their profiles, those there are
+  no more too. It sets what this one is called (an alias, a name listed, or the
+  host name), and does to any what `vaht computer rename` and `remove` do, asking
+  first, with the profiles that would be deleted, before it removes one. Both are
+  written at once, so they wait until nothing is unsaved. Under it, the outputs are drawn to scale, each with
   its wallpaper painted small (as vaht paints it, so a fit or a gradient looks
   as it will), to be clicked to select and dragged into place (each against
   another, none over another). Each that is on is drawn as a window in the

@@ -9,10 +9,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
-    ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, FramePreviewRequest,
-    InterfaceVariantEdit, InterfaceVariants, OutputChange, OutputDescription, ProfileDescription,
-    ProfileEdit, Reply, Request, StyleOptionChoice, StyleVariantEdit, StyleVariants,
-    WallpaperChoice, WallpaperPreview, WorkspaceDescription,
+    ClientError, ComputerEdit, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind,
+    FramePreviewRequest, InterfaceVariantEdit, InterfaceVariants, OutputChange, OutputDescription,
+    ProfileDescription, ProfileEdit, Reply, Request, StyleOptionChoice, StyleVariantEdit,
+    StyleVariants, ThisComputer, WallpaperChoice, WallpaperPreview, WorkspaceDescription,
 };
 use vaht_settings_model::outputs::{OutlineNow, REVERT_AFTER_SECONDS, SettingsNow, VariantsNow};
 
@@ -41,6 +41,8 @@ pub enum Command {
     EditStyleVariant(StyleVariantEdit),
     /// Rename or remove an interface variant.
     EditInterfaceVariant(InterfaceVariantEdit),
+    /// Change what this computer is called, or others in the profiles.
+    EditComputer(ComputerEdit),
     /// Make the sink of this name the one that sounds.
     UseSink(String),
     /// Change the settings in place: the look, the wallpapers, the interface or
@@ -65,6 +67,8 @@ pub struct Reading {
     pub outputs: Vec<OutputDescription>,
     /// The profiles.
     pub profiles: Vec<ProfileDescription>,
+    /// What this computer is called.
+    pub computer: ThisComputer,
     /// The look and wallpapers now, and the settings' own.
     pub settings: SettingsNow,
     /// The styles that can be chosen.
@@ -89,6 +93,7 @@ impl Default for Reading {
         Self {
             outputs: Vec::new(),
             profiles: Vec::new(),
+            computer: ThisComputer::default(),
             settings: SettingsNow::default(),
             styles: Vec::new(),
             workspaces: Vec::new(),
@@ -231,6 +236,7 @@ impl Service for OutputsService {
             Command::Edit(edit) => Some(Request::EditProfiles { edit: *edit }),
             Command::EditStyleVariant(edit) => Some(Request::EditStyleVariant { edit }),
             Command::EditInterfaceVariant(edit) => Some(Request::EditInterfaceVariant { edit }),
+            Command::EditComputer(edit) => Some(Request::EditComputer { edit }),
             Command::UseSink(name) => {
                 return off_the_main_loop(move || Pactl.set_default_sink(&name))
                     .await
@@ -416,7 +422,7 @@ async fn read(connection: &Connection) -> Result<Update, String> {
     let reply = ask(Request::Profiles {}).await?;
     let Reply::Profiles {
         profiles,
-        computer: _,
+        computer,
         current_look,
         current_wallpaper,
         general_wallpaper,
@@ -460,6 +466,7 @@ async fn read(connection: &Connection) -> Result<Update, String> {
     Ok(Update::Reading(Box::new(Reading {
         outputs,
         profiles,
+        computer,
         settings: SettingsNow {
             current_look,
             general_look: *general_look,

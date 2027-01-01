@@ -6,6 +6,7 @@
 //! is where the window's behavior is tested.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -13,8 +14,9 @@ use std::time::Instant;
 use serde_json::Value;
 use vaht_audio::Sink;
 use vaht_ipc::{
-    Background, Color, ConfigEdit, InterfaceVariantName, InterfaceVariants, ProfileEdit,
-    Scoped as _, StyleVariantName, WallpaperChoice, WorkspaceDescription, WorkspaceNumber,
+    Background, Color, ComputerName, ConfigEdit, InterfaceVariantName, InterfaceVariants,
+    ProfileDescription, ProfileEdit, Scoped as _, StyleVariantName, WallpaperChoice,
+    WorkspaceDescription, WorkspaceNumber,
 };
 use vaht_settings_model::Form;
 use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
@@ -27,6 +29,7 @@ use super::link::{Command, Link, Preview, Update, VahtLink};
 
 mod buttons;
 mod columns;
+mod computers;
 mod frames;
 mod interface;
 mod profile;
@@ -34,6 +37,8 @@ mod style;
 mod variants;
 mod wallpaper;
 
+use self::computers::ComputersListed;
+pub(crate) use self::computers::computer_title;
 pub(crate) use buttons::{ButtonAsked, ButtonEditing, ButtonRow, MenuOpener};
 pub(crate) use columns::Target;
 pub(crate) use frames::FramePicture;
@@ -104,6 +109,8 @@ pub(crate) enum Naming {
     New(String, NewSettings),
     /// For the selected one.
     Rename(String),
+    /// For the computer of this name, in every profile.
+    Computer(ComputerName, String),
     /// For a style variant.
     StyleVariant(VariantNaming<StyleVariantName>, String),
     /// For an interface variant.
@@ -116,6 +123,7 @@ impl Naming {
         match self {
             Self::New(name, _)
             | Self::Rename(name)
+            | Self::Computer(_, name)
             | Self::StyleVariant(_, name)
             | Self::InterfaceVariant(_, name) => name,
         }
@@ -126,10 +134,20 @@ impl Naming {
         match self {
             Self::New(name, _)
             | Self::Rename(name)
+            | Self::Computer(_, name)
             | Self::StyleVariant(_, name)
             | Self::InterfaceVariant(_, name) => name,
         }
     }
+}
+
+/// The profiles to choose from, by name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ProfileChoices {
+    /// Those used on this computer; none for the outputs as they are.
+    pub(crate) here: Vec<Option<String>>,
+    /// Those for other computers.
+    pub(crate) elsewhere: Vec<String>,
 }
 
 /// Where closing the window is.
@@ -232,6 +250,8 @@ pub(crate) struct Outputs<L: Link> {
     frames: Frames,
     /// The name being typed, if one is.
     naming: Option<Naming>,
+    /// The list of computers, while it is open.
+    computers: Option<ComputersListed>,
     /// Where closing the window with changes not saved is.
     closing: Closing,
     /// An interface variant as vaht describes one, which the Interface tab
@@ -281,6 +301,7 @@ impl<L: Link> Outputs<L> {
             thumbnails: ThumbnailNews::default(),
             frames: Frames::default(),
             naming: None,
+            computers: None,
             closing: Closing::Not,
             interface_form: None,
             schema: None,
@@ -376,6 +397,7 @@ impl<L: Link> Outputs<L> {
                 self.read_style_options_again();
                 self.paint_frames_again();
                 self.model.read_outputs(&reading.outputs);
+                self.model.read_computer(reading.computer);
                 self.model.read_profiles(reading.profiles);
                 match reading.sinks {
                     Ok(sinks) => self.sinks = sinks,
@@ -555,8 +577,15 @@ impl<L: Link> Outputs<L> {
             return CURRENT_OUTPUTS.to_owned();
         };
         let mut title = profile.name.clone();
+        if let Some(computers) = &profile.fields.computers
+            && !self.model.is_used_here(profile)
+        {
+            let _ = write!(title, " ({computers})");
+        }
         if profile.is_applied {
             title.push_str(" (in use)");
+        } else if !self.model.is_used_here(profile) {
+            // What it needs is connected there.
         } else if !profile.missing.is_empty() {
             title = format!("{title} (needs {})", profile.missing.join(", "));
         }
@@ -568,14 +597,23 @@ impl<L: Link> Outputs<L> {
 
     /// Returns the profiles to choose from, by name; none for the outputs as
     /// they are, which are offered while no profile is in use.
-    pub(crate) fn profile_choices(&self) -> Vec<Option<String>> {
+    ///
+    /// Those used on this computer come first, apart from those for others.
+    pub(crate) fn profile_choices(&self) -> ProfileChoices {
         let profiles = self.model.profiles();
         let is_one_in_use = profiles.iter().any(|profile| profile.is_applied);
-        (!is_one_in_use)
-            .then_some(None)
-            .into_iter()
-            .chain(profiles.iter().map(|profile| Some(profile.name.clone())))
-            .collect()
+        let (here, elsewhere): (Vec<_>, Vec<_>) = profiles
+            .iter()
+            .partition(|profile| self.model.is_used_here(profile));
+        let name = |profile: &ProfileDescription| profile.name.clone();
+        ProfileChoices {
+            here: (!is_one_in_use)
+                .then_some(None)
+                .into_iter()
+                .chain(here.into_iter().map(name).map(Some))
+                .collect(),
+            elsewhere: elsewhere.into_iter().map(name).collect(),
+        }
     }
 
     /// Returns the name of the profile shown, if one is.
@@ -632,6 +670,7 @@ impl<L: Link> Outputs<L> {
             None => false,
             Some(Naming::New(name, _)) => self.model.is_free_name(name) && !self.is_pending(),
             Some(Naming::Rename(name)) => self.model.is_free_name(name),
+            Some(Naming::Computer(from, name)) => self.new_computer_name(from, name).is_some(),
             Some(Naming::StyleVariant(naming, name)) => self.can_name_variant(naming, name),
             Some(Naming::InterfaceVariant(naming, name)) => self.can_name_variant(naming, name),
         }
@@ -645,6 +684,10 @@ impl<L: Link> Outputs<L> {
         let edit = match self.naming.take() {
             Some(Naming::New(name, settings)) => self.model.save_new(&name, settings),
             Some(Naming::Rename(name)) => self.model.rename(&name),
+            Some(Naming::Computer(from, name)) => {
+                self.rename_computer(from, &name);
+                None
+            }
             Some(Naming::StyleVariant(naming, name)) => {
                 self.name_variant(naming, &name);
                 None

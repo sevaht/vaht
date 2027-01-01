@@ -34,7 +34,11 @@ const HELD_HERE: &str = "Changes to a profile not in use, or a layout not applie
 
 /// Returns a small window over `parent` that asks something, `title` in its
 /// bar; closing it, or Escape, calls `closed`.
-fn asking(parent: &gtk::Window, title: &str, closed: impl Fn() + 'static) -> gtk::Window {
+pub(super) fn asking(
+    parent: &gtk::Window,
+    title: &str,
+    closed: impl Fn() + 'static,
+) -> gtk::Window {
     let window = gtk::Window::builder()
         .title(title)
         .modal(true)

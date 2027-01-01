@@ -1,7 +1,8 @@
 //! Whether a profile applies by itself.
 //!
-//! Vaht applies, of the profiles whose `when_connected` outputs are all
-//! connected, the one listing most, the first written on a tie.
+//! Vaht applies, of the profiles for this computer whose `when_connected`
+//! outputs are all connected, the one listing most; on a tie one naming this
+//! computer, then the first written.
 
 use vaht_ipc::ProfileDescription;
 
@@ -13,6 +14,8 @@ use super::OutputsWindow;
 pub enum AutoApply {
     /// It lists no outputs: it is applied only when asked.
     WhenAsked,
+    /// It is for other computers, and not applied on this one.
+    Elsewhere,
     /// Not every output it lists is connected now.
     NotConnected,
     /// It would apply by itself now.
@@ -32,8 +35,20 @@ pub enum AutoApply {
 pub enum Outranking {
     /// It lists more outputs.
     ListsMore,
+    /// It lists as many, and names this computer.
+    NamesThisComputer,
     /// It lists as many, and is written first.
     WrittenFirst,
+}
+
+/// How a profile whose outputs are connected ranks: the highest applies, the
+/// first written of those as high.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Rank {
+    /// How many outputs it lists.
+    listed: usize,
+    /// Whether it names this computer, being for some only.
+    names_this_computer: bool,
 }
 
 impl OutputsWindow {
@@ -46,10 +61,10 @@ impl OutputsWindow {
         let Some(profile) = self.selected_profile() else {
             return Vec::new();
         };
-        let mut names: Vec<String> = profile
-            .layout
-            .iter()
-            .map(|output| output.label.clone())
+        let mut names: Vec<String> = self
+            .layout_shown(profile)
+            .into_iter()
+            .map(|output| output.label)
             .collect();
         for name in self.fields().when_connected {
             if !names.contains(&name) {
@@ -96,28 +111,50 @@ impl OutputsWindow {
                 profile.fields.when_connected.clone()
             }
         };
+        let computers = |profile: &ProfileDescription| {
+            if profile.name == selected.name {
+                self.fields().computers
+            } else {
+                profile.fields.computers.clone()
+            }
+        };
         let own = listed(selected);
         if own.is_empty() {
             return Some(AutoApply::WhenAsked);
         }
+        if !self.computer().uses(computers(selected).as_ref()) {
+            return Some(AutoApply::Elsewhere);
+        }
         if !own.iter().all(|name| self.is_connected(selected, name)) {
             return Some(AutoApply::NotConnected);
         }
-        let mut winner: Option<(&ProfileDescription, usize)> = None;
+        let own_rank = Rank {
+            listed: own.len(),
+            names_this_computer: computers(selected).is_some(),
+        };
+        let mut winner: Option<(&ProfileDescription, Rank)> = None;
         for profile in &self.profiles {
             let names = listed(profile);
-            let is_ready =
-                !names.is_empty() && names.iter().all(|name| self.is_connected(profile, name));
-            if is_ready && winner.is_none_or(|(_, most)| names.len() > most) {
-                winner = Some((profile, names.len()));
+            let computers = computers(profile);
+            let is_ready = !names.is_empty()
+                && self.computer().uses(computers.as_ref())
+                && names.iter().all(|name| self.is_connected(profile, name));
+            let rank = Rank {
+                listed: names.len(),
+                names_this_computer: computers.is_some(),
+            };
+            if is_ready && winner.is_none_or(|(_, best)| rank > best) {
+                winner = Some((profile, rank));
             }
         }
         Some(match winner {
             Some((profile, _)) if profile.name == selected.name => AutoApply::Applies,
-            Some((profile, most)) => AutoApply::Outranked {
+            Some((profile, rank)) => AutoApply::Outranked {
                 by: profile.name.clone(),
-                reason: if most > own.len() {
+                reason: if rank.listed > own_rank.listed {
                     Outranking::ListsMore
+                } else if rank.names_this_computer && !own_rank.names_this_computer {
+                    Outranking::NamesThisComputer
                 } else {
                     Outranking::WrittenFirst
                 },

@@ -600,9 +600,10 @@ impl OutputsWindow {
         let edit = self.selected_profile().map(|profile| {
             let layout = match &self.profile_layout {
                 None => ProfileLayout::AsTheOutputsAre,
-                Some(shown) if self.is_arranged() => {
-                    ProfileLayout::Given(shown.layout_of(&self.arranged, &profile.layout))
-                }
+                Some(shown) if self.is_arranged() => ProfileLayout::Given {
+                    outputs: shown.layout_of(&self.arranged, &profile.layout),
+                    copied_from: None,
+                },
                 Some(_) => ProfileLayout::Unchanged,
             };
             ProfileEdit::Save {

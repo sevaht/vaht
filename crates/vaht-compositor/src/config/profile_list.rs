@@ -99,6 +99,33 @@ impl<'document> ProfileList<'document> {
         Ok(())
     }
 
+    /// Adds a profile `name`, after the others, that says what `from` does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no profile `from`, `name` is empty, or
+    /// another profile is called `name`.
+    pub(crate) fn add_copy(&mut self, from: &str, name: &str) -> Result<(), String> {
+        let mut copy = self.table_named(from)?.clone();
+        self.check_is_free(name)?;
+        copy.decor_mut().clear();
+        copy.insert("name", toml_edit::value(name));
+        self.put(copy);
+        Ok(())
+    }
+
+    /// Returns an error if no profile can be given the name `name`: it is empty,
+    /// or another has it.
+    fn check_is_free(&self, name: &str) -> Result<(), String> {
+        if name.is_empty() {
+            return Err("a profile needs a name".to_owned());
+        }
+        if self.index_of(name).is_some() {
+            return Err(format!("there is already a profile called {name}"));
+        }
+        Ok(())
+    }
+
     /// Makes the profile `name` say `fields`, leaving out what is as it would
     /// be unsaid. `matches` say how it names a connected output.
     ///
@@ -300,11 +327,8 @@ impl<'document> ProfileList<'document> {
     /// Returns an error if there is no profile `from`, `to` is empty, or
     /// another profile is called `to`.
     pub(crate) fn rename(&mut self, from: &str, to: &str) -> Result<(), String> {
-        if to.is_empty() {
-            return Err("a profile needs a name".to_owned());
-        }
-        if from != to && self.index_of(to).is_some() {
-            return Err(format!("there is already a profile called {to}"));
+        if from != to {
+            self.check_is_free(to)?;
         }
         self.table_named(from)?.insert("name", toml_edit::value(to));
         Ok(())
@@ -567,6 +591,38 @@ profile_applied = \"true\"
                 "{name}: {text}"
             );
         }
+    }
+
+    #[test]
+    fn a_copy_finds_outputs_not_connected_as_the_profile_it_is_of_does() {
+        let text = changed(|profiles| {
+            profiles.add_copy("hdmi", "television")?;
+            let layout = [ProfileOutput {
+                entry: Some(0),
+                label: "HDMI-A-1".to_owned(),
+                connector: None,
+                is_enabled: true,
+                mode: None,
+                position: Some([0, 0]),
+                scale: 1.0,
+                transform: vaht_ipc::OutputTransform::Normal,
+                is_primary: false,
+            }];
+            profiles.set_layout("television", &layout, &none_connected())
+        });
+        assert_eq!(
+            names(&text),
+            ["\"single\"", "\"hdmi\"", "\"office\"", "\"television\""]
+        );
+        assert_eq!(
+            text.matches("{ connector = \"HDMI-A-1\" }").count(),
+            2,
+            "{text}"
+        );
+        assert_eq!(text.matches("# The television.").count(), 1, "{text}");
+        let mut document: DocumentMut = FILE.parse().expect("the test's TOML is well-formed");
+        let mut profiles = ProfileList::of(&mut document).expect("the file has profiles");
+        assert!(profiles.add_copy("hdmi", "office").is_err(), "taken");
     }
 
     #[test]

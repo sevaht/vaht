@@ -14,11 +14,13 @@ use std::time::{Duration, Instant};
 
 use vaht_ipc::{
     ConfigEdit, OutputDescription, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
+    ThisComputer,
 };
 
 use super::{Arrangement, ProfileArrangement};
 
 mod auto_apply;
+mod computers;
 mod saving;
 
 pub use auto_apply::{AutoApply, Outranking};
@@ -70,6 +72,8 @@ pub struct OutputsWindow {
     unanswered: VecDeque<Vec<ConfigEdit>>,
     /// The profiles, in the order written.
     profiles: Vec<ProfileDescription>,
+    /// What this computer is called, which some of them may not be for.
+    computer: ThisComputer,
     /// The profile selected, by name.
     selected: Option<String>,
     /// The profile vaht last said it applies.
@@ -155,7 +159,7 @@ impl OutputsWindow {
             None
         } else {
             self.selected_profile()
-                .map(|profile| ProfileArrangement::of(&profile.layout, &self.connected))
+                .map(|profile| ProfileArrangement::of(&self.layout_shown(profile), &self.connected))
         };
         if !was_arranged || !self.arranged.has_the_outputs_of(self.base()) {
             self.arranged = self.base().clone();
@@ -232,11 +236,13 @@ impl OutputsWindow {
 
     /// Returns the selected profile's name if it can be applied.
     ///
-    /// All its outputs must be connected and it must not be the one applied.
+    /// It must be for this computer and not the one applied, and all its outputs
+    /// connected.
     #[must_use]
     pub fn applicable(&self) -> Option<&str> {
         self.selected_profile()
             .filter(|profile| profile.missing.is_empty() && !profile.is_applied)
+            .filter(|profile| self.is_used_here(profile))
             .map(|profile| profile.name.as_str())
     }
 
@@ -327,17 +333,22 @@ impl OutputsWindow {
                     .collect(),
                 ..Self::default_fields()
             },
-            NewSettings::Shown => self.fields_to_save(),
+            NewSettings::Shown => {
+                let shown = self.fields_to_save();
+                ProfileFields {
+                    computers: self.computers_of_copy(shown.computers.clone()),
+                    ..shown
+                }
+            }
         };
         let layout = match &self.profile_layout {
-            // A copy of the profile shown, its outputs as entries of its own.
+            // A copy of the profile shown, which finds its outputs as that does.
             Some(shown) => {
                 let profile = self.selected_profile()?;
-                let mut layout = shown.layout_of(&self.arranged, &profile.layout);
-                for output in &mut layout {
-                    output.entry = None;
+                ProfileLayout::Given {
+                    outputs: shown.layout_of(&self.arranged, &profile.layout),
+                    copied_from: Some(profile.name.clone()),
                 }
-                ProfileLayout::Given(layout)
             }
             None => ProfileLayout::AsTheOutputsAre,
         };
@@ -390,17 +401,22 @@ impl OutputsWindow {
     }
 
     /// Returns the edit that moves the selected profile one place along the
-    /// cycle; none at that end.
+    /// cycle, past the next that is used here as it is, or not as it is not;
+    /// none at that end.
     #[must_use]
     pub fn move_selected(&self, step: CycleStep) -> Option<ProfileEdit> {
-        let name = &self.selected_profile()?.name;
+        let selected = self.selected_profile()?;
+        let name = &selected.name;
         let index = self
             .profiles
             .iter()
             .position(|profile| &profile.name == name)?;
+        let is_passed = |&other: &usize| {
+            self.is_used_here(&self.profiles[other]) == self.is_used_here(selected)
+        };
         let index = match step {
-            CycleStep::Earlier => index.checked_sub(1)?,
-            CycleStep::Later => Some(index + 1).filter(|&next| next < self.profiles.len())?,
+            CycleStep::Earlier => (0..index).rev().find(is_passed)?,
+            CycleStep::Later => (index + 1..self.profiles.len()).find(is_passed)?,
         };
         Some(ProfileEdit::Move {
             name: name.clone(),

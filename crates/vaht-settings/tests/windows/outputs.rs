@@ -1,7 +1,7 @@
 //! The Output settings window.
 
 use serde_json::{Value, json};
-use vaht_ipc::{ConfigEdit, ConfigFile, ConfigPath, Reply, Request};
+use vaht_ipc::{ConfigEdit, ConfigFile, ConfigPath, Reply, Request, ThisComputer};
 use vaht_test_support::keys;
 
 use crate::{Changes, Desktop};
@@ -199,4 +199,34 @@ fn said_by_mine(desktop: &Desktop, setting: &str) -> Option<bool> {
     value
         .pointer(&format!("/{}", setting.replace('.', "/")))
         .and_then(Value::as_bool)
+}
+
+#[test]
+fn this_computer_is_given_an_alias_in_the_list_of_computers() {
+    let desktop = Desktop::start();
+    let mut changes = Changes::follow(&desktop);
+    let window = desktop.open("vaht-outputs", &[]);
+    desktop.wait_for_first_window();
+    window.wait_for_said(OPENED);
+    let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::TAB]);
+    keyboard.type_chord(&[keys::ENTER]);
+    window.wait_for_said("the Profiles menu is open");
+    // Round from the first item to the last, Computers….
+    keyboard.type_chord(&[keys::UP]);
+    keyboard.type_chord(&[keys::ENTER]);
+    window.wait_for_said("the computers are listed");
+    // The field of its name has the focus, all of it selected.
+    keyboard.type_text("desk");
+    keyboard.type_chord(&[keys::ENTER]);
+    changes.wait_until("this computer is called desk", || {
+        let reply = desktop
+            .ipc()
+            .request(&Request::Profiles {})
+            .expect("vaht says its profiles");
+        matches!(
+            reply,
+            Reply::Profiles { computer: ThisComputer::Alias { name }, .. } if name.as_str() == "desk"
+        )
+    });
 }

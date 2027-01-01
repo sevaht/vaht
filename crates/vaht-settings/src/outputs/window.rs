@@ -25,6 +25,7 @@ use crate::editing::bar;
 use crate::toolkit::{Toolkit, Wakeups};
 use crate::widgets::set_margins;
 use bottom_bar::BottomBar;
+use computers::ComputersList;
 use interface_tab::InterfaceTab;
 use layout_tab::LayoutTab;
 use profile_tab::ProfileTab;
@@ -34,6 +35,7 @@ use top_bar::TopBar;
 use wallpaper_tab::WallpaperTab;
 
 mod bottom_bar;
+mod computers;
 mod interface_tab;
 mod interface_variant_editor;
 mod layout_tab;
@@ -47,6 +49,7 @@ mod style_tab;
 mod style_variant_editor;
 mod taskbar_buttons;
 mod top_bar;
+mod used_on;
 mod variant_assignment;
 mod variant_head;
 mod wallpaper_tab;
@@ -85,7 +88,7 @@ outputpicture > .output:hover { background-color: alpha(white, 0.06); }
 outputpicture > .output.framed { border-color: transparent; border-radius: 0; }
 outputpicture > .output.outlined { border-color: transparent;
   box-shadow: 0 0 0 2px @theme_selected_bg_color; }
-outputpicture > .output.missing { border-style: dashed; }
+outputpicture > .output.missing { border: 1px dashed alpha(white, 0.7); }
 outputpicture > .output:focus-visible { outline: 2px solid alpha(white, 0.9); outline-offset: 3px; }
 ";
 
@@ -122,6 +125,8 @@ pub struct OutputsWindow {
     keep: KeepPrompt,
     /// Asks what to do with the changes not saved before closing.
     closing: ClosingPrompt,
+    /// Lists the computers, while that is asked for.
+    computers: ComputersList,
     /// What the window last logged it shows, so it logs each once.
     said: RefCell<Option<String>>,
 }
@@ -228,6 +233,7 @@ impl OutputsWindow {
                 bottom: BottomBar::new(weak),
                 keep: KeepPrompt::new(weak, &window),
                 closing: ClosingPrompt::new(weak, &window),
+                computers: ComputersList::new(weak, &window),
                 thumbnails: RefCell::new(thumbnails),
                 said: RefCell::default(),
                 window,
@@ -343,7 +349,7 @@ impl OutputsWindow {
             &self.window,
             &Question {
                 headline: &headline,
-                consequence: "It is taken out of profiles.toml now; there is no undoing it.",
+                consequence: "It is taken out of outputs.toml now; there is no undoing it.",
                 yes: "Delete",
                 no: "Keep it",
             },
@@ -420,6 +426,7 @@ impl OutputsWindow {
         self.bottom.show(&state);
         self.keep.show(self, &state);
         self.closing.show(&state);
+        self.computers.show(&state);
         self.say_shown(&state);
         let is_leaving = *state.closing() == Closing::Leaving;
         drop(state);
@@ -441,6 +448,11 @@ impl OutputsWindow {
             (
                 "closing asks what to do with the changes".to_owned(),
                 self.closing.window(),
+            )
+        } else if state.lists_computers() {
+            (
+                "the computers are listed".to_owned(),
+                self.computers.window(),
             )
         } else {
             (
