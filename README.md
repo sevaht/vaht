@@ -124,6 +124,37 @@ Whatever vaht's windows show and change, a script can ask and change with the
 processor time and how frames show: [Comparing vaht with other
 compositors](docs/benchmarks.md).
 
+## One configuration for several computers
+
+`~/.config/vaht` can be a git repository, or come from your dotfiles, and serve
+every computer you use. vaht writes its changes into the same files, and follows
+them when a pull changes them.
+
+- **What travels** is all of it: bindings, menus, window rules, settings, styles,
+  `autostart`, and the output profiles of every computer, all in `outputs.toml`.
+- **Displays are known by make and model**, never by serial number. Saving a
+  profile writes `match = { make = "Dell Inc.", model = "DELL E2416H" }`, and a
+  style, wallpaper or interface variant for one output is written under that name
+  too, as in `[outputs."Dell Inc. DELL E2416H"]`. Both are right on any connector, and say
+  nothing of another computer's `DP-2`. A connector's name is written only for a
+  display that does not say what it is, or beside another that is the same; one
+  you wrote yourself is kept, and applies on every computer.
+- **A profile can be for some computers only:** `computers = ["legion"]`, or **Used
+  on** in the Output settings window's Profile tab. The others skip it, but it can
+  be changed, renamed and deleted from any of them.
+- **A computer is called its host name**, unless you give it another name there
+  (**Profiles… > Computers…**, or `vaht computer name legion-office`), as when two
+  have the same host name.
+- **What stays** on each computer is that name, in `~/.local/state/vaht` with the
+  log and the run dialog's history. So do the desktop's own settings, which vaht
+  reads and does not keep: the GTK theme, icons, cursor and fonts.
+- **Wallpapers can stay outside.** An image is named by its path (`~/Pictures/sky.png`),
+  and a computer that has no such file shows the background color. One kept inside
+  `~/.config/vaht` is named from there.
+
+The taskbar's `output` and a window rule's `output` name connectors, so they mean
+another output on another computer.
+
 ## Installing
 
 `packaging/install.sh` builds vaht and installs it with the files it needs
