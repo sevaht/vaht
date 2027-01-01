@@ -10,7 +10,7 @@ use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Val
 use vaht_ipc::{ConfigEdit, ConfigFile, ProfileFields, ProfileOutput};
 
 use super::schema_node::SchemaNode;
-use super::{OutputMatcher, OutputProfile, WrittenLayout, key_edits, lines, matcher, schema};
+use super::{OutputMatcher, OutputMatches, OutputProfile, WrittenLayout, key_edits, lines, schema};
 
 /// The profiles of one `outputs.toml` document.
 #[derive(Debug)]
@@ -98,12 +98,17 @@ impl<'document> ProfileList<'document> {
     }
 
     /// Makes the profile `name` say `fields`, leaving out what is as it would
-    /// be unsaid.
+    /// be unsaid. `matches` say how it names a connected output.
     ///
     /// # Errors
     ///
     /// Returns an error if there is no such profile.
-    pub(crate) fn set_fields(&mut self, name: &str, fields: &ProfileFields) -> Result<(), String> {
+    pub(crate) fn set_fields(
+        &mut self,
+        name: &str,
+        fields: &ProfileFields,
+        matches: &OutputMatches,
+    ) -> Result<(), String> {
         let table = self.table_named(name)?;
         if fields.is_cycled {
             table.remove("cycle");
@@ -114,7 +119,7 @@ impl<'document> ProfileList<'document> {
         Self::set_carried(table, "look", fields.look.as_ref())?;
         Self::set_carried(table, "wallpaper", fields.wallpaper.as_deref())?;
         Self::set_carried(table, "interface", fields.interface.as_deref())?;
-        Self::set_connections(table, &fields.when_connected);
+        Self::set_connections(table, &fields.when_connected, matches);
         Ok(())
     }
 
@@ -170,63 +175,62 @@ impl<'document> ProfileList<'document> {
     /// Makes `table`'s `when_connected` list the outputs `names` names.
     ///
     /// Each is written as the list or the profile's `outputs` already write its
-    /// match, else by connector. A list that names them already is left as it
-    /// is, and one for no outputs is taken away.
-    fn set_connections(table: &mut Table, names: &[String]) {
+    /// match, else as `connected` says of one connected, else by connector. A
+    /// list of them already is left as it is, and one for no outputs is taken
+    /// away.
+    fn set_connections(table: &mut Table, names: &[String], connected: &OutputMatches) {
         if names.is_empty() {
             table.remove("when_connected");
             return;
         }
-        let written: Vec<InlineTable> = [table.get("when_connected"), table.get("outputs")]
-            .into_iter()
-            .flatten()
-            .filter_map(Item::as_array)
-            .flatten()
-            .filter_map(Value::as_inline_table)
-            .filter_map(|entry| match entry.get("match") {
-                Some(matcher) => matcher.as_inline_table(),
-                None => Some(entry),
-            })
-            .cloned()
-            .collect();
-        let name_of =
-            |matcher: &InlineTable| OutputMatcher::of_written(matcher).map(|read| read.to_string());
-        let listed: Vec<Option<String>> = table
-            .get("when_connected")
-            .and_then(Item::as_array)
-            .into_iter()
-            .flatten()
-            .map(|entry| entry.as_inline_table().and_then(name_of))
-            .collect();
-        if listed
+        let read = |key: &str| -> Vec<Option<OutputMatcher>> {
+            table
+                .get(key)
+                .and_then(Item::as_array)
+                .into_iter()
+                .flatten()
+                .map(|entry| {
+                    let entry = entry.as_inline_table()?;
+                    let matcher = entry
+                        .get("match")
+                        .map_or(Some(entry), Value::as_inline_table);
+                    OutputMatcher::of_written(matcher?)
+                })
+                .collect()
+        };
+        let listed = read("when_connected");
+        let written: Vec<OutputMatcher> = listed
             .iter()
-            .map(Option::as_deref)
-            .eq(names.iter().map(|name| Some(name.as_str())))
-        {
-            return;
-        }
-        let matchers = names
+            .cloned()
+            .chain(read("outputs"))
+            .flatten()
+            .collect();
+        let wanted: Vec<OutputMatcher> = names
             .iter()
             .map(|name| {
                 written
                     .iter()
-                    .find(|matcher| name_of(matcher).as_ref() == Some(name))
-                    .map_or_else(
-                        || matcher(name),
-                        |found| {
-                            let mut found = found.clone();
-                            found.decor_mut().clear();
-                            found
-                        },
-                    )
+                    .find(|matcher| matcher.to_string() == *name)
+                    .cloned()
+                    .or_else(|| connected.named(name))
+                    .unwrap_or_else(|| OutputMatcher::for_connector(name))
             })
             .collect();
+        if listed
+            .iter()
+            .map(Option::as_ref)
+            .eq(wanted.iter().map(Some))
+        {
+            return;
+        }
+        let matchers = wanted.iter().map(OutputMatcher::to_written).collect();
         table.insert("when_connected", toml_edit::value(lines(matchers)));
     }
 
     /// Makes the profile `name` set the outputs up as `layout` says.
     ///
-    /// It keeps what else it and each of its outputs say.
+    /// It keeps what else it and each of its outputs say. `matches` say how it
+    /// names an output it turned off.
     ///
     /// The primary output goes first among the candidates for primary.
     ///
@@ -238,6 +242,7 @@ impl<'document> ProfileList<'document> {
         &mut self,
         name: &str,
         layout: &[ProfileOutput],
+        matches: &OutputMatches,
     ) -> Result<(), String> {
         let table = self.table_named(name)?;
         let outputs: Vec<InlineTable> = table
@@ -258,7 +263,7 @@ impl<'document> ProfileList<'document> {
             outputs: &outputs,
             primary: &primary,
         };
-        let given = written.given(layout)?;
+        let given = written.given(layout, matches)?;
         table.insert("outputs", toml_edit::value(given.outputs));
         if let Some(primary) = given.primary {
             table.insert("primary", toml_edit::value(primary));
@@ -440,6 +445,7 @@ mod tests {
     use vaht_ipc::{Look, Wallpapers};
 
     use super::*;
+    use crate::config::OutputIdentity;
 
     /// A file as a person writes one: a heading, and a comment on each profile.
     const FILE: &str = "\
@@ -481,6 +487,11 @@ profile_applied = \"true\"
             .collect()
     }
 
+    /// What outputs not connected are found by: their connectors.
+    fn none_connected() -> OutputMatches {
+        OutputMatches::of(&[], None)
+    }
+
     /// Returns `fields` for a profile applied by itself when `when_connected`
     /// are connected, saying nothing else.
     fn connected_when(when_connected: &[&str]) -> ProfileFields {
@@ -495,9 +506,10 @@ profile_applied = \"true\"
     }
 
     #[test]
-    fn the_outputs_that_apply_a_profile_keep_their_matches_and_new_ones_name_a_connector() {
-        let as_written =
-            changed(|profiles| profiles.set_fields("single", &connected_when(&["DP-2"])));
+    fn outputs_that_apply_a_profile_keep_their_matches_and_absent_ones_name_a_connector() {
+        let as_written = changed(|profiles| {
+            profiles.set_fields("single", &connected_when(&["DP-2"]), &none_connected())
+        });
         assert_eq!(as_written, FILE, "a list naming them already stays");
         let mut document: DocumentMut = FILE
             .replace(
@@ -508,7 +520,11 @@ profile_applied = \"true\"
             .expect("the test's TOML is well-formed");
         ProfileList::of(&mut document)
             .and_then(|mut profiles| {
-                profiles.set_fields("office", &connected_when(&["Acme TV", "eDP-1"]))
+                profiles.set_fields(
+                    "office",
+                    &connected_when(&["Acme TV", "eDP-1"]),
+                    &none_connected(),
+                )
             })
             .expect("the test's change suits the list");
         let text = document.to_string();
@@ -519,8 +535,34 @@ profile_applied = \"true\"
             ),
             "{text}"
         );
-        let text = changed(|profiles| profiles.set_fields("single", &connected_when(&[])));
+        let text = changed(|profiles| {
+            profiles.set_fields("single", &connected_when(&[]), &none_connected())
+        });
         assert!(!text.contains("when_connected"), "{text}");
+    }
+
+    #[test]
+    fn an_output_newly_named_to_apply_a_profile_is_found_by_its_display() {
+        let connected = OutputMatches::of(
+            &[OutputIdentity {
+                connector: "DP-2",
+                make: "Dell",
+                model: "U2720Q",
+                serial: "G0RH16",
+            }],
+            None,
+        );
+        for name in ["DP-2", "Dell U2720Q"] {
+            let text = changed(|profiles| {
+                profiles.set_fields("hdmi", &connected_when(&[name]), &connected)
+            });
+            assert!(
+                text.contains(
+                    "when_connected = [\n    { make = \"Dell\", model = \"U2720Q\" },\n]"
+                ),
+                "{name}: {text}"
+            );
+        }
     }
 
     #[test]
@@ -559,12 +601,12 @@ profile_applied = \"true\"
             wallpaper: None,
             interface: None,
         };
-        let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
+        let text = changed(|profiles| profiles.set_fields("hdmi", &fields, &none_connected()));
         assert!(text.contains("look = { style = \"red\" }"), "{text}");
         fields.look = None;
         let mut document: DocumentMut = text.parse().expect("the test's TOML is well-formed");
         ProfileList::of(&mut document)
-            .and_then(|mut profiles| profiles.set_fields("hdmi", &fields))
+            .and_then(|mut profiles| profiles.set_fields("hdmi", &fields, &none_connected()))
             .expect("the test's change suits the list");
         assert!(!document.to_string().contains("look"), "{document}");
     }
@@ -579,7 +621,7 @@ profile_applied = \"true\"
             wallpaper: None,
             interface: None,
         };
-        let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
+        let text = changed(|profiles| profiles.set_fields("hdmi", &fields, &none_connected()));
         assert!(text.contains("cycle = false"), "{text}");
         assert!(
             text.contains("when_connected = [\n    { connector = \"HDMI-A-1\" },\n]"),
@@ -595,7 +637,7 @@ profile_applied = \"true\"
             wallpaper: None,
             interface: None,
         };
-        let text = changed(|profiles| profiles.set_fields("single", &unsaid));
+        let text = changed(|profiles| profiles.set_fields("single", &unsaid, &none_connected()));
         assert!(
             !text.contains("when_connected") && !text.contains("cycle"),
             "{text}"
@@ -651,7 +693,7 @@ profile_applied = \"true\"
             wallpaper: Some(Box::new(wallpapers.clone())),
             interface: None,
         };
-        let text = changed(|profiles| profiles.set_fields("hdmi", &fields));
+        let text = changed(|profiles| profiles.set_fields("hdmi", &fields, &none_connected()));
         assert!(text.contains("wallpaper = {"), "{text}");
         let table: toml::Table = toml::from_str(&text).expect("the test's TOML is well-formed");
         let written = table["profile"][1]["wallpaper"].clone();
@@ -659,7 +701,7 @@ profile_applied = \"true\"
         fields.wallpaper = None;
         let mut document: DocumentMut = text.parse().expect("the test's TOML is well-formed");
         ProfileList::of(&mut document)
-            .and_then(|mut profiles| profiles.set_fields("hdmi", &fields))
+            .and_then(|mut profiles| profiles.set_fields("hdmi", &fields, &none_connected()))
             .expect("the test's change suits the list");
         assert!(!document.to_string().contains("wallpaper"), "{document}");
     }

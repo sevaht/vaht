@@ -260,10 +260,11 @@ pub struct ProfileOutput {
     /// connected output the profile turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<usize>,
-    /// What the entry matches, as written.
+    /// What the profile finds it by, for a person.
     ///
-    /// It is a connector, or a make and model; the connector of an output the
-    /// profile turns off.
+    /// It is the make and model of a display, a connector, or a display on a
+    /// connector. For an output the profile turns off, it is what its entry
+    /// would match.
     pub label: String,
     /// The connected output it is, by connector; none if none connected
     /// matches it.
@@ -329,8 +330,9 @@ pub struct ProfileFields {
     pub is_cycled: bool,
     /// The outputs whose being connected applies it by itself.
     ///
-    /// Each is named as its match is: a connector, else the display's make,
-    /// model and serial.
+    /// Each is named as its match is: the display's make, model and serial, a
+    /// connector, or the display on a connector (`Acme TV on DP-1`). A connected
+    /// one may be named by its connector however it is matched.
     ///
     /// None for a profile that is only applied when asked. Of the profiles
     /// whose outputs are all connected, the one listing most applies.

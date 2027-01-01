@@ -1022,10 +1022,13 @@ fn the_outputs_as_they_are_can_be_saved_as_a_profile_that_applies_itself() {
     let path = vaht.config_directory().join("outputs.toml");
     let text = wait_for_file(&path, |text| text.contains("name = \"desk\""));
     assert!(text.contains("# Mine, to keep."), "{text}");
-    assert!(
-        text.contains("match = { connector = \"HEADLESS-1\" }"),
-        "{text}"
-    );
+    // Two displays that are the same: the connector tells them apart.
+    for connector in ["HEADLESS-1", "HEADLESS-2"] {
+        let written = format!(
+            "match = {{ connector = \"{connector}\", make = \"vaht\", model = \"headless\" }}"
+        );
+        assert!(text.contains(&written), "{text}");
+    }
     assert!(
         text.contains("scale = 1.5"),
         "the other output's scale: {text}"
@@ -1628,7 +1631,7 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
             },
             ProfileOutput {
                 entry: None,
-                label: "HEADLESS-1".to_owned(),
+                label: "vaht headless on HEADLESS-1".to_owned(),
                 connector: Some("HEADLESS-1".to_owned()),
                 is_enabled: false,
                 mode: None,
@@ -1639,6 +1642,7 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
             },
         ]
     );
+    let added = "{ connector = \"HEADLESS-1\", make = \"vaht\", model = \"headless\" }";
     // Both on, HEADLESS-1 primary on the left, HEADLESS-2 turned beside it.
     let mut layout = tv.layout.clone();
     layout[0].position = Some([1280, 0]);
@@ -1664,8 +1668,8 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
         text.contains(
             "{ match = { connector = \"HEADLESS-2\" }, mode = \"1280x720\", vrr = \
              \"off\", position = [1280, 0], transform = \"90\" }"
-        ) && text.contains("{ match = { connector = \"HEADLESS-1\" }, position = [0, 0] }")
-            && text.contains("primary = [\n    { connector = \"HEADLESS-1\" },\n]"),
+        ) && text.contains(&format!("{{ match = {added}, position = [0, 0] }}"))
+            && text.contains(&format!("primary = [\n    {added},\n]")),
         "{text}"
     );
     let tv = &described_profiles(&vaht)[0];
@@ -1716,4 +1720,43 @@ fn a_display_tool_sets_and_sees_variable_refresh() {
         let heads = tool.wait_for(|heads| heads[0].is_adaptive == is_adaptive);
         assert_eq!(heads[0].is_adaptive, is_adaptive);
     }
+}
+
+#[test]
+fn two_displays_that_are_the_same_follow_an_entry_each() {
+    let entry = "match = { make = \"vaht\", model = \"headless\" }";
+    let outputs = format!(
+        "[[profile]]\nname = \"row\"\nwhen_connected = [{{ make = \"vaht\" }}, {{ make = \"vaht\" }}]\n\
+         outputs = [\n  {{ {entry}, position = [0, 0] }},\n  {{ {entry}, position = [3000, 0] }},\n]\n\n\
+         [[profile]]\nname = \"one\"\noutputs = [{{ {entry}, position = [0, 0] }}]\n"
+    );
+    let (vaht, _client) = start_with("", &outputs);
+    assert_eq!(applied_profile(&vaht).as_deref(), Some("row"));
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1", "HEADLESS-2"]);
+    let Reply::Outputs { outputs, .. } = request(&vaht, &Request::Outputs {}) else {
+        panic!("an output list");
+    };
+    let places: Vec<_> = outputs.iter().map(|output| output.position).collect();
+    assert_eq!(places, [[0, 0], [3000, 0]], "none over the other");
+    run(&vaht, &["apply-profile", "one"]);
+    assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"], "one entry, one output");
+}
+
+#[test]
+fn an_output_entry_for_any_of_a_kind_places_only_the_first() {
+    let (vaht, _client) = start_with(
+        "",
+        "[[output]]\nmatch = { make = \"vaht\" }\nposition = [100, 0]\nscale = 2\n",
+    );
+    let Reply::Outputs { outputs, .. } = request(&vaht, &Request::Outputs {}) else {
+        panic!("an output list");
+    };
+    assert!(
+        outputs
+            .iter()
+            .all(|output| (output.scale - 2.0).abs() < f64::EPSILON),
+        "the rest of it is for each: {outputs:?}"
+    );
+    assert_eq!(outputs[0].position, [100, 0]);
+    assert!(outputs[1].position[0] > 100, "beside it: {outputs:?}");
 }

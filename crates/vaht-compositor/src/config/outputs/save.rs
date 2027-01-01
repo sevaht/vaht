@@ -11,12 +11,12 @@ use toml_edit::{Array, InlineTable, Table, Value, value};
 
 use vaht_ipc::ProfileOutput;
 
-use super::{OutputEntry, OutputScale, OutputTransform, SdrWhite, Vrr, WantedMode};
+use super::{OutputEntry, OutputMatches, OutputScale, OutputTransform, SdrWhite, Vrr, WantedMode};
 
 /// One connected output as it is now.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LiveOutput {
-    /// Its connector's name, which the profile finds it by.
+    /// Its connector's name.
     pub(crate) connector: String,
     /// Whether it is on.
     pub(crate) is_enabled: bool,
@@ -33,13 +33,6 @@ pub(crate) struct LiveOutput {
     /// The entry of `outputs.toml` it follows now, whose settings a layout
     /// does not show (adaptive sync, HDR) are kept.
     pub(crate) entry: Option<OutputEntry>,
-}
-
-/// Returns the connector matcher `{ connector = "..." }`.
-pub(crate) fn matcher(connector: &str) -> InlineTable {
-    let mut table = InlineTable::new();
-    table.insert("connector", connector.into());
-    table
 }
 
 /// Returns `values` as an array of one inline table per line.
@@ -60,10 +53,11 @@ fn lines_of(values: impl IntoIterator<Item = Value>) -> Array {
 }
 
 impl LiveOutput {
-    /// Returns its inline table, it being on: what it takes in the profile.
-    fn to_table(&self) -> InlineTable {
+    /// Returns its inline table, it being on: what it takes in the profile,
+    /// which names it as `matches` say.
+    fn to_table(&self, matches: &OutputMatches) -> InlineTable {
         let mut table = InlineTable::new();
-        table.insert("match", matcher(&self.connector).into());
+        table.insert("match", self.written_match(matches).into());
         if let Some(mode) = self.mode {
             table.insert("mode", mode.to_string().into());
         }
@@ -96,6 +90,11 @@ impl LiveOutput {
             }
         }
         table
+    }
+
+    /// Returns its match in the profile, which names it as `matches` say.
+    fn written_match(&self, matches: &OutputMatches) -> InlineTable {
+        matches.of_connector(&self.connector).to_written()
     }
 
     /// Returns the entry that sets it up as it is, keeping what the entry it
@@ -144,14 +143,18 @@ impl WrittenLayout<'_> {
     /// Returns what sets the outputs up as `layout` says, over these.
     ///
     /// An output that is one of the profile's entries keeps what else it says
-    /// (its match, VRR, HDR); one it turned off is given an entry matching its
-    /// connector; the primary output goes first among the candidates.
+    /// (its match, VRR, HDR); one it turned off is given an entry, matching it
+    /// as `matches` say; the primary output goes first among the candidates.
     ///
     /// # Errors
     ///
     /// Returns what is wrong for a person: an output that is neither one of the
     /// profile's nor connected, or none on.
-    pub(crate) fn given(self, layout: &[ProfileOutput]) -> Result<GivenLayout, String> {
+    pub(crate) fn given(
+        self,
+        layout: &[ProfileOutput],
+        matches: &OutputMatches,
+    ) -> Result<GivenLayout, String> {
         let mut entries = Vec::new();
         let mut primary = None;
         for output in layout.iter().filter(|output| output.is_enabled) {
@@ -166,7 +169,7 @@ impl WrittenLayout<'_> {
                         )
                     })?;
                     let mut entry = InlineTable::new();
-                    entry.insert("match", matcher(connector).into());
+                    entry.insert("match", matches.of_connector(connector).to_written().into());
                     entry
                 };
             set_up(&mut entry, output);
@@ -225,12 +228,13 @@ fn set_up(entry: &mut InlineTable, output: &ProfileOutput) {
     entry.remove("enabled");
 }
 
-/// Returns the `[[profile]]` named `name` for `outputs` as they are now.
+/// Returns the `[[profile]]` named `name` for `outputs` as they are now, which
+/// it names as `matches` say.
 ///
 /// It is applied by itself when the outputs on now are connected, with them
 /// set up as they are and the rest off, and the primary output first among
 /// the candidates for primary.
-pub(crate) fn profile_table(name: &str, outputs: &[LiveOutput]) -> Table {
+pub(crate) fn profile_table(name: &str, outputs: &[LiveOutput], matches: &OutputMatches) -> Table {
     let mut on: Vec<&LiveOutput> = outputs.iter().filter(|output| output.is_enabled).collect();
     // The leftmost, then topmost, as the candidates go when none is primary.
     on.sort_by_key(|output| (output.position[0], output.position[1]));
@@ -239,15 +243,19 @@ pub(crate) fn profile_table(name: &str, outputs: &[LiveOutput]) -> Table {
     let mut table = Table::new();
     table["name"] = value(name);
     table["when_connected"] = value(lines(
-        on.iter().map(|output| matcher(&output.connector)).collect(),
+        on.iter()
+            .map(|output| output.written_match(matches))
+            .collect(),
     ));
     table["primary"] = value(lines(
         candidates
             .iter()
-            .map(|output| matcher(&output.connector))
+            .map(|output| output.written_match(matches))
             .collect(),
     ));
-    table["outputs"] = value(lines(on.iter().map(|output| output.to_table()).collect()));
+    table["outputs"] = value(lines(
+        on.iter().map(|output| output.to_table(matches)).collect(),
+    ));
     table
 }
 
@@ -271,11 +279,16 @@ mod tests {
         }
     }
 
+    /// What outputs not saying what they are are found by: their connectors.
+    fn by_connector() -> OutputMatches {
+        OutputMatches::of(&[], None)
+    }
+
     /// The text of `outputs` as a profile `desk` in a document.
     fn written(outputs: &[LiveOutput]) -> String {
         let mut document = DocumentMut::new();
         let mut profiles = toml_edit::ArrayOfTables::new();
-        profiles.push(profile_table("desk", outputs));
+        profiles.push(profile_table("desk", outputs, &by_connector()));
         document["profile"] = toml_edit::Item::ArrayOfTables(profiles);
         document.to_string()
     }
@@ -369,7 +382,7 @@ mod tests {
             outputs: &[written],
             primary: &candidates,
         }
-        .given(&[given(Some(0), "DP-2", [0, 0]), second])
+        .given(&[given(Some(0), "DP-2", [0, 0]), second], &by_connector())
         .expect("the test's layout suits the file");
         assert_eq!(
             layout.outputs.to_string(),
@@ -393,9 +406,9 @@ mod tests {
             outputs: &[],
             primary: &[],
         };
-        assert!(none.given(&[off]).is_err());
+        assert!(none.given(&[off], &by_connector()).is_err());
         let mut gone = given(None, "DP-3", [0, 0]);
         gone.connector = None;
-        assert!(none.given(&[gone]).is_err());
+        assert!(none.given(&[gone], &by_connector()).is_err());
     }
 }

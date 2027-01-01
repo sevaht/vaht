@@ -13,11 +13,13 @@ use vaht_ipc::{
 };
 
 use crate::Compositor;
-use crate::config::{OutputIdentity, ProfileList, SmithayTransform, profile_table, schema};
+use crate::config::{
+    OutputIdentity, OutputMatches, ProfileList, SmithayTransform, profile_table, schema,
+};
 use crate::config_state::ConfigState;
 use crate::event_source::Timer;
 use crate::output_management::HeadRequest;
-use crate::outputs::OutputsSnapshot;
+use crate::outputs::{Outputs, OutputsSnapshot};
 
 /// What goes back unless it is kept in time.
 #[derive(Debug)]
@@ -267,23 +269,24 @@ impl Compositor {
         fields: &ProfileFields,
         layout: ProfileLayout,
     ) -> Result<(), String> {
+        let matches = self.output_matches(name);
         match layout {
             ProfileLayout::AsTheOutputsAre => {
                 let live = self.live_outputs_for(name)?;
                 self.change_profiles(|profiles| {
-                    profiles.put(profile_table(name, &live));
-                    profiles.set_fields(name, fields)
+                    profiles.put(profile_table(name, &live, &matches));
+                    profiles.set_fields(name, fields, &matches)
                 })?;
                 // What is saved is what shows, so the reload keeps it.
                 self.outputs.name_profile(name);
             }
             ProfileLayout::Given(outputs) => self.change_profiles(|profiles| {
                 profiles.add_if_absent(name)?;
-                profiles.set_layout(name, &outputs)?;
-                profiles.set_fields(name, fields)
+                profiles.set_layout(name, &outputs, &matches)?;
+                profiles.set_fields(name, fields, &matches)
             })?,
             ProfileLayout::Unchanged => {
-                self.change_profiles(|profiles| profiles.set_fields(name, fields))?;
+                self.change_profiles(|profiles| profiles.set_fields(name, fields, &matches))?;
             }
         }
         Ok(())
@@ -371,13 +374,25 @@ impl Compositor {
     pub(crate) fn save_profile(&mut self, name: &str) -> Result<(), String> {
         let name = name.trim();
         let live = self.live_outputs_for(name)?;
+        let matches = self.output_matches(name);
         self.change_profiles(|profiles| {
-            profiles.put(profile_table(name, &live));
+            profiles.put(profile_table(name, &live, &matches));
             Ok(())
         })?;
         self.outputs.name_profile(name);
         tracing::info!(name, "the outputs were saved as a profile");
         Ok(())
+    }
+
+    /// Returns how the profile `name`, which may be new, names each connected
+    /// output.
+    fn output_matches(&self, name: &str) -> OutputMatches {
+        let owned: Vec<_> = self.outputs.connected().map(Outputs::identity).collect();
+        let connected: Vec<OutputIdentity<'_>> = owned
+            .iter()
+            .map(|identity| identity.as_identity())
+            .collect();
+        OutputMatches::of(&connected, self.config.outputs.profile(name))
     }
 
     /// Returns the outputs to save as the profile `name`.

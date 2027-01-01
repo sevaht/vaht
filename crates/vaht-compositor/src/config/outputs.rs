@@ -8,10 +8,9 @@
 //! ([`OutputProfile`]), while applied, takes the entries' place.
 
 mod document;
+mod matching;
 mod profile;
 mod save;
-
-use std::fmt;
 
 use serde::de::{self, Deserializer};
 use smithay::utils::Transform;
@@ -19,10 +18,11 @@ use smithay::utils::Transform;
 use super::schema::bounded_integer;
 
 pub(crate) use self::document::OutputChanges;
+pub(crate) use self::matching::{OutputIdentity, OutputMatcher, OutputMatches};
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
 pub(crate) use vaht_ipc::{OutputTransform, Vrr, WantedMode};
 
-pub(crate) use self::save::{LiveOutput, WrittenLayout, lines, matcher, profile_table};
+pub(crate) use self::save::{LiveOutput, WrittenLayout, lines, profile_table};
 
 /// `outputs.toml`.
 #[derive(Debug, Clone, PartialEq, Default, serde::Deserialize, schemars::JsonSchema)]
@@ -138,12 +138,7 @@ impl OutputEntry {
     /// The caller fills it in.
     pub(crate) fn for_connector(connector: &str) -> Self {
         Self {
-            matcher: OutputMatcher {
-                connector: Some(connector.to_owned()),
-                make: None,
-                model: None,
-                serial: None,
-            },
+            matcher: OutputMatcher::for_connector(connector),
             mode: None,
             position: None,
             scale: None,
@@ -255,48 +250,6 @@ impl TryFrom<u16> for HdrPeak {
     }
 }
 
-/// Which outputs an entry is for: every field given must be the output's.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
-#[serde(try_from = "RawOutputMatcher")]
-pub(crate) struct OutputMatcher {
-    /// The connector's name, such as `HDMI-A-1`.
-    connector: Option<String>,
-    /// The display's manufacturer, as its EDID gives it.
-    make: Option<String>,
-    /// The display's model.
-    model: Option<String>,
-    /// The display's serial number.
-    serial: Option<String>,
-}
-
-/// An [`OutputMatcher`] as written, before it is checked to say something.
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct RawOutputMatcher {
-    /// See [`OutputMatcher::connector`].
-    connector: Option<String>,
-    /// See [`OutputMatcher::make`].
-    make: Option<String>,
-    /// See [`OutputMatcher::model`].
-    model: Option<String>,
-    /// See [`OutputMatcher::serial`].
-    serial: Option<String>,
-}
-
-/// What identifies an output: its connector, and the display's make,
-/// model and serial number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct OutputIdentity<'output> {
-    /// The connector's name.
-    pub(crate) connector: &'output str,
-    /// The display's manufacturer.
-    pub(crate) make: &'output str,
-    /// The display's model.
-    pub(crate) model: &'output str,
-    /// The display's serial number.
-    pub(crate) serial: &'output str,
-}
-
 /// A mode as a file writes it: `1920x1080`, or with a refresh rate,
 /// `1920x1080@60` or `2560x1440@59.951`.
 struct WrittenMode(WantedMode);
@@ -339,16 +292,17 @@ impl OutputSettings {
             .find(|entry| entry.matcher.matches(output))
     }
 
-    /// Returns what `output` does with `profile` applied, or with only the
-    /// `[[output]]` entries without one.
+    /// Returns what `output`, one of `connected`, does with `profile` applied,
+    /// or with only the `[[output]]` entries without one.
     pub(crate) fn plan<'settings>(
         &'settings self,
         profile: Option<&'settings OutputProfile>,
         output: OutputIdentity<'_>,
+        connected: &[OutputIdentity<'_>],
     ) -> OutputPlan<'settings> {
         match profile {
             Some(profile) => profile
-                .entry_for(output)
+                .entry_for(output, connected)
                 .map_or(OutputPlan::Off, OutputPlan::Follows),
             None => self
                 .entry_for(output)
@@ -477,70 +431,6 @@ impl SmithayTransform for OutputTransform {
             Transform::Flipped180 => Self::Flipped180,
             Transform::Flipped270 => Self::Flipped270,
         }
-    }
-}
-
-impl fmt::Display for OutputMatcher {
-    /// What the matcher is of, for a person: its connector, else the rest of
-    /// what it gives.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if let Some(connector) = &self.connector {
-            return formatter.write_str(connector);
-        }
-        let given: Vec<&str> = [&self.make, &self.model, &self.serial]
-            .into_iter()
-            .filter_map(|part| part.as_deref())
-            .collect();
-        formatter.write_str(&given.join(" "))
-    }
-}
-
-impl OutputMatcher {
-    /// Returns the matcher `written` says, as a file writes it (`{ connector =
-    /// "DP-2" }`), if it is one.
-    pub(crate) fn of_written(written: &toml_edit::InlineTable) -> Option<Self> {
-        /// A document holding only the matcher.
-        #[derive(serde::Deserialize)]
-        struct Written {
-            /// The matcher.
-            matcher: OutputMatcher,
-        }
-        toml::from_str::<Written>(&format!("matcher = {written}"))
-            .ok()
-            .map(|written| written.matcher)
-    }
-
-    /// Returns whether `output` has every field this matcher gives.
-    pub(crate) fn matches(&self, output: OutputIdentity<'_>) -> bool {
-        let agrees = |wanted: &Option<String>, actual: &str| {
-            wanted.as_deref().is_none_or(|wanted| wanted == actual)
-        };
-        agrees(&self.connector, output.connector)
-            && agrees(&self.make, output.make)
-            && agrees(&self.model, output.model)
-            && agrees(&self.serial, output.serial)
-    }
-}
-
-impl TryFrom<RawOutputMatcher> for OutputMatcher {
-    type Error = &'static str;
-
-    fn try_from(raw: RawOutputMatcher) -> Result<Self, Self::Error> {
-        let RawOutputMatcher {
-            connector,
-            make,
-            model,
-            serial,
-        } = raw;
-        if connector.is_none() && make.is_none() && model.is_none() && serial.is_none() {
-            return Err("a match needs a connector, or a make, model or serial");
-        }
-        Ok(Self {
-            connector,
-            make,
-            model,
-            serial,
-        })
     }
 }
 
@@ -746,16 +636,17 @@ profile_applied = "~/bin/on-profile"
         let settings: OutputSettings =
             toml::from_str(PROFILES).expect("the test's TOML is well-formed");
         let single = settings.profile("single");
+        let both = [identity("DP-2", "", ""), identity("HDMI-A-1", "", "")];
         assert!(matches!(
-            settings.plan(single, identity("DP-2", "", "")),
+            settings.plan(single, identity("DP-2", "", ""), &both),
             OutputPlan::Follows(_)
         ));
         assert_eq!(
-            settings.plan(single, identity("HDMI-A-1", "", "")),
+            settings.plan(single, identity("HDMI-A-1", "", ""), &both),
             OutputPlan::Off
         );
         assert_eq!(
-            settings.plan(None, identity("HDMI-A-1", "", "")),
+            settings.plan(None, identity("HDMI-A-1", "", ""), &both),
             OutputPlan::Unlisted
         );
     }

@@ -33,14 +33,17 @@ impl<'settings> Arrangement<'settings> {
         hidden: &[Output],
     ) -> Self {
         let mut on = Vec::new();
-        let mut off = Vec::new();
-        for output in connected {
-            if hidden.contains(output) {
-                off.push(output.clone());
-                continue;
-            }
-            let identity = Outputs::identity(output);
-            match settings.plan(profile, identity.as_identity()) {
+        let (mut off, seen): (Vec<Output>, Vec<Output>) = connected
+            .iter()
+            .cloned()
+            .partition(|output| hidden.contains(output));
+        let owned: Vec<_> = seen.iter().map(Outputs::identity).collect();
+        let identities: Vec<_> = owned
+            .iter()
+            .map(|identity| identity.as_identity())
+            .collect();
+        for (output, identity) in seen.iter().zip(&identities) {
+            match settings.plan(profile, *identity, &identities) {
                 OutputPlan::Follows(entry) if !entry.enabled => off.push(output.clone()),
                 OutputPlan::Follows(entry) => on.push((output.clone(), Some(entry))),
                 OutputPlan::Unlisted => on.push((output.clone(), None)),
@@ -68,7 +71,8 @@ impl<'settings> Arrangement<'settings> {
     /// Has `backend` turn the outputs on and off and set their modes and
     /// transforms, then sets their scales and positions.
     ///
-    /// Those an entry places go first, the rest side by side to their right.
+    /// Those an entry places go first, the rest side by side to their right: an
+    /// entry for several outputs places the first.
     pub(super) fn apply(&self, backend: &mut impl OutputControl) {
         for output in &self.off {
             backend.set_enabled(output, false);
@@ -77,19 +81,22 @@ impl<'settings> Arrangement<'settings> {
             Self::set_up(backend, output, *entry);
         }
         let mut right = 0;
-        for (output, entry) in &self.on {
-            if let Some([x, y]) = entry.and_then(|entry| entry.position) {
-                output.change_current_state(None, None, None, Some((x, y).into()));
-                let area = Outputs::geometry(output);
-                right = right.max(area.loc.x + area.size.w);
+        let mut unplaced = Vec::new();
+        for (index, (output, entry)) in self.on.iter().enumerate() {
+            let is_first_of_entry = !self.on[..index].iter().any(|(_, earlier)| {
+                matches!((earlier, entry), (Some(earlier), Some(entry))
+                    if std::ptr::eq(*earlier, *entry))
+            });
+            match entry.and_then(|entry| entry.position) {
+                Some([x, y]) if is_first_of_entry => {
+                    output.change_current_state(None, None, None, Some((x, y).into()));
+                    let area = Outputs::geometry(output);
+                    right = right.max(area.loc.x + area.size.w);
+                }
+                Some(_) | None => unplaced.push(output),
             }
         }
-        let unplaced = self
-            .on
-            .iter()
-            .filter(|(_, entry)| entry.and_then(|entry| entry.position).is_none())
-            .map(|(output, _)| output);
-        Outputs::lay_out_in_a_row(right, unplaced);
+        Outputs::lay_out_in_a_row(right, unplaced.into_iter());
     }
 
     /// Has `backend` turn `output` on and set its mode and transform as

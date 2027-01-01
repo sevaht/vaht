@@ -1242,6 +1242,7 @@ outputs = [
     { match = { connector = "HDMI-A-1" }, mode = "1920x1080@60", position = [0, 0] },
     { match = { connector = "DP-2" },     mode = "1920x1080@60", position = [1920, 0] },
 ]
+# vaht itself writes { make = "...", model = "..." }, right on any connector
 # cycle = false           # leave it out of `cycle-profile`; menus and `apply-profile` still apply it
 # outputs not listed are turned off while this profile is applied
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
@@ -1258,7 +1259,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
 
 - **Built so far:** `[[output]]`, applied at start and when the person applies them:
   the first entry matching an output (every field of its `match` agrees)
-  is the one it follows. An output no entry matches keeps its preferred
+  is the one it follows. One matching several outputs sets each up, and places
+  only the first. An output no entry matches keeps its preferred
   mode and scale 1; outputs without a `position` go to the right of those
   with one, in the order found. Without an entry saying `primary`, the
   primary output is Fluxbox's head 1: the leftmost, then topmost. If
@@ -1455,7 +1457,18 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   else is), its
   `outputs` the ones on with their mode, position, scale and rotation (and the
   `vrr` and HDR settings of the entry they followed), the others off, and its
-  `primary` candidates the primary output first. Matches are by connector.
+  `primary` candidates the primary output first.
+- **How a profile finds outputs (built).** A profile's entry is for one output:
+  of two displays that are the same, each follows an entry of its own, and with
+  one such entry the second is off. Entries naming a connector choose first,
+  then those saying most of the display, then the first written; so it is for
+  `when_connected` and `primary`. What vaht writes for an output a profile does
+  not name yet is the display's `make` and `model`, so the profile is right on
+  another connector and another computer, and another laptop's `eDP-1` is not
+  taken for this one's. The connector is added only where another connected
+  display is the same, and is used alone for one that does not say its make or
+  model. The serial number is never written: it is personal, and the file may be
+  published. A match already written stays as it is.
 - **Over IPC (built).** `profiles` describes them, each with its `layout`
   (every entry of its `outputs` with the connected output it matches, if one
   does, then each connected output it turns off), and the look and wallpapers

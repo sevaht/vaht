@@ -8,7 +8,9 @@
 
 use vaht_ipc::{Interface, Look, ProfileDescription, ProfileFields, ProfileOutput, Wallpapers};
 
-use super::{OutputEntry, OutputIdentity, OutputMatcher, OutputScale, OutputTransform};
+use super::{
+    OutputEntry, OutputIdentity, OutputMatcher, OutputMatches, OutputScale, OutputTransform,
+};
 
 /// One `[[profile]]`.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize, schemars::JsonSchema)]
@@ -80,14 +82,10 @@ impl OutputProfile {
         is_applied: bool,
     ) -> ProfileDescription {
         let missing = self
-            .outputs
-            .iter()
-            .filter(|entry| {
-                !connected
-                    .iter()
-                    .any(|output| entry.matcher.matches(*output))
-            })
-            .map(|entry| entry.matcher.to_string())
+            .assigned(connected)
+            .into_iter()
+            .filter(|(_, output)| output.is_none())
+            .map(|(entry, _)| entry.matcher.to_string())
             .collect();
         ProfileDescription {
             name: self.name.clone(),
@@ -115,28 +113,21 @@ impl OutputProfile {
     /// That is each entry of its `outputs`, then each connected output it
     /// turns off.
     fn layout(&self, connected: &[OutputIdentity<'_>]) -> Vec<ProfileOutput> {
-        let matched = |entry: &OutputEntry| {
-            connected
-                .iter()
-                .find(|output| entry.matcher.matches(**output))
-                .copied()
-        };
-        let on: Vec<OutputIdentity<'_>> = self
-            .outputs
+        let assigned = self.assigned(connected);
+        let on: Vec<OutputIdentity<'_>> = assigned
             .iter()
-            .filter(|entry| entry.enabled)
-            .filter_map(matched)
+            .filter(|(entry, _)| entry.enabled)
+            .filter_map(|(_, output)| *output)
             .collect();
         let primary = self
             .primary_candidates(&on)
             .first()
             .map(|identity| identity.connector);
-        let mut layout: Vec<ProfileOutput> = self
-            .outputs
+        let mut layout: Vec<ProfileOutput> = assigned
             .iter()
             .enumerate()
-            .map(|(index, entry)| {
-                let connector = matched(entry).map(|identity| identity.connector);
+            .map(|(index, (entry, output))| {
+                let connector = output.map(|identity| identity.connector);
                 ProfileOutput {
                     entry: Some(index),
                     label: entry.matcher.to_string(),
@@ -153,15 +144,12 @@ impl OutputProfile {
                 }
             })
             .collect();
+        let matches = OutputMatches::of(connected, Some(self));
         for output in connected {
-            if !self
-                .outputs
-                .iter()
-                .any(|entry| entry.matcher.matches(*output))
-            {
+            if !assigned.iter().any(|(_, found)| *found == Some(*output)) {
                 layout.push(ProfileOutput {
                     entry: None,
-                    label: output.connector.to_owned(),
+                    label: matches.of_connector(output.connector).to_string(),
                     connector: Some(output.connector.to_owned()),
                     is_enabled: false,
                     mode: None,
@@ -211,21 +199,56 @@ impl OutputProfile {
         &self.name
     }
 
-    /// Returns the entry `output` follows while this profile is applied;
-    /// none if the profile turns it off.
-    pub(crate) fn entry_for(&self, output: OutputIdentity<'_>) -> Option<&OutputEntry> {
+    /// Returns each output it lists, with the one of `connected` it is, if it
+    /// is there.
+    fn assigned<'output>(
+        &self,
+        connected: &[OutputIdentity<'output>],
+    ) -> Vec<(&OutputEntry, Option<OutputIdentity<'output>>)> {
+        let matchers: Vec<&OutputMatcher> =
+            self.outputs.iter().map(|entry| &entry.matcher).collect();
         self.outputs
             .iter()
-            .find(|entry| entry.matcher.matches(output))
+            .zip(OutputMatcher::assign(&matchers, connected))
+            .collect()
+    }
+
+    /// Returns the outputs of `connected` it names, each with the first matcher
+    /// that does: of the outputs it lists, then of those that apply it.
+    pub(super) fn named_outputs<'output>(
+        &self,
+        connected: &[OutputIdentity<'output>],
+    ) -> Vec<(&OutputMatcher, OutputIdentity<'output>)> {
+        let listed = self
+            .assigned(connected)
+            .into_iter()
+            .map(|(entry, output)| (&entry.matcher, output));
+        let applying: Vec<&OutputMatcher> = self.when_connected.iter().collect();
+        let found = OutputMatcher::assign(&applying, connected);
+        listed
+            .chain(applying.into_iter().zip(found))
+            .filter_map(|(matcher, output)| Some((matcher, output?)))
+            .collect()
+    }
+
+    /// Returns the entry `output`, one of `connected`, follows while this
+    /// profile is applied; none if the profile turns it off.
+    pub(crate) fn entry_for(
+        &self,
+        output: OutputIdentity<'_>,
+        connected: &[OutputIdentity<'_>],
+    ) -> Option<&OutputEntry> {
+        self.assigned(connected)
+            .into_iter()
+            .find(|(_, found)| *found == Some(output))
+            .map(|(entry, _)| entry)
     }
 
     /// Returns whether every output it lists is among `connected`.
     pub(crate) fn fits(&self, connected: &[OutputIdentity<'_>]) -> bool {
-        self.outputs.iter().all(|entry| {
-            connected
-                .iter()
-                .any(|output| entry.matcher.matches(*output))
-        })
+        self.assigned(connected)
+            .iter()
+            .all(|(_, output)| output.is_some())
     }
 
     /// Returns how many outputs its `when_connected` lists, if all of them are
@@ -233,28 +256,24 @@ impl OutputProfile {
     ///
     /// It is none if it lists none or one is missing.
     pub(crate) fn connected_match(&self, connected: &[OutputIdentity<'_>]) -> Option<usize> {
-        let is_all_there = !self.when_connected.is_empty()
-            && self
-                .when_connected
+        let listed: Vec<&OutputMatcher> = self.when_connected.iter().collect();
+        let is_all_there = !listed.is_empty()
+            && OutputMatcher::assign(&listed, connected)
                 .iter()
-                .all(|matcher| connected.iter().any(|output| matcher.matches(*output)));
-        is_all_there.then_some(self.when_connected.len())
+                .all(Option::is_some);
+        is_all_there.then_some(listed.len())
     }
 
     /// Returns the outputs of `on` that can be primary, in this profile's
-    /// order: each candidate's first match, once.
+    /// order.
     pub(crate) fn primary_candidates<'output>(
         &self,
         on: &[OutputIdentity<'output>],
     ) -> Vec<OutputIdentity<'output>> {
-        let mut candidates: Vec<OutputIdentity<'output>> = Vec::new();
-        for matcher in &self.primary {
-            if let Some(output) = on.iter().find(|output| matcher.matches(**output))
-                && !candidates.contains(output)
-            {
-                candidates.push(*output);
-            }
-        }
-        candidates
+        let listed: Vec<&OutputMatcher> = self.primary.iter().collect();
+        OutputMatcher::assign(&listed, on)
+            .into_iter()
+            .flatten()
+            .collect()
     }
 }

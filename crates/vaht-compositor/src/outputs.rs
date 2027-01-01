@@ -350,6 +350,8 @@ impl Outputs {
         backend: &mut impl OutputControl,
     ) {
         let identity = Self::identity(output);
+        let identities = self.connected_identities(settings);
+        let connected: Vec<_> = identities.iter().map(OwnedIdentity::as_identity).collect();
         let profile = self
             .profile
             .as_deref()
@@ -359,10 +361,12 @@ impl Outputs {
             .iter()
             .find(|(connector, _)| *connector == identity.connector)
             .map(|(_, entry)| entry.clone())
-            .or_else(|| match settings.plan(profile, identity.as_identity()) {
-                OutputPlan::Follows(entry) => Some(entry.clone()),
-                OutputPlan::Unlisted | OutputPlan::Off => None,
-            });
+            .or_else(
+                || match settings.plan(profile, identity.as_identity(), &connected) {
+                    OutputPlan::Follows(entry) => Some(entry.clone()),
+                    OutputPlan::Unlisted | OutputPlan::Off => None,
+                },
+            );
         if entry.as_ref().is_some_and(|entry| !entry.enabled) {
             backend.set_enabled(output, false);
             return;
@@ -834,7 +838,7 @@ impl Outputs {
         identities
             .iter()
             .filter_map(|identity| {
-                match settings.plan(profile, identity.as_identity()) {
+                match settings.plan(profile, identity.as_identity(), &connected) {
                     OutputPlan::Follows(entry) if entry.enabled => entry.mode,
                     OutputPlan::Follows(_) | OutputPlan::Unlisted | OutputPlan::Off => None,
                 }
