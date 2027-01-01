@@ -708,3 +708,20 @@ fn a_reading_after_the_first_keeps_the_output_selected() {
     act(&mut state, |_| {});
     assert_eq!(state.output(), Some("DP-2"));
 }
+
+#[test]
+fn an_image_picked_in_the_configuration_directory_is_written_from_there() {
+    let mut told = reading(&json!({}));
+    told.directory = "/etc/vaht".into();
+    let (mut state, _link) = window_of(told);
+    for (picked, written) in [
+        ("/etc/vaht/wallpapers/sky.png", "wallpapers/sky.png"),
+        ("/srv/sky.png", "/srv/sky.png"),
+    ] {
+        act(&mut state, |state| {
+            state.pick_image(&Scope::default(), Path::new(picked));
+        });
+        let image = state.wallpaper_of(&Scope::default()).image;
+        assert_eq!(image.as_deref(), Some(written));
+    }
+}

@@ -1378,7 +1378,9 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     of DP-2"), with which lines show it: a solid color or a gradient (two
     colors and a direction) for the background, an image (a path typed or
     pasted, or **Browse...**, which asks the desktop's file dialog through the
-    portal; the path is written `~/` when it is in the home directory) with
+    portal; the path is written from the configuration directory when it is in
+    there, so it is right on any computer that has a copy, and else `~/` when it
+    is in the home directory) with
     **Clear**, and the fit. "Also set:" lists every other output or workspace
     with a wallpaper of its own; clicking one shows it in the list. The picture
     shows that workspace's wallpapers,

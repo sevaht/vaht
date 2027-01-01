@@ -248,6 +248,9 @@ impl WallpaperEditor {
         let image = widgets::entry("", PATH_CHARACTERS);
         image.set_hexpand(true);
         labeled_by(&image, &name);
+        image.set_tooltip_text(Some(
+            "A path that starts with neither / nor ~/ is from vaht's configuration directory",
+        ));
         widgets::name(&image, "wallpaper-image");
         let weak = Weak::clone(window);
         widgets::on_entered(&image, move |typed| {

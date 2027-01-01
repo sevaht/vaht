@@ -206,10 +206,8 @@ impl<L: Link> Outputs<L> {
     /// Takes the file `path`, picked to browse, as the image of `scope`'s
     /// wallpaper.
     pub(crate) fn pick_image(&mut self, scope: &Scope, path: &Path) {
-        self.change_wallpaper(
-            scope,
-            &Change::Image(Some(vaht_ipc::places::as_written(path))),
-        );
+        let written = vaht_ipc::places::as_written(path, &self.directory);
+        self.change_wallpaper(scope, &Change::Image(Some(written)));
     }
 
     /// Takes the image away from `scope`'s wallpaper.

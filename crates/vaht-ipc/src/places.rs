@@ -55,10 +55,26 @@ pub fn file_path(path: &str, directory: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Returns `path` as a setting writes a file: under the home directory, as
-/// `~/` and the rest.
+/// Returns `path` as a setting writes a file, so that [`file_path`] finds it
+/// from `directory`, on another computer too.
+///
+/// One in `directory` is written from there, by whichever name either is
+/// reached: the directory may be a link into a repository of dotfiles. Any other
+/// under the home directory is `~/` and the rest.
 #[must_use]
-pub fn as_written(path: &Path) -> String {
+pub fn as_written(path: &Path, directory: &Path) -> String {
+    let within = |path: &Path, directory: &Path| {
+        path.strip_prefix(directory)
+            .ok()
+            .map(|rest| rest.display().to_string())
+    };
+    let within_by_any_name = || {
+        let [path, directory] = [path, directory].map(std::fs::canonicalize);
+        within(&path.ok()?, &directory.ok()?)
+    };
+    if let Some(rest) = within(path, directory).or_else(within_by_any_name) {
+        return rest;
+    }
     home()
         .and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf))
         .map_or_else(
@@ -92,10 +108,30 @@ mod tests {
     #[test]
     fn a_file_under_home_is_written_from_the_tilde() {
         let home = home().expect("the tests run with a home directory");
+        let directory = home.join(".config/vaht");
         assert_eq!(
-            as_written(&home.join("Pictures/sky.png")),
+            as_written(&home.join("Pictures/sky.png"), &directory),
             "~/Pictures/sky.png"
         );
-        assert_eq!(as_written(Path::new("/srv/sky.png")), "/srv/sky.png");
+        assert_eq!(
+            as_written(Path::new("/srv/sky.png"), &directory),
+            "/srv/sky.png"
+        );
+    }
+
+    #[test]
+    fn a_file_in_the_directory_is_written_from_there_though_it_is_a_link() {
+        let place = tempfile::tempdir().expect("the system takes temporary directories");
+        let kept = place.path().join("dotfiles");
+        std::fs::create_dir_all(kept.join("wallpapers")).expect("directories can be made");
+        std::fs::write(kept.join("wallpapers/sky.png"), "").expect("files can be made");
+        let linked = place.path().join("vaht");
+        std::os::unix::fs::symlink(&kept, &linked).expect("links can be made");
+        for named in [&linked, &kept] {
+            let written = as_written(&named.join("wallpapers/sky.png"), &linked);
+            assert_eq!(written, "wallpapers/sky.png", "picked in {named:?}");
+            let found = file_path(&written, &linked).expect("it needs no home");
+            assert!(found.exists(), "{found:?}");
+        }
     }
 }
