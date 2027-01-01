@@ -796,8 +796,8 @@ pub struct FramePreviewRequest {
     /// Choices of its options, over those in use for the style in use.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
-    /// The output, by connector, whose titlebar buttons and handle the frame
-    /// has, each where there is room, and whose style in use is meant without
+    /// The output, by connector, whose titlebar buttons, icon and handle the
+    /// frame has, each where there is room (the icon a stand-in for a window's), and whose style in use is meant without
     /// a `style`.
     ///
     /// Every output's are used for one that is not connected, or when absent.

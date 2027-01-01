@@ -10,7 +10,7 @@ use smithay::utils::{Logical, Rectangle, Size};
 use tiny_skia::{Paint, PixmapPaint, Transform};
 use vaht_ipc::FramePreviewRequest;
 use vaht_ui::color::ToSkia as _;
-use vaht_ui::{Corner, CornerArc, Pixmap, Style, StyleElement, Typesetter};
+use vaht_ui::{Corner, CornerArc, Icon, Pixmap, Style, StyleElement, Typesetter, WidgetIcon};
 
 use crate::config::{FrameSettings, InterfaceId, LookId};
 use crate::resources::ResourceLedger;
@@ -18,6 +18,11 @@ use crate::scene::CornerTextures;
 use crate::window_manager::{
     Frame, FrameGeometry, FrameHandle, FrameLook, FrameShape, OuterLines, TitlebarButtons,
 };
+
+/// The icon on a previewed frame: there is no window whose own it could show.
+///
+/// A real window without an icon shows none.
+const ICON: &str = include_str!("frame_preview_icon.svg");
 
 /// The frame to paint.
 #[derive(Debug)]
@@ -36,7 +41,7 @@ impl PreviewedFrame<'_> {
     /// Paints the frame in `style`, at the scale of `typesetter`.
     ///
     /// The titlebar's buttons are left out when they would take more than half
-    /// of it, so the title has room, and the handle when the content would have
+    /// of it, so the title has room, the icon when it would itself, and the handle when the content would have
     /// less than half the height with it. None if the frame has no room for
     /// any content.
     pub(crate) fn paint(
@@ -64,8 +69,9 @@ impl PreviewedFrame<'_> {
         let buttons = &self.shown.titlebar_buttons;
         // A button is about as wide as the titlebar is tall.
         let count = i32::try_from(buttons.left.len() + buttons.right.len()).unwrap_or(i32::MAX);
-        let has_room = geometry.titlebar.size.h.saturating_mul(count) * 2 <= content.size.w;
-        let buttons = if has_room {
+        let have_room =
+            |count: i32| geometry.titlebar.size.h.saturating_mul(count) * 2 <= content.size.w;
+        let buttons = if have_room(count) {
             buttons.clone()
         } else {
             TitlebarButtons {
@@ -81,10 +87,26 @@ impl PreviewedFrame<'_> {
         let mut frame = Frame::new(buttons, look, ledger);
         frame.set_title(self.title);
         frame.set_focused(self.is_focused);
+        // An icon is as wide as the titlebar is tall, too.
+        if self.shown.icon && have_room(1) {
+            frame.set_icon(Self::icon(metrics.titlebar_height, typesetter.scale()));
+        }
         frame.paint(&geometry, style, typesetter);
         let pixels =
             Sheet::new(outer.size, typesetter.scale())?.with_frame(&frame, &geometry, style);
         Some(FramePreview { pixels, content })
+    }
+
+    /// Returns [`ICON`] for a titlebar `titlebar_height` tall, with as many
+    /// pixels as it covers at `scale`; none if there is no room for any.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "an icon is at most as large as the preview, a few thousand pixels across"
+    )]
+    fn icon(titlebar_height: u32, scale: f64) -> Option<Icon> {
+        let side = f64::from(WidgetIcon::side(titlebar_height)) * scale;
+        Icon::from_svg(ICON, side.round() as u32)
     }
 }
 

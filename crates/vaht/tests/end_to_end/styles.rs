@@ -1066,6 +1066,59 @@ fn a_frame_too_narrow_for_its_buttons_has_none() {
 }
 
 #[rstest]
+#[case::shown(true, 300, true)]
+#[case::not_shown(false, 300, false)]
+#[case::no_room(true, 50, false)]
+fn a_previewed_frame_has_a_stand_in_icon_where_windows_show_theirs(
+    #[case] icon: bool,
+    #[case] width: u32,
+    #[case] has_icon: bool,
+) {
+    // Nothing else of this frame has a color: an icon is what is not gray.
+    const GRAY: &str = "[window.titlebar]\nheight = 26\ntexture = { solid = \"#808080\" }\n\
+                        [window.label]\ntexture = { solid = \"#808080\" }\n\
+                        [window.button]\ntexture = { solid = \"#808080\" }\n\
+                        glyph_color = \"#000000\"\n\
+                        [window.border]\nborder = { width = 1, color = \"#000000\" }\n";
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "settings.toml",
+                &format!(
+                    "style = \"gray\"\n{}",
+                    interface_variant(&format!("windows.frame.icon = {icon}"))
+                ),
+            ),
+            ("styles/gray.toml", GRAY),
+        ],
+    );
+    let reply = request(
+        &vaht,
+        &Request::FramePreview(FramePreviewRequest {
+            style: None,
+            style_options: [].into(),
+            output: None,
+            title: String::new(),
+            size: [width, 100],
+            scale: 2.0,
+            is_focused: true,
+        }),
+    );
+    let Reply::FramePreview { path, .. } = reply else {
+        panic!("not a frame: {reply:?}");
+    };
+    let png = std::fs::read(&path).expect("the file was written before it is told of");
+    let frame = vaht_ui::raster::decode(&png, Path::new(&path)).expect("it is a PNG");
+    let is_colored = frame.pixels().iter().any(|pixel| {
+        let darkest = pixel.red().min(pixel.green()).min(pixel.blue());
+        let lightest = pixel.red().max(pixel.green()).max(pixel.blue());
+        lightest - darkest > 32
+    });
+    assert_eq!(is_colored, has_icon);
+}
+
+#[rstest]
 #[case::room_for_the_handle(94, 47)]
 #[case::none_for_the_handle(93, 58)]
 fn a_frame_too_short_for_its_handle_keeps_its_titlebar(

@@ -170,6 +170,14 @@ impl Icon {
         Self::fitted(&decoded, size).ok_or(IconError::Empty(path.to_path_buf()))
     }
 
+    /// Returns the SVG document `svg`, one built into the program, as an icon
+    /// `size` wide; none if it is no SVG, or `size` is nothing.
+    #[must_use]
+    pub fn from_svg(svg: &str, size: u32) -> Option<Self> {
+        let pixels = Self::svg_pixels(svg.as_bytes(), size).ok().flatten()?;
+        Self::fitted(&pixels, size)
+    }
+
     /// Returns how wide (and tall) the icon is.
     #[must_use]
     pub fn size(&self) -> u32 {
@@ -198,24 +206,33 @@ impl Icon {
     /// Renders the SVG `data`, read from `path`, at `size` along its longer
     /// side.
     fn render_svg(path: &Path, data: &[u8], size: u32) -> Result<Pixmap, IconError> {
+        Self::svg_pixels(data, size)
+            .map_err(|error| IconError::Decode {
+                path: path.to_path_buf(),
+                error: Box::new(error),
+            })?
+            .ok_or_else(|| IconError::Empty(path.to_path_buf()))
+    }
+
+    /// Renders the SVG `data` at `size` along its longer side; none if `size`
+    /// is nothing.
+    fn svg_pixels(data: &[u8], size: u32) -> Result<Option<Pixmap>, resvg::usvg::Error> {
         let tree = resvg::usvg::Tree::from_data(
             data,
             &resvg::usvg::Options::default(),
             &resvg::usvg::Resolvers::default(),
-        )
-        .map_err(|error| IconError::Decode {
-            path: path.to_path_buf(),
-            error: Box::new(error),
-        })?;
+        )?;
         let natural = tree.size();
         let scale = pixels(size) / natural.width().max(natural.height());
-        let mut pixmap = Pixmap::new(size, size).ok_or(IconError::Empty(path.to_path_buf()))?;
+        let Some(mut pixmap) = Pixmap::new(size, size) else {
+            return Ok(None);
+        };
         resvg::render(
             &tree,
             Transform::from_scale(scale, scale),
             &mut pixmap.as_mut(),
         );
-        Ok(pixmap)
+        Ok(Some(pixmap))
     }
 }
 
@@ -549,6 +566,18 @@ mod tests {
             .pixel(8, 8)
             .expect("the point is within the picture");
         assert_eq!((pixel.alpha(), pixel.red()), (255, 255), "the embedded red");
+    }
+
+    #[test]
+    fn an_svg_built_in_is_drawn_at_the_size_asked() {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\">\
+                   <rect width=\"8\" height=\"8\" fill=\"#00f\"/></svg>";
+        let icon = Icon::from_svg(svg, 20).expect("it is an SVG");
+        assert_eq!(icon.size(), 20);
+        let corner = icon.pixels().pixel(19, 19).expect("it is in the picture");
+        assert_eq!((corner.blue(), corner.alpha()), (255, 255));
+        assert!(Icon::from_svg(svg, 0).is_none());
+        assert!(Icon::from_svg("no picture", 20).is_none());
     }
 
     #[test]
