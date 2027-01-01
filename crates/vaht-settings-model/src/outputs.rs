@@ -20,7 +20,7 @@ mod tests;
 pub use arrangement::{ArrangedOutput, Arrangement, OutputArrangement};
 pub use model::{
     AutoApply, Carry, ChangeTarget, CycleStep, NewSettings, OutlineNow, OutputsWindow, Outranking,
-    Part, REVERT_AFTER_SECONDS, Reverting, Saving, SavingSettings, SettingsNow, StyleVariantsNow,
-    Unsaved,
+    Part, REVERT_AFTER_SECONDS, Reverting, Saving, SavingSettings, SettingsNow, StyleVariantUses,
+    StyleVariantsNow, Unsaved,
 };
 pub use profile_layout::ProfileArrangement;

@@ -41,7 +41,9 @@ pub(crate) use frames::FramePlace;
 pub(crate) use interface::InterfaceRow;
 pub(crate) use profile::PatternFinds;
 use style::ChosenVariant;
-pub(crate) use style::StyleOptions;
+pub(crate) use style::{StyleOptions, VariantChoice};
+use wallpaper::ChosenWallpaper;
+pub(crate) use wallpaper::WallpaperSource;
 
 /// What the tabs under the picture show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -213,11 +215,13 @@ pub(crate) struct Outputs<L: Link> {
     style_options: StyleOptionLists,
     /// The style variant chosen to edit, if one is.
     chosen_variant: Option<ChosenVariant>,
+    /// The wallpaper chosen to edit, if one is.
+    chosen_wallpaper: Option<ChosenWallpaper>,
     /// The workspaces, whose wallpapers can be chosen.
     workspaces: Vec<WorkspaceDescription>,
     /// Where vaht's configuration is, which a relative image path is from.
     directory: PathBuf,
-    /// The workspace the scoped tabs' columns are for; none for every one.
+    /// The workspace the scoped tabs are for; none for every one.
     scoped_workspace: Option<WorkspaceNumber>,
     /// What the picture is to be told of the wallpapers painted.
     thumbnails: ThumbnailNews,
@@ -266,6 +270,7 @@ impl<L: Link> Outputs<L> {
             styles: Vec::new(),
             style_options: StyleOptionLists::default(),
             chosen_variant: None,
+            chosen_wallpaper: None,
             workspaces: Vec::new(),
             directory: PathBuf::new(),
             scoped_workspace: None,
@@ -458,9 +463,12 @@ impl<L: Link> Outputs<L> {
         self.tab = tab;
     }
 
-    /// Selects the output on `connector`.
+    /// Selects the output on `connector`, and edits the style variant and the
+    /// wallpaper it shows.
     pub(crate) fn select_output(&mut self, connector: &str) {
         self.output = Some(connector.to_owned());
+        self.chosen_variant = None;
+        self.chosen_wallpaper = None;
     }
 
     /// Changes how the outputs are arranged through `edit`.
@@ -470,7 +478,7 @@ impl<L: Link> Outputs<L> {
 
     /// Returns the workspace whose wallpapers the picture shows.
     ///
-    /// On the Style and Wallpaper tabs the one their columns are for (none:
+    /// On the Style and Wallpaper tabs the one they are for (none:
     /// as on a workspace without its own), else the one in view.
     fn pictured_workspace(&self) -> Option<WorkspaceNumber> {
         if matches!(self.tab, Tab::Style | Tab::Wallpaper) {
@@ -618,7 +626,7 @@ impl<L: Link> Outputs<L> {
             Some(Naming::New(name, _)) => self.model.is_free_name(name) && !self.is_pending(),
             Some(Naming::Rename(name)) => self.model.is_free_name(name),
             Some(Naming::NewStyleVariant(new, name)) => {
-                self.can_name_style_variant(&new.based_on.style, name)
+                self.can_name_style_variant(&new.parent.style, name)
             }
             Some(Naming::RenameStyleVariant(variant, name)) => {
                 self.can_name_style_variant(&variant.style, name)

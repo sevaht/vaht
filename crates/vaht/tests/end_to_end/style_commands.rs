@@ -23,10 +23,10 @@ fn a_palette_is_added_used_changed_and_removed() {
         Path::new(EXECUTABLE),
         &[(
             "settings.toml",
-            "style_variant = \"mine\"\n[style_variants.default.mine]\n",
+            "style_variant = \"mine\"\n[style_variants.classic.mine]\n",
         )],
     );
-    let option = "style_variants.default.mine.style_options.palette";
+    let option = "style_variants.classic.mine.style_options.palette";
     let palette = vaht.config_directory().join("given.json");
     std::fs::write(&palette, r##"{"mid": "#334455", "group": "Mine"}"##)
         .expect("a test's temporary directory takes files");
@@ -56,14 +56,14 @@ fn a_palette_is_added_used_changed_and_removed() {
 #[test]
 fn a_style_exported_as_json_is_put_back_as_another() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
-    let json = done(&vaht, &["--json", "style", "export", "default"]);
+    let json = done(&vaht, &["--json", "style", "export", "classic"]);
     let path = vaht.config_directory().join("given.json");
     std::fs::write(&path, &json).expect("a test's temporary directory takes files");
     let path = path.to_str().expect("the test's paths are UTF-8");
     done(&vaht, &["style", "put", "mine", path]);
     assert_eq!(done(&vaht, &["--json", "style", "export", "mine"]), json);
     let shown = |name| done(&vaht, &["style", "show", name]);
-    assert_eq!(shown("mine"), shown("default"));
+    assert_eq!(shown("mine"), shown("classic"));
 
     done(&vaht, &["config", "set", "style", "mine"]);
     let error = refused(&vaht, &["style", "remove", "mine"]);

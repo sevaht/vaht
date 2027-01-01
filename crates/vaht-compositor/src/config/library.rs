@@ -150,12 +150,12 @@ mod tests {
             tempfile::tempdir().expect("the system's temporary directory takes new directories");
         assert_eq!(
             Library::STYLES.available(configuration.path())[0],
-            "default",
+            "classic",
             "listed with no files at all"
         );
         let styles = configuration.path().join("styles");
         std::fs::create_dir(&styles).expect("a test's temporary directory takes directories");
-        for name in ["zebra", "apple", "default"] {
+        for name in ["zebra", "apple", "classic"] {
             std::fs::write(styles.join(format!("{name}.toml")), "")
                 .expect("a test's temporary directory takes files");
         }
@@ -164,12 +164,12 @@ mod tests {
         let ours: Vec<&str> = names
             .iter()
             .map(String::as_str)
-            .filter(|name| ["default", "apple", "zebra"].contains(name))
+            .filter(|name| ["classic", "apple", "zebra"].contains(name))
             .collect();
-        assert_eq!(ours, ["default", "apple", "zebra"], "{names:?}");
-        assert_eq!(names[0], "default");
+        assert_eq!(ours, ["classic", "apple", "zebra"], "{names:?}");
+        assert_eq!(names[0], "classic");
         assert_eq!(
-            names.iter().filter(|name| *name == "default").count(),
+            names.iter().filter(|name| *name == "classic").count(),
             1,
             "once, though a file has the name too"
         );

@@ -84,6 +84,28 @@ pub(crate) fn strong(words: &str) -> gtk::Label {
     label
 }
 
+/// How much room there is above a [`section`]'s line, and below it, in pixels.
+const SECTION_PIXELS: i32 = SPACING_PIXELS * 4;
+
+/// Returns what begins a section of a tab, called `title`: a line across with
+/// room around it, then the title.
+pub(crate) fn section(title: &str) -> gtk::Box {
+    section_titled(&label(title))
+}
+
+/// Returns what begins a section of a tab, as [`section`], whose title is
+/// `title`, which can change.
+pub(crate) fn section_titled(title: &gtk::Label) -> gtk::Box {
+    let section = column();
+    let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+    line.set_margin_top(SECTION_PIXELS);
+    line.set_margin_bottom(SECTION_PIXELS);
+    section.append(&line);
+    title.add_css_class("title-4");
+    section.append(title);
+    section
+}
+
 /// Returns a label of `words` saying what went wrong.
 pub(crate) fn problem(words: &str) -> gtk::Label {
     let label = label(words);
@@ -167,16 +189,6 @@ pub(crate) fn labeled_by(widget: &impl IsA<gtk::Accessible>, label: &impl IsA<gt
     widget.update_relation(&[gtk::accessible::Relation::LabelledBy(&[label
         .upcast_ref::<gtk::Accessible>(
     )])]);
-}
-
-/// Returns a row of `name` and the `control` it names.
-pub(crate) fn named_row(name: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let line = row();
-    let label = label(name);
-    labeled_by(control.upcast_ref::<gtk::Widget>(), &label);
-    line.append(&label);
-    line.append(control);
-    line
 }
 
 /// Names `widget` `name` for a screen reader, where no label shows.

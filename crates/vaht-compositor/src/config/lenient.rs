@@ -314,8 +314,8 @@ impl Reading<'_> {
     /// Reads the styles `settings` name.
     ///
     /// One that cannot be read is the built-in one, and a choice of an option
-    /// it has not is left out. What several variants have from the one they are
-    /// based on is noted once.
+    /// it has not is left out. What several variants have from one parent is
+    /// noted once.
     fn looks(&mut self, settings: &Settings) -> Looks {
         let directory = self.directory;
         let look = settings.look_with_variants();
@@ -367,7 +367,7 @@ impl Reading<'_> {
     }
 
     /// Notes what `look` names of style variants that is not there, and what is
-    /// wrong with what they are based on.
+    /// wrong with their parents.
     fn style_variants(&mut self, look: &LookWithVariants) {
         let missing = look
             .missing_variants()
@@ -386,7 +386,7 @@ impl Reading<'_> {
             .into_iter()
             .map(|problem| ConfigProblem {
                 file: "settings.toml".to_owned(),
-                key: StyleVariants::key_of(problem.variant(), &["based_on"])
+                key: StyleVariants::key_of(problem.variant(), &["parent"])
                     .map(|key| key.to_string()),
                 message: problem.to_string(),
                 instead: Instead::Left,
@@ -622,23 +622,23 @@ mod tests {
         let loaded = load(&directory(&[(
             "settings.toml",
             "style_variant = \"main\"\n[outputs.DP-2]\nstyle_variant = \"plain\"\n\
-             [style_variants.default.main]\nstyle_options = { shading = \"none such\" }\n\
-             [style_variants.default.plain]\nbased_on = \"main\"\n",
+             [style_variants.classic.main]\nstyle_options = { shading = \"none such\" }\n\
+             [style_variants.classic.plain]\nparent = \"main\"\n",
         )]));
         let files: Vec<_> = loaded
             .problems
             .iter()
             .map(|problem| problem.file.as_str())
             .collect();
-        assert_eq!(files, ["style default (main)"], "{:?}", loaded.problems);
+        assert_eq!(files, ["style classic (main)"], "{:?}", loaded.problems);
     }
 
     #[test]
-    fn variants_based_on_each_other_are_a_problem_and_what_they_say_is_used() {
+    fn variants_that_are_each_others_parent_are_a_problem_and_what_they_say_is_used() {
         let loaded = load(&directory(&[(
             "settings.toml",
-            "style_variant = \"a\"\n[style_variants.default.a]\nbased_on = \"b\"\n\
-             [style_variants.default.b]\nbased_on = \"a\"\nstyle_options = { font = \"Serif\" }\n",
+            "style_variant = \"a\"\n[style_variants.classic.a]\nparent = \"b\"\n\
+             [style_variants.classic.b]\nparent = \"a\"\nstyle_options = { font = \"Serif\" }\n",
         )]));
         let keys: Vec<_> = loaded
             .problems
@@ -648,8 +648,8 @@ mod tests {
         assert_eq!(
             keys,
             [
-                Some("style_variants.default.a.based_on"),
-                Some("style_variants.default.b.based_on")
+                Some("style_variants.classic.a.parent"),
+                Some("style_variants.classic.b.parent")
             ]
         );
         let options = &loaded.config.looks.common().options().options;
@@ -695,7 +695,7 @@ mod tests {
         let styles = configuration.path().join("styles");
         std::fs::create_dir(&styles).expect("a test's temporary directory takes directories");
         std::fs::write(
-            styles.join("default.toml"),
+            styles.join("classic.toml"),
             "[window.titlebar]\nheight = 33\n",
         )
         .expect("a test's temporary directory takes files");

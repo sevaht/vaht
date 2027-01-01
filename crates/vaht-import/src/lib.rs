@@ -356,7 +356,7 @@ pub fn convert_menu_file(
 ///
 /// It is the style's own (its directory's, for a `theme.cfg`, and without a
 /// `.style` or `.cfg` extension), with anything but letters, digits, `-` and
-/// `_` made `-`; a style called `default` is `fluxbox-default`.
+/// `_` made `-`; a style called `classic` is `fluxbox-classic`.
 pub(crate) fn style_name(path: &Path) -> String {
     let named = if path.file_name().is_some_and(|name| name == "theme.cfg") {
         path.parent().unwrap_or(path)
@@ -384,7 +384,7 @@ pub(crate) fn style_name(path: &Path) -> String {
         "" => "imported".to_owned(),
         // vaht's own default style has this name, and a file of it would
         // replace that one.
-        "default" => "fluxbox-default".to_owned(),
+        "classic" => "fluxbox-classic".to_owned(),
         _ => name,
     }
 }
@@ -945,8 +945,8 @@ mod tests {
         );
         assert_eq!(name("/styles/bloe"), "bloe");
         assert_eq!(
-            name("/styles/default"),
-            "fluxbox-default",
+            name("/styles/classic"),
+            "fluxbox-classic",
             "not vaht's own default style's name"
         );
         assert_eq!(name("/"), "imported");

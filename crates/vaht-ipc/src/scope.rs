@@ -289,6 +289,32 @@ pub trait Scoped {
         self.choice_of(scope).is_some()
     }
 
+    /// Returns the scope whose choice `scope` shows without one of its own;
+    /// none for every output on every workspace.
+    #[must_use]
+    fn next_wider(&self, scope: &Scope) -> Option<Scope> {
+        scope
+            .widening()
+            .into_iter()
+            .skip(1)
+            .find(|wider| self.has_own(wider))
+    }
+
+    /// Returns what to call showing what the next wider scope than `scope`
+    /// does; none for every output on every workspace.
+    ///
+    /// `Same on every workspace` where that is the same output's, or every
+    /// output's, without a workspace, else `Same as Default`.
+    #[must_use]
+    fn wider_title(&self, scope: &Scope) -> Option<&'static str> {
+        let wider = self.next_wider(scope)?;
+        Some(if wider.output == scope.output {
+            "Same on every workspace"
+        } else {
+            "Same as Default"
+        })
+    }
+
     /// Returns whether the output `connector` shows a choice of its own on
     /// `workspace`.
     ///

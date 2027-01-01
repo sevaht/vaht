@@ -1087,7 +1087,7 @@ items = [
   - `command` (with a `label`; a missing label defaults to the action's name);
   - `submenu`;
   - `toggle` (a window state shown with a check mark);
-  - `generate`: `styles` (the default, `default`, first and
+  - `generate`: `styles` (the default, `classic`, first and
     a line under it if others follow; the style in use is checked or, if it
     has options, opens the `style-options` list as its submenu in place of
     the check), `style-options`, `interface` (the
@@ -1242,7 +1242,7 @@ outputs = [
 # cycle = false           # leave it out of `cycle-profile`; menus and `apply-profile` still apply it
 # outputs not listed are turned off while this profile is applied
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
-look = { style = "default" }          # the style while it is in use (§10.4)
+look = { style = "classic" }          # the style while it is in use (§10.4)
 wallpaper = { image = "~/tv.png" }    # the wallpapers while it is in use (§4, `[wallpaper]`)
 interface = { taskbar = { auto_hide = true } }   # the interface settings while it is in use (§10.3)
 
@@ -1329,24 +1329,25 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   - **Layout:** the output selected: on or off, mode, scale, rotation,
     position and the primary place; with the picture, how the profile sets
     the outputs up.
-  - **Style:** first which style variant (§10.4) shows where, as the Wallpaper
-    tab: the "Workspace" list, then **Default** and the selected output's side
-    by side, each with a list of the variants: each style as it comes with its
-    others after it, and before them, but for the Default, matching the Default
-    with what that is ("Match default: default (main)"). For an output on a
-    workspace, what it matches may be the output's own ("Match DP-2") or the
-    workspace's ("Match workspace 2"). **New variant…** asks for a name, makes
-    one based on what the column shows, and shows it there.
-    Below, one variant is edited: the one the selected output shows, until
-    another is chosen from the list. It says what uses it, and has the
-    variant it is **based on**, the theme of vaht's windows, and a control for
-    each option the style declares, under its group's heading. One based on
-    another matches it in what it leaves out, and each list begins with that,
-    naming it and what it comes to ("Match main (graphite)"); a font has a
-    check box for it beside its button; and the button above them does so in
-    every option (**Reset options to the style's own** for one based on the
-    style as it comes). A style as it comes cannot be changed: a change asks for
-    a name, and makes a variant with it, shown where the style was.
+  - **Style:** first which style variant (§10.4) each output shows: a
+    "Workspace" list (all workspaces, or one; those with choices of their own
+    say so), then a line for the **Default** and one for each output, each with
+    a list of the variants. An output's list begins with **Same as Default**,
+    and on one workspace with **Same on every workspace** where the output, or
+    the Default, has a choice without one. An output that is not connected has a
+    line while it has a choice of its own. A variant is called by its name, and
+    the built-in one by its style's ("Classic"); with several styles, a
+    variant's own follows its name ("night (Classic)"). **New variant…** asks
+    for a name, makes one whose parent is what the line shows, and shows it
+    there. **Edit** edits what the line shows, below.
+    Under a line and a heading, one variant is edited: the one the selected
+    output shows, until another is chosen. It says what uses it, and has its
+    **Parent**, the theme of vaht's windows, and a control for each option the
+    style declares, under its group's heading. What the variant says itself has
+    its name in bold and a **Reset** button, which has it as the parent does
+    again; so does choosing what the parent has. **Reset all to** the parent
+    does so for all of them. A style as it comes cannot be changed: a change
+    asks for a name, and makes a variant with it, shown where the style was.
     All of it shows at once, and is kept with **Save**, whose words then name
     the style variants, or dropped with **Revert**. **Rename…** renames the
     variant wherever it is named, and **Delete…** deletes one that nothing uses.
@@ -1355,20 +1356,19 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     style's options are read once; when vaht reloads its configuration they
     are read again, and if the style's file changed, the tab says so with
     **Reload options**, which shows them as the file has them now.
-  - **Wallpaper:** a "Workspace" list (all workspaces, or one; those with
-    wallpapers of their own say so), then two columns side by side: **Default**,
-    what every output without its own shows, and the selected output's, each
-    on that workspace ("Default on workspace 2", "DP-2 on workspace 2"). Each
-    has a solid color or a gradient (two colors and a direction) for the
-    background, an image (a path typed or pasted, or **Browse...**, which
-    asks the desktop's file dialog through the portal; the path is written
-    `~/` when it is in the home directory) with **Clear**, and the fit. A
-    column with no wallpaper of its own says which it shows (§4,
-    `[wallpaper]`, "Shows Default."); ticking its "Own wallpaper" copies that
-    into a table of its own to edit, and unticking takes it away. Every
-    output on every workspace always has the Default. "Also set:" lists
-    every other output or workspace with a wallpaper of its own; clicking one
-    shows it in the columns. The picture shows that workspace's wallpapers,
+  - **Wallpaper:** the same "Workspace" list and lines. Each output's says
+    whether it is **Same as Default** or has **Its own**, and what it shows: an
+    image's file name, or the background's colors. One given its own starts
+    with a copy of what it showed (§4, `[wallpaper]`). The Default on all
+    workspaces always has its own. **Edit** edits what the line shows.
+    Below, one wallpaper is edited, under a heading naming whose it is ("Wallpaper
+    of DP-2"), with which lines show it: a solid color or a gradient (two
+    colors and a direction) for the background, an image (a path typed or
+    pasted, or **Browse...**, which asks the desktop's file dialog through the
+    portal; the path is written `~/` when it is in the home directory) with
+    **Clear**, and the fit. "Also set:" lists every other output or workspace
+    with a wallpaper of its own; clicking one shows it in the list. The picture
+    shows that workspace's wallpapers,
     and marks the outputs showing one of their own, not the Default's, with
     an "own" tag in the corner. A note says where a change goes: into the profile, if it has
     wallpapers of its own, else into the default wallpapers
@@ -1658,13 +1658,13 @@ exactly what each element gets.
   radius 8, which cuts as much as Fluxbox's fixed 8-pixel shape.
 - Properties, states and elements still to come are refused by name, at
   their line in the file.
-- The default style is itself a style file, `default` (`data/styles/default.toml`
-  in the source): installed as `/usr/share/vaht/styles/default.toml` for people to
+- The default style is itself a style file, `classic` (`data/styles/classic.toml`
+  in the source): installed as `/usr/share/vaht/styles/classic.toml` for people to
   read and copy, and built into vaht, so it needs no file; printed by
-  `vaht config check --print-defaults`. With no `style` chosen, `default` is the
-  style, and it is found like any other: a `default.toml` in your `styles/`
+  `vaht config check --print-defaults`. With no `style` chosen, `classic` is the
+  style, and it is found like any other: a `classic.toml` in your `styles/`
   directory first, then the installed one, and the copy built in only when
-  neither exists. So editing a `default.toml` changes the default style. (The
+  neither exists. So editing a `classic.toml` changes the default style. (The
   config-problem banner is the exception: it always uses the copy built in, so
   a style of yours cannot hide it. `/usr/share/vaht/styles` is not watched, so
   an edit there is read on the next reload.)
@@ -1822,20 +1822,20 @@ style, choices of its options, and the GTK theme of vaht's own windows
 (`dialog_theme`). It names no output, so it suits any, on any machine:
 
 ```toml
-[style_variants.default.main]
+[style_variants.classic.main]
 style_options = { font = "Adwaita Sans", shading = "deep" }
-[style_variants.default."red tint"]
-based_on = "main"
+[style_variants.classic."red tint"]
+parent = "main"
 style_options = { palette = "crimson" }
 ```
 
 - **Each style as it comes is a variant too,** always there and never changed.
-- **One can be based on another of its style** (`based_on`), and has from it
-  every option, and the `dialog_theme`, that it leaves out; without, from the
-  style as it comes. A change of a variant shows in all that are based on it.
-  An option it names is its own, the style's default included. One based on
-  itself, in however many steps, is refused.
-- It is called by its style and name: `default (red tint)`. A name has no
+- **One can have another of its style as its `parent`,** and has from it every
+  option, and the `dialog_theme`, that it leaves out; without one, from the
+  style as it comes. A change of a variant shows in all that have it from it.
+  An option it names is its own, the style's default included. One that is its
+  own parent, in however many steps, is refused.
+- Messages call it by its style and name: `classic (red tint)`. A name has no
   quotation mark, backslash or control character, and no space at its ends.
 - Variants are the settings' own: every output profile can name them, and no
   profile replaces them.
@@ -1854,12 +1854,12 @@ every workspace. Another may be named for a workspace (by number), for an
 output, and for an output on a workspace:
 
 ```toml
-style = "default"
+style = "classic"
 style_variant = "main"
 [workspace_styles.2]            # every output, on workspace 2
 style = "nord"
 [outputs.DP-2]                  # DP-2
-style = "default"
+style = "classic"
 style_variant = "red tint"
 [outputs.DP-2.workspaces.2]     # DP-2, on workspace 2
 style = "mine"
@@ -1867,9 +1867,9 @@ style = "mine"
 
 **An output's own comes first.** An output shows its own for the
 workspace, else its own usual one, and only without either, every output's for
-the workspace, else the common one. So `DP-2` above stays `default (red tint)`
+the workspace, else the common one. So `DP-2` above stays `classic (red tint)`
 on every workspace but 2. An output given only `workspaces` shows what every
-output does on the others. `style_variant` without `style` is of `default`.
+output does on the others. `style_variant` without `style` is of `classic`.
 
 A window has the look of the output showing the most of it and of *its own*
 workspace (one on every workspace, of the one shown), so switching workspaces
@@ -1889,7 +1889,8 @@ match the next choice again.
 The `styles` list has each style, with its variants after it, for every output.
 Before them are a submenu for the menu's output ("Only this output (DP-2)", with
 several outputs) and one for the workspace shown ("Only this workspace (2)",
-with several workspaces), each with the same list, "Match default" first; the
+with several workspaces), each with the same list, "Same as Default" first (or "Same on every
+workspace"); the
 output's has the workspace's in it, for that output on that workspace. The
 variant each names is checked, or opens its options, a choice of which changes
 the variant wherever it shows. One of a style as it comes, which cannot be
@@ -1997,8 +1998,8 @@ height = "$bar"                    # `$name` inside text is the variable's text
   sorted by name, each with its default choice first.
 - **Choosing.** A style variant's `style_options = { palette = "blue", taskbar_size =
   "large" }` makes a choice for each option it names; an option left out is as
-  what the variant is based on has it (§10.4), in the end its default.
-  `set-setting style_variants.default.main.style_options.palette blue` (and the
+  the variant's parent has it (§10.4), in the end its default.
+  `set-setting style_variants.classic.main.style_options.palette blue` (and the
   `style-options` menu list, a submenu of choices for each option of the style in use, the one in
   effect checked, which leaves the menus open as `styles` does) change it in
   place until `save-settings`. `vaht config files` lists each option's choices,
@@ -2075,7 +2076,7 @@ height = "$bar"                    # `$name` inside text is the variable's text
   `press_light`, `menu`) with the soft forms `dark_soft` and `mid_soft`, and
   the colors made of them (`text`, `accent`, `on_accent`, `select_bg` and
   `select_text`, `halo`, the color of the text outline, and the rest of the
-  list in `data/styles/default.toml`), which a palette may give whole. Then
+  list in `data/styles/classic.toml`), which a palette may give whole. Then
   `titlebar_size`, `taskbar_size` and `menu_size` (each `small`, `medium`, the
   default, and `large`, the taskbar also `xlarge`: the heights and font sizes
   of that part). `font` is the font of every text, DejaVu Sans unless chosen; a
@@ -2249,9 +2250,9 @@ ask the running vaht and the dialogs use too.
 | `{"request":"tray"}` | | `{"reply":"tray","items":[{"number":1,"id":"nm-applet","title":"Network","tooltip":null,"pid":4242,"has_menu":true,"wants_attention":false}]}`, from the left; `number` is what `activate-tray-item` and `tray-item-menu` take |
 | `{"request":"input-devices"}` | | `{"reply":"input-devices","devices":[{"name":"Logitech G502","vendor_id":1133,"product_id":49291,"kinds":["keyboard","pointer"]}]}`; `name` is what `[input.device."<name>"]` takes, and a kind is `keyboard`, `pointer`, `touchpad`, `touch`, `tablet-tool`, `tablet-pad`, `gesture` or `switch`; none when vaht runs in a window or headless |
 | `{"request":"wallpaper-previews"}` | | `{"reply":"wallpaper-previews","previews":[…]}`: a copy at most 480 pixels wide of each wallpaper vaht has painted for an output there is, each with `wallpaper`, `output_pixels`, `preview_pixels` and `path`: a file of premultiplied RGBA beside the socket, kept until previews are asked for again. A wallpaper not shown since vaht started is not painted and not listed, nor is a centered or tiled one painted at another scale than its output's |
-| `{"request":"style"}` | `style`, `style_options`, `output` | `{"reply":"style","style":"default","elements":{…}}`: a style with every option applied. `elements` is each element's look when focused, keyed as a style file writes it, with what differs in another state under that state's name. Without `style`, the style in use: every output's, or `output`'s. `vaht style show [<name>] [--option <name>=<choice>] [--output <connector>]` |
+| `{"request":"style"}` | `style`, `style_options`, `output` | `{"reply":"style","style":"classic","elements":{…}}`: a style with every option applied. `elements` is each element's look when focused, keyed as a style file writes it, with what differs in another state under that state's name. Without `style`, the style in use: every output's, or `output`'s. `vaht style show [<name>] [--option <name>=<choice>] [--output <connector>]` |
 | `{"request":"frame-preview","size":[320,200]}` | `size`: with the borders, in logical pixels; `style`, `style_options` and `output` as `style` takes them, but `output` may come with a `style`, for its titlebar buttons and handle, and one not connected counts as every output; `title`; `scale`, from 0.5 to 8, 1 by default, for a picture at most 4096 pixels across and down; `is_focused`, true by default | `{"reply":"frame-preview","path":"…","content":{"x":1,"y":22,"width":318,"height":177}}`: a window's frame painted without a window, as a PNG beside the socket, clear where the content goes: `content`, in logical pixels. The file is written over after 63 more, so read it at once. The titlebar's buttons are left out where they would take more than half of it, and the handle where the content would have less than half the height with it. An error if the frame leaves no room for content |
-| `{"request":"edit-style-variant","edit":{"edit":"rename","style":"default","from":"red tint","to":"crimson"}}` | `edit`: `rename`, or `remove` with `style` and `name` (§10.4) | `{"reply":"done"}`, the files written and read again; or an error while changes are unsaved, or, for `remove`, while something starts from it |
+| `{"request":"edit-style-variant","edit":{"edit":"rename","style":"classic","from":"red tint","to":"crimson"}}` | `edit`: `rename`, or `remove` with `style` and `name` (§10.4) | `{"reply":"done"}`, the files written and read again; or an error while changes are unsaved, or, for `remove`, while something starts from it |
 | `{"request":"dialog-theme"}` | | `{"reply":"dialog-theme","theme":"match_system"}`, or a theme's name: the GTK theme a window of vaht's is to be drawn in on the output where the asking program's window is (where the pointer is, while it has none), as `dialog_theme` says. Subscribed to (`dialog-theme`), each subscriber is sent its own, whenever it changes |
 | `{"request":"background-work"}` | | `{"reply":"background-work","pending":0}`: how many jobs vaht has running on threads of its own (icons being found, wallpapers being painted). Subscribed to (`background-work`), it comes at once and whenever the count changes, so a client waits for `0` rather than asking again |
 | `{"request":"subscribe","events":["windows","workspaces"]}` | `events`: any of `windows`, `window-changes`, `workspaces`, `outputs`, `config`, `brightness`, `status`, `tray`, `input-devices`, `dialog-theme`, `background-work` | `{"reply":"done"}`, then each list at once and whenever it changes, as `{"event":"windows","windows":[…]}` (and `workspaces`, `outputs` with `profile`), the same fields as the reply to asking for it; a client is sent a list only when it differs from the one it was last sent, so the windows come again and again while one is moved. `window-changes` is `{"event":"window-changes","opened":[…],"changed":[…],"closed":[3]}`: every window as opened at first, then whole those that opened or changed and the ids of those that closed, but not how they are stacked |

@@ -7,7 +7,7 @@ use serde_json::Value;
 use vaht_ipc::interface::{self, InterfaceKey};
 use vaht_ipc::{
     Background, Color, GradientDirection, InterfaceSettings, Look, Scope, Scoped, ScopedChoice,
-    WallpaperChoice, WallpaperFit, Wallpapers,
+    StyleVariantTitles, WallpaperChoice, WallpaperFit, Wallpapers,
 };
 
 use super::scoped::scope_name;
@@ -31,14 +31,15 @@ pub struct SummaryLine {
     pub pieces: Vec<Piece>,
 }
 
-/// Returns a line for each style variant `look` assigns, the Default's first.
+/// Returns a line for each style variant `look` assigns, called as `titles`
+/// says, the Default's first.
 #[must_use]
-pub fn look_lines(look: &Look) -> Vec<SummaryLine> {
+pub fn look_lines(look: &Look, titles: StyleVariantTitles) -> Vec<SummaryLine> {
     look.choices()
         .into_iter()
         .map(|ScopedChoice { scope, choice }| SummaryLine {
             title: scope_name(&scope),
-            pieces: vec![Piece::Text(choice.variant().to_string())],
+            pieces: vec![Piece::Text(titles.of(&choice.variant()))],
         })
         .collect()
 }
@@ -214,8 +215,8 @@ mod tests {
         }))
         .expect("the test's JSON has the type's shape");
         assert_eq!(
-            look_lines(&look),
-            [("Default", "default"), ("DP-2", "light (night)")].map(|(title, words)| SummaryLine {
+            look_lines(&look, StyleVariantTitles::OfSeveralStyles),
+            [("Default", "Classic"), ("DP-2", "night (light)")].map(|(title, words)| SummaryLine {
                 title: title.to_owned(),
                 pieces: vec![text(words)],
             })

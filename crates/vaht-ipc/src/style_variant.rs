@@ -1,11 +1,11 @@
 //! Style variants: a style's options under a name, which outputs show.
 //!
 //! `settings.toml` holds them by style, then by name
-//! (`[style_variants.default."red tint"]`), apart from the look, which only
+//! (`[style_variants.classic."red tint"]`), apart from the look, which only
 //! says what shows which: an output profile that carries a look names the same
 //! ones. A style as it comes is a variant too, the *built-in* one, which has no
-//! name of its own and cannot be changed. A variant can be based on another of
-//! its style, and has what that has of all it leaves out.
+//! name of its own and cannot be changed. A variant can have another of its
+//! style as its *parent*, and has what that has of all it leaves out.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -22,12 +22,12 @@ pub struct StyleVariant {
     /// The variant of the same style it has all it leaves out from; the
     /// built-in one when absent.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub based_on: Option<String>,
+    pub parent: Option<String>,
     /// The choices of its style's options.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
     /// The GTK theme vaht's own windows are drawn in; the desktop's where
-    /// neither it nor what it is based on says.
+    /// neither it nor its parent says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dialog_theme: Option<DialogTheme>,
 }
@@ -70,13 +70,15 @@ impl StyleVariantName {
         self.style_variant.is_none()
     }
 
-    /// Returns what to call having what it has: `Match red tint`.
+    /// Returns what to call it where only its own style's are listed: its
+    /// name, or the style's for the built-in one.
     #[must_use]
-    pub fn match_title(&self) -> String {
-        format!(
-            "Match {}",
-            self.style_variant.as_ref().unwrap_or(&self.style)
-        )
+    pub fn title_in_style(&self) -> &str {
+        match &self.style_variant {
+            Some(name) => name,
+            None if self.style == LookChoice::DEFAULT_STYLE => LookChoice::DEFAULT_STYLE_TITLE,
+            None => &self.style,
+        }
     }
 }
 
@@ -87,7 +89,7 @@ impl Default for StyleVariantName {
 }
 
 impl fmt::Display for StyleVariantName {
-    /// Writes it as people are shown it: `default`, `default (red tint)`.
+    /// Writes it as people are shown it: `classic`, `classic (red tint)`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.style)?;
         match &self.style_variant {
@@ -97,7 +99,45 @@ impl fmt::Display for StyleVariantName {
     }
 }
 
-/// All a style variant has, what it is based on included.
+/// What to call each style variant in a list of them.
+///
+/// The style is named only where there are several to tell apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StyleVariantTitles {
+    /// All there are, or will be, are of one style: `red tint`.
+    OfOneStyle,
+    /// They are of several: `red tint (Classic)`.
+    OfSeveralStyles,
+}
+
+impl StyleVariantTitles {
+    /// Returns what to call variants where there are `style_count` styles.
+    #[must_use]
+    pub const fn of_styles(style_count: usize) -> Self {
+        if style_count > 1 {
+            Self::OfSeveralStyles
+        } else {
+            Self::OfOneStyle
+        }
+    }
+
+    /// Returns what to call `variant`.
+    ///
+    /// A built-in one is called as its style.
+    #[must_use]
+    pub fn of(self, variant: &StyleVariantName) -> String {
+        let title = variant.title_in_style();
+        match self {
+            Self::OfSeveralStyles if !variant.is_built_in() => {
+                let style = StyleVariantName::built_in(&variant.style);
+                format!("{title} ({})", style.title_in_style())
+            }
+            Self::OfOneStyle | Self::OfSeveralStyles => title.to_owned(),
+        }
+    }
+}
+
+/// All a style variant has, what its parent has included.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ResolvedStyleVariant {
     /// Which it is.
@@ -109,19 +149,19 @@ pub struct ResolvedStyleVariant {
     pub dialog_theme: DialogTheme,
 }
 
-/// What is wrong with what a style variant is based on.
+/// What is wrong with a style variant's parent.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum StyleVariantProblem {
     /// There is no such variant.
-    #[error("{variant} is based on {based_on}, and there is no such style variant")]
-    MissingBase {
+    #[error("the parent of {variant} is {parent}, and there is no such style variant")]
+    MissingParent {
         /// The variant.
         variant: StyleVariantName,
         /// What it names.
-        based_on: StyleVariantName,
+        parent: StyleVariantName,
     },
-    /// It is based on itself, by way of others or not.
-    #[error("{variant} is based on itself")]
+    /// It is its own parent, by way of others or not.
+    #[error("{variant} is its own parent, or its parent's")]
     Loop {
         /// The variant.
         variant: StyleVariantName,
@@ -129,11 +169,11 @@ pub enum StyleVariantProblem {
 }
 
 impl StyleVariantProblem {
-    /// Returns the variant whose base is wrong.
+    /// Returns the variant whose parent is wrong.
     #[must_use]
     pub const fn variant(&self) -> &StyleVariantName {
         match self {
-            Self::MissingBase { variant, .. } | Self::Loop { variant } => variant,
+            Self::MissingParent { variant, .. } | Self::Loop { variant } => variant,
         }
     }
 }
@@ -197,25 +237,25 @@ impl StyleVariants {
         })
     }
 
-    /// Returns what the variant `name` is based on; none for a built-in one, and
+    /// Returns the parent of the variant `name`; none for a built-in one, and
     /// where there is no such variant.
     #[must_use]
-    pub fn base_of(&self, name: &StyleVariantName) -> Option<StyleVariantName> {
+    pub fn parent_of(&self, name: &StyleVariantName) -> Option<StyleVariantName> {
         Some(StyleVariantName {
             style: name.style.clone(),
-            style_variant: self.get(name)?.based_on.clone(),
+            style_variant: self.get(name)?.parent.clone(),
         })
     }
 
-    /// Returns the variants based on `name` itself.
+    /// Returns the variants whose parent is `name`.
     #[must_use]
-    pub fn based_on(&self, name: &StyleVariantName) -> Vec<StyleVariantName> {
+    pub fn children_of(&self, name: &StyleVariantName) -> Vec<StyleVariantName> {
         self.of_style(&name.style)
-            .filter(|variant| self.base_of(variant).as_ref() == Some(name))
+            .filter(|variant| self.parent_of(variant).as_ref() == Some(name))
             .collect()
     }
 
-    /// Returns `name` and all it is based on, nearest first.
+    /// Returns `name`, its parent, that one's parent and so on.
     ///
     /// It ends with the built-in variant, or before one there is none of or one
     /// already named.
@@ -224,7 +264,7 @@ impl StyleVariants {
         let mut lineage = Vec::new();
         let mut next = Some(name.clone());
         while let Some(name) = next.filter(|name| self.contains(name) && !lineage.contains(name)) {
-            next = self.base_of(&name);
+            next = self.parent_of(&name);
             lineage.push(name);
         }
         lineage
@@ -252,35 +292,25 @@ impl StyleVariants {
         resolved
     }
 
-    /// Returns what the variant `name` has where it says nothing.
-    ///
-    /// None where that is the style as it comes, which needs no telling.
-    #[must_use]
-    pub fn matched_by(&self, name: &StyleVariantName) -> Option<ResolvedStyleVariant> {
-        self.base_of(name)
-            .filter(|base| !base.is_built_in())
-            .map(|base| self.resolved(&base))
-    }
-
-    /// Returns what the variant `name` can be based on: its style's built-in
-    /// variant, then each other that is not based on it.
-    pub fn bases_for(&self, name: &StyleVariantName) -> impl Iterator<Item = StyleVariantName> {
+    /// Returns what can be the parent of the variant `name`: its style's
+    /// built-in variant, then each other that does not have it from `name`.
+    pub fn parents_for(&self, name: &StyleVariantName) -> impl Iterator<Item = StyleVariantName> {
         std::iter::once(StyleVariantName::built_in(&name.style)).chain(
             self.of_style(&name.style)
                 .filter(move |other| !self.lineage(other).contains(name)),
         )
     }
 
-    /// Returns what is wrong with what the variants are based on.
+    /// Returns what is wrong with the variants' parents.
     #[must_use]
     pub fn problems(&self) -> Vec<StyleVariantProblem> {
         self.iter()
             .filter_map(|(variant, _)| {
-                let based_on = self.base_of(&variant)?;
-                if !self.contains(&based_on) {
-                    return Some(StyleVariantProblem::MissingBase { variant, based_on });
+                let parent = self.parent_of(&variant)?;
+                if !self.contains(&parent) {
+                    return Some(StyleVariantProblem::MissingParent { variant, parent });
                 }
-                self.lineage(&based_on)
+                self.lineage(&parent)
                     .contains(&variant)
                     .then_some(StyleVariantProblem::Loop { variant })
             })
@@ -347,7 +377,7 @@ impl StyleVariants {
 #[serde(tag = "edit", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum StyleVariantEdit {
     /// Gives it another name, also in what shows it, in the settings and every
-    /// output profile, and in what is based on it.
+    /// output profile, and in those whose parent it is.
     Rename {
         /// Its style.
         style: String,
@@ -356,7 +386,7 @@ pub enum StyleVariantEdit {
         /// Its new name.
         to: String,
     },
-    /// Removes it, if nothing shows it or is based on it.
+    /// Removes it, if nothing shows it and it is no other's parent.
     Remove {
         /// Its style.
         style: String,
@@ -374,12 +404,12 @@ mod tests {
     #[test]
     fn a_variant_is_found_by_its_style_and_name_and_named_with_both() {
         let variants: StyleVariants = serde_json::from_value(serde_json::json!({
-            "default": { "red tint": { "style_options": { "palette": "crimson" } } },
+            "classic": { "red tint": { "style_options": { "palette": "crimson" } } },
             "nord": { "night": {} },
         }))
         .expect("the test's JSON has the type's shape");
-        let red = StyleVariantName::named("default", "red tint");
-        assert_eq!(red.to_string(), "default (red tint)");
+        let red = StyleVariantName::named("classic", "red tint");
+        assert_eq!(red.to_string(), "classic (red tint)");
         assert_eq!(
             variants
                 .get(&red)
@@ -390,29 +420,29 @@ mod tests {
             variants.get(&StyleVariantName::named("nord", "red tint")),
             None
         );
-        assert_eq!(variants.get(&StyleVariantName::built_in("default")), None);
+        assert_eq!(variants.get(&StyleVariantName::built_in("classic")), None);
         assert_eq!(
             variants.of_style("nord").collect::<Vec<_>>(),
             [StyleVariantName::named("nord", "night")]
         );
         assert_eq!(
             StyleVariants::key_of(&red, &[]).map(|key| key.to_string()),
-            Some("style_variants.default.\"red tint\"".to_owned())
+            Some("style_variants.classic.\"red tint\"".to_owned())
         );
     }
 
-    /// Variants of the style `default`: `crimson` and `large` on `main`, and
+    /// Variants of the style `classic`: `crimson` and `large` on `main`, and
     /// `huge` on `large`.
     fn family() -> StyleVariants {
-        serde_json::from_value(serde_json::json!({ "default": {
+        serde_json::from_value(serde_json::json!({ "classic": {
             "main": {
                 "style_options": { "font": "Serif", "palette": "slate" },
                 "dialog_theme": "HighContrast",
             },
-            "crimson": { "based_on": "main", "style_options": { "palette": "crimson" } },
-            "large": { "based_on": "main", "style_options": { "size": "large" } },
+            "crimson": { "parent": "main", "style_options": { "palette": "crimson" } },
+            "large": { "parent": "main", "style_options": { "size": "large" } },
             "huge": {
-                "based_on": "large",
+                "parent": "large",
                 "style_options": { "size": "huge" },
                 "dialog_theme": "match_system",
             },
@@ -420,11 +450,11 @@ mod tests {
         .expect("the test's JSON has the type's shape")
     }
 
-    /// Returns the variants `names` of the style `default`.
+    /// Returns the variants `names` of the style `classic`.
     fn named(names: &[&str]) -> Vec<StyleVariantName> {
         names
             .iter()
-            .map(|name| StyleVariantName::named("default", name))
+            .map(|name| StyleVariantName::named("classic", name))
             .collect()
     }
 
@@ -433,12 +463,12 @@ mod tests {
     #[case::on_another("crimson", &["font=Serif", "palette=crimson"], "HighContrast")]
     #[case::on_one_on_another("huge", &["font=Serif", "palette=slate", "size=huge"], "match_system")]
     #[case::none_there("gone", &[], "match_system")]
-    fn a_variant_has_what_it_is_based_on_and_its_own_over_that(
+    fn a_variant_has_what_its_parent_has_and_its_own_over_that(
         #[case] name: &str,
         #[case] options: &[&str],
         #[case] theme: &str,
     ) {
-        let resolved = family().resolved(&StyleVariantName::named("default", name));
+        let resolved = family().resolved(&StyleVariantName::named("classic", name));
         let chosen: Vec<String> = resolved
             .style_options
             .iter()
@@ -449,32 +479,32 @@ mod tests {
     }
 
     #[test]
-    fn a_variant_can_be_based_on_any_but_itself_and_those_on_it() {
+    fn the_parent_of_a_variant_can_be_any_but_itself_and_its_descendants() {
         let family = family();
         let offered = |name: &str| -> Vec<StyleVariantName> {
             family
-                .bases_for(&StyleVariantName::named("default", name))
+                .parents_for(&StyleVariantName::named("classic", name))
                 .collect()
         };
-        let built_in = StyleVariantName::built_in("default");
+        let built_in = StyleVariantName::built_in("classic");
         assert_eq!(offered("main"), std::slice::from_ref(&built_in));
         assert_eq!(
             offered("large"),
             [vec![built_in], named(&["crimson", "main"])].concat()
         );
         assert_eq!(
-            family.based_on(&StyleVariantName::named("default", "main")),
+            family.children_of(&StyleVariantName::named("classic", "main")),
             named(&["crimson", "large"])
         );
     }
 
     #[test]
     fn a_loop_and_a_missing_base_are_told_of_and_what_can_be_had_is() {
-        let variants: StyleVariants = serde_json::from_value(serde_json::json!({ "default": {
-            "a": { "based_on": "b", "style_options": { "font": "Serif" } },
-            "b": { "based_on": "a", "style_options": { "size": "large" } },
-            "c": { "based_on": "gone", "style_options": { "size": "small" } },
-            "d": { "based_on": "a" },
+        let variants: StyleVariants = serde_json::from_value(serde_json::json!({ "classic": {
+            "a": { "parent": "b", "style_options": { "font": "Serif" } },
+            "b": { "parent": "a", "style_options": { "size": "large" } },
+            "c": { "parent": "gone", "style_options": { "size": "small" } },
+            "d": { "parent": "a" },
         } }))
         .expect("the test's JSON has the type's shape");
         let told: Vec<String> = variants
@@ -485,14 +515,14 @@ mod tests {
         assert_eq!(
             told,
             [
-                "default (a) is based on itself",
-                "default (b) is based on itself",
-                "default (c) is based on default (gone), and there is no such style variant",
+                "classic (a) is its own parent, or its parent's",
+                "classic (b) is its own parent, or its parent's",
+                "the parent of classic (c) is classic (gone), and there is no such style variant",
             ]
         );
         let options_of = |name: &str| {
             variants
-                .resolved(&StyleVariantName::named("default", name))
+                .resolved(&StyleVariantName::named("classic", name))
                 .style_options
                 .len()
         };
@@ -504,16 +534,16 @@ mod tests {
     #[test]
     fn a_name_in_use_gets_a_number() {
         let variants: StyleVariants = serde_json::from_value(
-            serde_json::json!({ "default": { "custom": {}, "custom 2": {} } }),
+            serde_json::json!({ "classic": { "custom": {}, "custom 2": {} } }),
         )
         .expect("the test's JSON has the type's shape");
         assert_eq!(
             [
-                variants.unused_name("default", "custom"),
+                variants.unused_name("classic", "custom"),
                 variants.unused_name("nord", "custom"),
             ],
             [
-                StyleVariantName::named("default", "custom 3"),
+                StyleVariantName::named("classic", "custom 3"),
                 StyleVariantName::named("nord", "custom"),
             ]
         );

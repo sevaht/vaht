@@ -7,7 +7,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
-use vaht_ipc::{LookWithVariants, Scope, StyleOptionKind, StyleVariantName};
+use vaht_ipc::{
+    LookWithVariants, Scope, Scoped as _, StyleOptionKind, StyleVariantName, StyleVariantTitles,
+};
 use vaht_ui::Style;
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
@@ -36,7 +38,7 @@ pub(crate) struct StyleChoices {
     pub(crate) assigned: Option<StyleVariantName>,
     /// What to call showing what the next wider scope does; none for every
     /// output's, which has none wider.
-    pub(crate) wider_title: Option<String>,
+    pub(crate) wider_title: Option<&'static str>,
     /// The scope.
     pub(crate) scope: Scope,
     /// The options of the variant assigned.
@@ -55,9 +57,9 @@ pub(crate) struct VariantOptions {
     /// The variant a choice makes, and where it is then shown, in place of one
     /// that is built in and cannot be changed.
     pub(crate) made_instead: Option<MadeVariant>,
-    /// What to call an option being as the variant is based on; none where that
-    /// is the style as it comes.
-    pub(crate) match_title: Option<String>,
+    /// What the variant's parent is called, whose choice an option can be left
+    /// as; none where that is the style as it comes.
+    pub(crate) parent_title: Option<String>,
     /// The options the variant says itself.
     pub(crate) own: BTreeSet<String>,
 }
@@ -127,7 +129,7 @@ impl<'state> StyleLister<'state> {
         StyleChoices {
             variants: self.variants.clone(),
             assigned,
-            wider_title: look.wider_title(&scope),
+            wider_title: look.look.wider_title(&scope),
             scope,
             options,
             narrower: Vec::new(),
@@ -154,10 +156,11 @@ impl<'state> StyleLister<'state> {
         VariantOptions {
             listed,
             made_instead,
-            match_title: look
+            parent_title: look
                 .variants
-                .matched_by(variant)
-                .map(|base| base.name.match_title()),
+                .parent_of(variant)
+                .filter(|parent| !parent.is_built_in())
+                .map(|parent| parent.title_in_style().to_owned()),
             own: look
                 .variants
                 .get(variant)
@@ -175,9 +178,11 @@ impl StyleChoices {
     /// scope, then an item for each style variant. The one assigned is checked,
     /// or, if it has options, opens a submenu of them in place of the check.
     pub(super) fn styles(&self) -> Vec<MenuItem> {
+        let styles: BTreeSet<&str> = self.variants.iter().map(|name| &*name.style).collect();
+        let titles = StyleVariantTitles::of_styles(styles.len());
         let mut items = Vec::new();
-        if let Some(title) = &self.wider_title {
-            items.push(self.assigning_item(title.clone(), None));
+        if let Some(title) = self.wider_title {
+            items.push(self.assigning_item(title.to_owned(), None));
             items.push(MenuItem::Separator);
         }
         items.extend(
@@ -200,9 +205,9 @@ impl StyleChoices {
             }
             let is_assigned = self.assigned.as_ref() == Some(variant);
             items.push(if is_assigned && !self.options.listed.is_empty() {
-                MenuBuilder::submenu_of(&variant.to_string(), self.options.items())
+                MenuBuilder::submenu_of(&titles.of(variant), self.options.items())
             } else {
-                self.assigning_item(variant.to_string(), Some(variant))
+                self.assigning_item(titles.of(variant), Some(variant))
             });
         }
         items
@@ -258,20 +263,20 @@ impl VariantOptions {
         }
     }
 
-    /// Returns the item leaving `option` as the variant is based on, checked
-    /// while it is; none for one based on the style as it comes.
+    /// Returns the item leaving `option` as the variant's parent has it, checked
+    /// while it is; none where that is the style as it comes.
     fn matching_item(&self, option: &ListedOption) -> Option<MenuItem> {
         Some(MenuItem::Choice {
-            label: self.match_title.clone()?,
+            label: format!("Same as {}", self.parent_title.as_ref()?),
             choice: self.option_choice(option, None),
             mark: Some(self.is_matching(option)),
             icon: None,
         })
     }
 
-    /// Returns whether `option` is left as the variant is based on.
+    /// Returns whether `option` is left as the variant's parent has it.
     fn is_matching(&self, option: &ListedOption) -> bool {
-        self.match_title.is_some() && !self.own.contains(&option.name)
+        self.parent_title.is_some() && !self.own.contains(&option.name)
     }
 
     /// Returns `option` as a checkbox, if it says what to call one and has two
@@ -331,7 +336,7 @@ impl VariantOptions {
 
     /// Returns `option` as a submenu of its choices, the one in effect checked.
     ///
-    /// What leaves it as the variant is based on is first, then the default, a line under
+    /// What leaves it as the variant's parent has it is first, then the default, a line under
     /// it, then the choices in no group, then a submenu for each group.
     fn option_submenu(&self, option: &ListedOption) -> MenuItem {
         if option.kind == StyleOptionKind::Font {
@@ -385,7 +390,7 @@ impl VariantOptions {
     /// it and no group (each its own, so checking one never changes another),
     /// then a submenu for each of the other options, and one for each group,
     /// which holds its options (checkboxes among them), then, unless the variant
-    /// is built in, an item leaving every option as what it is based on.
+    /// is built in, an item leaving every option as its parent has it.
     pub(super) fn items(&self) -> Vec<MenuItem> {
         if self.listed.is_empty() {
             return vec![MenuItem::Inert {
@@ -423,9 +428,9 @@ impl VariantOptions {
         {
             items.push(MenuItem::Separator);
             items.push(MenuItem::Choice {
-                label: self.match_title.as_ref().map_or_else(
+                label: self.parent_title.as_ref().map_or_else(
                     || "Reset options to the style's own".to_owned(),
-                    |title| format!("{title} in every option"),
+                    |parent| format!("Reset options to those of {parent}"),
                 ),
                 choice: MenuChoice::Run {
                     command: Command::Run(Action::SetSetting(resetting)),
@@ -443,11 +448,11 @@ impl VariantOptions {
 mod tests {
     use super::*;
 
-    /// The options `listed` of a variant `mine`, based on the style as it comes.
+    /// The options `listed` of a variant `mine`, whose parent is the style as it comes.
     fn mine(listed: Vec<ListedOption>) -> VariantOptions {
         VariantOptions {
             listed,
-            variant: StyleVariantName::named("default", "mine"),
+            variant: StyleVariantName::named("classic", "mine"),
             ..VariantOptions::default()
         }
     }
@@ -668,7 +673,7 @@ mod tests {
         };
         assert_eq!(
             command_of(choice),
-            "set-setting style_variants.default.mine.style_options.marks \"b\""
+            "set-setting style_variants.classic.mine.style_options.marks \"b\""
         );
         // Unchecking one asks for the default.
         let MenuItem::Choice { choice, .. } = &items[0] else {
@@ -676,7 +681,7 @@ mod tests {
         };
         assert_eq!(
             command_of(choice),
-            "set-setting style_variants.default.mine.style_options.faces \"a\""
+            "set-setting style_variants.classic.mine.style_options.faces \"a\""
         );
     }
 
@@ -751,7 +756,7 @@ mod tests {
     }
 
     #[test]
-    fn a_variant_based_on_another_can_match_it_in_each_option() {
+    fn each_option_of_a_variant_can_be_left_as_its_parent_has_it() {
         let option = |name: &str, kind| ListedOption {
             name: name.to_owned(),
             kind,
@@ -765,7 +770,7 @@ mod tests {
             groups: BTreeMap::new(),
         };
         let items = VariantOptions {
-            match_title: Some("Match main".to_owned()),
+            parent_title: Some("main".to_owned()),
             own: ["palette".to_owned()].into(),
             ..mine(vec![
                 option("font", StyleOptionKind::Font),
@@ -792,12 +797,12 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(checked(&items[0]), ["Match main"], "the font");
+        assert_eq!(checked(&items[0]), ["Same as main"], "the font");
         assert_eq!(checked(&items[1]), ["fancy"], "the palette");
         let Some(MenuItem::Choice { label, .. }) = items.last() else {
-            panic!("the last matches in every option: {items:?}");
+            panic!("the last resets every option: {items:?}");
         };
-        assert_eq!(label, "Match main in every option");
+        assert_eq!(label, "Reset options to those of main");
     }
 
     #[test]
@@ -818,7 +823,7 @@ mod tests {
             listed: vec![shading],
             variant: StyleVariantName::default(),
             made_instead: Some(MadeVariant {
-                name: StyleVariantName::named("default", "custom"),
+                name: StyleVariantName::named("classic", "custom"),
                 scope: Scope::output("DP-2"),
             }),
             ..VariantOptions::default()
@@ -841,9 +846,9 @@ mod tests {
         assert_eq!(
             commands,
             [
-                "set-style --output DP-2 default",
-                "set-setting style_variants.default.custom.style_options.shading \"soft\", then \
-                 set-style --output DP-2 --style-variant custom default",
+                "set-style --output DP-2 classic",
+                "set-setting style_variants.classic.custom.style_options.shading \"soft\", then \
+                 set-style --output DP-2 --style-variant custom classic",
             ],
             "what it has already makes none"
         );
@@ -880,15 +885,15 @@ mod tests {
 
     #[test]
     fn variants_follow_their_style_and_an_output_has_a_list_of_its_own() {
-        let red = StyleVariantName::named("default", "red tint");
+        let red = StyleVariantName::named("classic", "red tint");
         let variants = vec![
-            StyleVariantName::built_in("default"),
+            StyleVariantName::built_in("classic"),
             red.clone(),
             StyleVariantName::built_in("nord"),
         ];
         let of_output = StyleChoices {
             variants: variants.clone(),
-            wider_title: Some("Match default".to_owned()),
+            wider_title: Some("Same as Default"),
             scope: Scope::output("DP-1"),
             ..StyleChoices::default()
         };
@@ -905,15 +910,15 @@ mod tests {
             written(&styles.styles()),
             [
                 "Only this output (DP-1) >",
-                "  *Match default: set-style --output DP-1 --match-wider",
+                "  *Same as Default: set-style --output DP-1 --match-wider",
                 "  -",
-                "  default: set-style --output DP-1 default",
-                "  default (red tint): set-style --output DP-1 --style-variant \"red tint\" default",
+                "  Classic: set-style --output DP-1 classic",
+                "  red tint (Classic): set-style --output DP-1 --style-variant \"red tint\" classic",
                 "  -",
                 "  nord: set-style --output DP-1 nord",
                 "-",
-                "default: set-style default",
-                "*default (red tint): set-style --style-variant \"red tint\" default",
+                "Classic: set-style classic",
+                "*red tint (Classic): set-style --style-variant \"red tint\" classic",
                 "-",
                 "nord: set-style nord",
             ]

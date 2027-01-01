@@ -5,13 +5,44 @@
 
 use vaht_ipc::{
     ConfigEdit, ConfigPath, InterfaceSettings, Look, LookWithVariants, ProfileEdit, ProfileFields,
-    ProfileLayout, StyleVariantName, StyleVariants, Wallpapers,
+    ProfileLayout, StyleVariantName, StyleVariantTitles, StyleVariants, Wallpapers,
 };
 
 use super::OutputsWindow;
 use crate::outputs::scoped::scope_name;
 use crate::outputs::style_variant_changes::{self, NewStyleVariantEdits};
 use crate::outputs::{interface_changes, look_changes, wallpaper_changes};
+
+/// What uses a style variant, as people are told.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StyleVariantUses {
+    /// What shows it: scopes of the look shown, and other looks.
+    pub shown_by: Vec<String>,
+    /// The variants whose parent it is.
+    pub parent_of: Vec<String>,
+}
+
+impl StyleVariantUses {
+    /// Returns whether nothing uses it.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.shown_by.is_empty() && self.parent_of.is_empty()
+    }
+
+    /// Returns them in words: `Used by DP-2. Parent of night.`
+    #[must_use]
+    pub fn sentence(&self) -> String {
+        if self.is_empty() {
+            return "Not used anywhere.".to_owned();
+        }
+        [("Used by", &self.shown_by), ("Parent of", &self.parent_of)]
+            .into_iter()
+            .filter(|(_, names)| !names.is_empty())
+            .map(|(what, names)| format!("{what} {}.", names.join(", ")))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+}
 
 /// The look, wallpapers and interface settings vaht says there are.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -420,10 +451,14 @@ impl OutputsWindow {
         Ok(edits)
     }
 
-    /// Returns what uses the style variant `name`, as people are told: scopes of
-    /// the look shown, other looks, and variants based on it.
+    /// Returns what uses the style variant `name`, as people are told, other
+    /// variants called as `titles` says.
     #[must_use]
-    pub fn style_variant_uses(&self, name: &StyleVariantName) -> Vec<String> {
+    pub fn style_variant_uses(
+        &self,
+        name: &StyleVariantName,
+        titles: StyleVariantTitles,
+    ) -> StyleVariantUses {
         let scopes_in = |look: &Look| {
             LookWithVariants {
                 look: look.clone(),
@@ -444,14 +479,16 @@ impl OutputsWindow {
                 look.is_some_and(|look| !scopes_in(look).is_empty())
             })
             .map(|profile| format!("profile \"{}\"", profile.name));
-        let based_on_it = self.settings_now.style_variants.all.based_on(name);
-        scopes_in(&self.shown_look())
-            .iter()
-            .map(scope_name)
-            .chain(of_settings)
-            .chain(of_profiles)
-            .chain(based_on_it.iter().map(ToString::to_string))
-            .collect()
+        let children = self.settings_now.style_variants.all.children_of(name);
+        StyleVariantUses {
+            shown_by: scopes_in(&self.shown_look())
+                .iter()
+                .map(scope_name)
+                .chain(of_settings)
+                .chain(of_profiles)
+                .collect(),
+            parent_of: children.iter().map(|child| titles.of(child)).collect(),
+        }
     }
 
     /// Makes `edits` to the wallpapers shown, as [`Self::edit_look`] to the

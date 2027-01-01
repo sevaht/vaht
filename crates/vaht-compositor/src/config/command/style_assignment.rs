@@ -203,7 +203,7 @@ mod tests {
     #[case::the_name_may_have_spaces("--output DP-2 --output HDMI-A-1 My Style")]
     #[case::outputs_on_workspaces("--output DP-2 --output eDP-1 --workspace 2 --workspace 3 nord")]
     #[case::a_variant("--output DP-2 --style-variant night nord")]
-    #[case::a_variant_with_spaces("--style-variant \"red tint\" default")]
+    #[case::a_variant_with_spaces("--style-variant \"red tint\" classic")]
     #[case::matching("--output DP-2 --match-wider")]
     fn it_is_written_as_it_is_read(#[case] written: &str) {
         let parsed = StyleAssignment::parse(written).expect("the arguments are well-formed");
@@ -262,7 +262,7 @@ mod tests {
     #[case::no_such_workspace("--workspace 0 nord")]
     #[case::a_variant_of_nothing("--style-variant night")]
     #[case::a_variant_of_what_is_matched("--style-variant night --match-wider")]
-    #[case::an_open_quotation("--style-variant \"red tint default")]
+    #[case::an_open_quotation("--style-variant \"red tint classic")]
     fn a_style_and_what_each_flag_names_are_needed(#[case] arguments: &str) {
         let parsed = StyleAssignment::parse(arguments);
         assert!(parsed.is_err(), "{arguments:?}: {parsed:?}");

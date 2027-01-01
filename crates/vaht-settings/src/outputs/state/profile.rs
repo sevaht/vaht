@@ -140,7 +140,11 @@ impl<L: Link> Outputs<L> {
     pub(crate) fn carried(&self, part: Part) -> Option<Vec<SummaryLine>> {
         let fields = self.model.fields();
         match part {
-            Part::Style => fields.look.as_ref().map(summary::look_lines),
+            Part::Style => {
+                let titles = self.variant_titles();
+                let look = fields.look.as_ref();
+                look.map(|look| summary::look_lines(look, titles))
+            }
             Part::Wallpaper => fields.wallpaper.as_deref().map(summary::wallpaper_lines),
             Part::Interface => fields.interface.as_deref().map(|settings| {
                 summary::interface_lines(settings, |key| self.interface_title(key))

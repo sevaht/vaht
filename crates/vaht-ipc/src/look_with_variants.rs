@@ -70,30 +70,6 @@ impl LookWithVariants {
         self.shown_on(connector, workspace).choice.dialog_theme
     }
 
-    /// Returns the scope whose variant `scope` shows without one of its own;
-    /// none for every output on every workspace.
-    #[must_use]
-    pub fn next_wider(&self, scope: &Scope) -> Option<Scope> {
-        scope
-            .widening()
-            .into_iter()
-            .skip(1)
-            .find(|wider| self.look.has_own(wider))
-    }
-
-    /// Returns what to call showing what the next wider scope than `scope` does
-    /// (`Match default`, `Match DP-2`, `Match workspace 2`); none for every
-    /// output on every workspace.
-    #[must_use]
-    pub fn wider_title(&self, scope: &Scope) -> Option<String> {
-        let wider = self.next_wider(scope)?;
-        Some(match (wider.output, wider.workspace) {
-            (Some(connector), _) => format!("Match {connector}"),
-            (None, Some(number)) => format!("Match workspace {number}"),
-            (None, None) => "Match default".to_owned(),
-        })
-    }
-
     /// Returns the scopes the variant `name` is assigned to.
     ///
     /// Every output's shows the default style's built-in one with none
@@ -139,9 +115,9 @@ mod tests {
     fn four_outputs() -> LookWithVariants {
         LookWithVariants {
             look: serde_json::from_value(json!({
-                "style": "default",
+                "style": "classic",
                 "style_variant": "main",
-                "workspace_styles": { "2": { "style": "default" } },
+                "workspace_styles": { "2": { "style": "classic" } },
                 "outputs": {
                     "DP-3": { "style": "other", "style_variant": "night" },
                     "DP-4": {
@@ -153,9 +129,9 @@ mod tests {
             }))
             .expect("the look has the type's shape"),
             variants: serde_json::from_value(json!({
-                "default": {
+                "classic": {
                     "main": { "style_options": { "font": "Serif" } },
-                    "crimson": { "based_on": "main", "style_options": { "palette": "crimson" } },
+                    "crimson": { "parent": "main", "style_options": { "palette": "crimson" } },
                 },
                 "other": { "night": { "dialog_theme": "HighContrast" } },
             }))
@@ -164,12 +140,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case::default("DP-1", 1, "default (main)", &["font"])]
-    #[case::one_never_heard_of("HDMI-A-9", 1, "default (main)", &["font"])]
-    #[case::the_default_on_a_workspace("DP-1", 2, "default", &[])]
+    #[case::default("DP-1", 1, "classic (main)", &["font"])]
+    #[case::one_never_heard_of("HDMI-A-9", 1, "classic (main)", &["font"])]
+    #[case::the_default_on_a_workspace("DP-1", 2, "classic", &[])]
     #[case::its_own("DP-3", 1, "other (night)", &[])]
     #[case::its_own_before_a_workspaces("DP-3", 2, "other (night)", &[])]
-    #[case::its_own_on_a_workspace("DP-4", 3, "default (crimson)", &["font", "palette"])]
+    #[case::its_own_on_a_workspace("DP-4", 3, "classic (crimson)", &["font", "palette"])]
     fn an_output_shows_the_variant_of_the_narrowest_scope_with_one(
         #[case] connector: &str,
         #[case] number: usize,
@@ -203,23 +179,32 @@ mod tests {
     }
 
     #[test]
-    fn a_scope_without_a_variant_matches_the_next_wider_one() {
+    fn a_scope_without_a_variant_shows_the_next_wider_ones() {
         let look = four_outputs();
         let titled = |output: Option<&str>, number: Option<usize>| {
             let scope = Scope {
                 output: output.map(str::to_owned),
                 workspace: number.map(workspace),
             };
-            (look.wider_title(&scope), look.assigned_to(&scope).is_some())
+            (
+                look.look.wider_title(&scope),
+                look.assigned_to(&scope).is_some(),
+            )
         };
-        let title = |title: &str| Some(title.to_owned());
         assert_eq!(titled(None, None), (None, true));
-        assert_eq!(titled(Some("DP-1"), None), (title("Match default"), false));
-        assert_eq!(titled(Some("DP-3"), None), (title("Match default"), true));
-        assert_eq!(titled(Some("DP-3"), Some(3)), (title("Match DP-3"), false));
+        assert_eq!(titled(Some("DP-1"), None), (Some("Same as Default"), false));
+        assert_eq!(titled(Some("DP-3"), None), (Some("Same as Default"), true));
+        assert_eq!(
+            titled(Some("DP-3"), Some(3)),
+            (Some("Same on every workspace"), false)
+        );
+        assert_eq!(
+            titled(None, Some(3)),
+            (Some("Same on every workspace"), false)
+        );
         assert_eq!(
             titled(Some("DP-1"), Some(2)),
-            (title("Match workspace 2"), false)
+            (Some("Same as Default"), false)
         );
     }
 
@@ -235,7 +220,7 @@ mod tests {
         look.look.style_variant = Some("gone".to_owned());
         assert_eq!(
             look.missing_variants(),
-            [(Scope::default(), StyleVariantName::named("default", "gone"))]
+            [(Scope::default(), StyleVariantName::named("classic", "gone"))]
         );
         assert!(look.resolved(&Scope::default()).style_options.is_empty());
     }

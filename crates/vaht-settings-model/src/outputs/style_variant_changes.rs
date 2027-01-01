@@ -16,18 +16,17 @@ use super::look_changes;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StyleVariantChange {
     /// It has all it leaves out from this other of its style.
-    BasedOn(StyleVariantName),
+    Parent(StyleVariantName),
     /// The option of this name is chosen so.
     Option {
         /// The option.
         name: String,
-        /// The choice; none to have what the variant is based on has.
+        /// The choice; none to have the parent's.
         choice: Option<String>,
     },
-    /// No option is chosen: each is as what the variant is based on has it.
-    ResetOptions,
-    /// vaht's own windows are drawn in this GTK theme; none for that of what the
-    /// variant is based on.
+    /// It says nothing itself: all is as its parent has it.
+    Reset,
+    /// vaht's own windows are drawn in this GTK theme; none for the parent's.
     DialogTheme(Option<DialogTheme>),
 }
 
@@ -56,7 +55,8 @@ pub fn apply(variants: &StyleVariants, edits: &[ConfigEdit]) -> Result<StyleVari
 
 /// Returns the edits that make `change` to the variant `name` of `now`.
 ///
-/// None for a built-in one, which cannot be changed.
+/// None for a built-in one, which cannot be changed. A theme that is the
+/// parent's is left to it.
 ///
 /// # Panics
 ///
@@ -74,28 +74,41 @@ pub fn edits(
             None => ConfigEdit::Unset { path },
         })
     };
-    let edit = match change {
-        StyleVariantChange::BasedOn(base) => said(
-            &["based_on"],
-            base.style_variant.clone().map(serde_json::Value::from),
-        ),
+    match change {
+        StyleVariantChange::Parent(parent) => said(
+            &["parent"],
+            parent.style_variant.clone().map(serde_json::Value::from),
+        )
+        .into_iter()
+        .collect(),
         StyleVariantChange::Option { name, choice } => said(
             &["style_options", name],
             choice.clone().map(serde_json::Value::from),
-        ),
-        StyleVariantChange::ResetOptions => said(&["style_options"], None),
+        )
+        .into_iter()
+        .collect(),
+        StyleVariantChange::Reset => {
+            let own = now.get(name).cloned().unwrap_or_default();
+            let options = (!own.style_options.is_empty()).then(|| said(&["style_options"], None));
+            let theme = own
+                .dialog_theme
+                .is_some()
+                .then(|| said(&["dialog_theme"], None));
+            options.into_iter().chain(theme).flatten().collect()
+        }
         StyleVariantChange::DialogTheme(theme) => {
-            // The desktop's goes without saying where nothing says another.
+            let inherited = now.parent_of(name).map(|parent| now.resolved(&parent));
             let theme = theme.as_ref().filter(|theme| {
-                **theme != DialogTheme::default() || now.matched_by(name).is_some()
+                inherited.is_none_or(|inherited| inherited.dialog_theme != **theme)
             });
             said(
                 &["dialog_theme"],
                 theme.map(|theme| serde_json::to_value(theme).expect("a theme is a word")),
             )
+            .into_iter()
+            .collect()
         }
-    };
-    edit.into_iter().collect()
+    }
 }
 
 /// Returns why no variant of `style` can be made with the name `name`; none if
@@ -118,8 +131,8 @@ pub fn name_problem(now: &StyleVariants, style: &str, name: &str) -> Option<Stri
 /// A style variant to make.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewStyleVariant {
-    /// What it is based on.
-    pub based_on: StyleVariantName,
+    /// Its parent.
+    pub parent: StyleVariantName,
     /// What it has otherwise, if anything yet.
     pub change: Option<StyleVariantChange>,
     /// The scope that is to show it, if one is.
@@ -135,13 +148,13 @@ impl NewStyleVariant {
     /// Never: a variant is tables of words.
     #[must_use]
     pub fn edits(&self, now: &LookWithVariants, name: &str) -> Option<NewStyleVariantEdits> {
-        let style = &self.based_on.style;
+        let style = &self.parent.style;
         if name_problem(&now.variants, style, name).is_some() {
             return None;
         }
         let variant = StyleVariantName::named(style, name);
         let bare = StyleVariant {
-            based_on: self.based_on.style_variant.clone(),
+            parent: self.parent.style_variant.clone(),
             ..StyleVariant::default()
         };
         let made = ConfigEdit::Set {
@@ -171,41 +184,18 @@ impl NewStyleVariant {
 pub struct ShownOption {
     /// The option, with the choice in effect there.
     pub option: StyleOptionChoice,
-    /// What the variant it is based on has; none where that is the style as it
-    /// comes.
-    pub matched: Option<MatchedOption>,
-}
-
-/// What an option is where a variant says nothing of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedOption {
-    /// What to call matching it: `Match main`.
-    pub title: String,
-    /// The choice it then has.
-    pub choice: String,
-    /// Whether it is left to match.
-    pub is_in_use: bool,
+    /// What the variant's parent has; none for a built-in one.
+    pub inherited: Option<String>,
+    /// Whether the variant says it itself.
+    pub is_own: bool,
 }
 
 impl ShownOption {
-    /// Returns the choice the variant itself makes, none where it is left to
-    /// match.
+    /// Returns what the variant is to say for the option to be `choice`:
+    /// nothing where its parent has that.
     #[must_use]
-    pub fn own_choice(&self) -> Option<&str> {
-        let is_matching = self
-            .matched
-            .as_ref()
-            .is_some_and(|matched| matched.is_in_use);
-        (!is_matching).then_some(self.option.chosen.as_str())
-    }
-
-    /// Returns whether the variant has it otherwise than one that says nothing.
-    #[must_use]
-    pub fn is_chosen(&self) -> bool {
-        match &self.matched {
-            Some(matched) => !matched.is_in_use,
-            None => self.option.chosen != self.option.default,
-        }
+    pub fn said_for<'choice>(&self, choice: &'choice str) -> Option<&'choice str> {
+        (self.inherited.as_deref() != Some(choice)).then_some(choice)
     }
 }
 
@@ -229,12 +219,10 @@ pub fn as_shown(
             .clone()
     };
     let shown = variants.resolved(name);
-    let matched = variants.matched_by(name);
-    let says = |option: &str| {
-        variants
-            .get(name)
-            .is_some_and(|variant| variant.style_options.contains_key(option))
-    };
+    let parent = variants
+        .parent_of(name)
+        .map(|parent| variants.resolved(&parent));
+    let said = variants.get(name);
     options
         .iter()
         .map(|option| ShownOption {
@@ -242,11 +230,8 @@ pub fn as_shown(
                 chosen: chosen(&shown, option),
                 ..option.clone()
             },
-            matched: matched.as_ref().map(|base| MatchedOption {
-                title: base.name.match_title(),
-                choice: chosen(base, option),
-                is_in_use: !says(&option.name),
-            }),
+            inherited: parent.as_ref().map(|parent| chosen(parent, option)),
+            is_own: said.is_some_and(|said| said.style_options.contains_key(&option.name)),
         })
         .collect()
 }
@@ -259,21 +244,21 @@ mod tests {
 
     use super::*;
 
-    /// Returns the variant `name` of the style `default`.
+    /// Returns the variant `name` of the style `classic`.
     fn named(name: &str) -> StyleVariantName {
-        StyleVariantName::named("default", name)
+        StyleVariantName::named("classic", name)
     }
 
-    /// A look whose every output shows `main`, on which `crimson` is based.
+    /// A look whose every output shows `main`, the parent of `crimson`.
     fn now() -> LookWithVariants {
         LookWithVariants {
             look: serde_json::from_value(json!({ "style_variant": "main" }))
                 .expect("the test's JSON has the type's shape"),
-            variants: serde_json::from_value(json!({ "default": {
+            variants: serde_json::from_value(json!({ "classic": {
                 "main": {
                     "style_options": { "size": "large", "gap": "huge", "font": "Adwaita Sans" },
                 },
-                "crimson": { "based_on": "main", "style_options": { "font": "Serif" } },
+                "crimson": { "parent": "main", "style_options": { "font": "Serif" } },
             } }))
             .expect("the test's JSON has the type's shape"),
         }
@@ -306,13 +291,13 @@ mod tests {
     #[case::of_another(named("main"), Some("Serif"))]
     #[case::of_the_style_as_it_comes(StyleVariantName::default(), None)]
     fn a_new_variant_has_the_change_and_is_shown_where_asked(
-        #[case] based_on: StyleVariantName,
+        #[case] parent: StyleVariantName,
         #[case] font: Option<&str>,
     ) {
         let before = now();
         let dp2 = Scope::output("DP-2");
         let new = NewStyleVariant {
-            based_on: based_on.clone(),
+            parent: parent.clone(),
             change: font.map(|font| StyleVariantChange::Option {
                 name: "font".to_owned(),
                 choice: Some(font.to_owned()),
@@ -323,8 +308,8 @@ mod tests {
         let after = changed(&before, &edits);
         let red = named("red tint");
         assert_eq!(after.variant_of(&dp2), red);
-        assert_eq!(after.variants.base_of(&red), Some(based_on.clone()));
-        let mut expected = before.variants.resolved(&based_on).style_options;
+        assert_eq!(after.variants.parent_of(&red), Some(parent.clone()));
+        let mut expected = before.variants.resolved(&parent).style_options;
         expected.extend(font.map(|font| ("font".to_owned(), font.to_owned())));
         assert_eq!(after.resolved(&dp2).style_options, expected);
         assert_eq!(after.variant_of(&Scope::default()), named("main"));
@@ -336,10 +321,10 @@ mod tests {
     #[case::empty("", false)]
     fn a_name_is_free_in_a_style(#[case] name: &str, #[case] is_free: bool) {
         let now = now();
-        let problem = name_problem(&now.variants, "default", name);
+        let problem = name_problem(&now.variants, "classic", name);
         assert_eq!(problem.is_none(), is_free, "{problem:?}");
         let new = NewStyleVariant {
-            based_on: StyleVariantName::default(),
+            parent: StyleVariantName::default(),
             change: None,
             scope: None,
         };
@@ -355,34 +340,57 @@ mod tests {
         };
         let plain = made(
             "crimson",
-            &StyleVariantChange::BasedOn(StyleVariantName::default()),
+            &StyleVariantChange::Parent(StyleVariantName::default()),
         );
         assert_eq!(plain.resolved(&named("crimson")).style_options.len(), 1);
-        let reset = made("main", &StyleVariantChange::ResetOptions);
+        let reset = made("main", &StyleVariantChange::Reset);
         assert_eq!(reset.resolved(&named("crimson")).style_options.len(), 1);
         let built_in = edits(
             &now.variants,
             &StyleVariantName::default(),
-            &StyleVariantChange::ResetOptions,
+            &StyleVariantChange::Reset,
         );
         assert_eq!(built_in, []);
     }
 
     #[test]
-    fn the_desktops_theme_is_unsaid_where_nothing_says_another() {
-        let system = StyleVariantChange::DialogTheme(Some(DialogTheme::MatchSystem));
-        let now = now().variants;
-        assert!(matches!(
-            edits(&now, &named("main"), &system)[..],
-            [ConfigEdit::Unset { .. }]
-        ));
-        assert!(
-            matches!(
-                edits(&now, &named("crimson"), &system)[..],
-                [ConfigEdit::Set { .. }]
-            ),
-            "main may come to say another"
+    fn a_reset_takes_out_what_the_variant_says_and_leaves_its_parent() {
+        let variants: StyleVariants = serde_json::from_value(json!({ "classic": {
+            "main": {},
+            "themed": { "parent": "main", "dialog_theme": "Orchis" },
+        } }))
+        .expect("the test's JSON has the type's shape");
+        let themed = named("themed");
+        assert_eq!(
+            edits(&variants, &named("main"), &StyleVariantChange::Reset),
+            [],
+            "it says nothing"
         );
+        let reset = edits(&variants, &themed, &StyleVariantChange::Reset);
+        let after = apply(&variants, &reset).expect("the edits are of variants");
+        assert_eq!(after.parent_of(&themed), Some(named("main")));
+        assert_eq!(after.resolved(&themed).dialog_theme, DialogTheme::default());
+    }
+
+    #[test]
+    fn a_theme_that_is_the_parents_is_left_to_it() {
+        let variants: StyleVariants = serde_json::from_value(json!({ "classic": {
+            "main": { "dialog_theme": "Orchis" },
+            "crimson": { "parent": "main" },
+        } }))
+        .expect("the test's JSON has the type's shape");
+        let is_said = |name: &str, theme: DialogTheme| {
+            let change = StyleVariantChange::DialogTheme(Some(theme));
+            matches!(
+                edits(&variants, &named(name), &change)[..],
+                [ConfigEdit::Set { .. }]
+            )
+        };
+        let orchis = DialogTheme::Named("Orchis".into());
+        assert!(!is_said("main", DialogTheme::MatchSystem));
+        assert!(is_said("main", orchis.clone()));
+        assert!(is_said("crimson", DialogTheme::MatchSystem));
+        assert!(!is_said("crimson", orchis));
     }
 
     #[test]
@@ -402,26 +410,34 @@ mod tests {
             ["large", "small", "small", "Adwaita Sans"],
             "huge is not offered, and any font is"
         );
-        assert!(shown.iter().all(|shown| shown.matched.is_none()));
+        let own: Vec<bool> = shown.iter().map(|shown| shown.is_own).collect();
+        assert_eq!(own, [true, true, false, true]);
     }
 
     #[test]
-    fn an_option_left_out_matches_what_the_variant_is_based_on() {
+    fn an_option_left_out_is_the_parents_and_one_that_becomes_so_is_left_out() {
         let font = StyleOptionChoice {
             kind: StyleOptionKind::Font,
             ..option("font")
         };
-        let shown = as_shown(&[option("size"), font], &now().variants, &named("crimson"));
-        let matched = |choice: &str, is_in_use| {
-            Some(MatchedOption {
-                title: "Match main".to_owned(),
-                choice: choice.to_owned(),
-                is_in_use,
-            })
+        let options = [option("size"), font];
+        let shown = as_shown(&options, &now().variants, &named("crimson"));
+        let [size, font] = shown.as_slice() else {
+            panic!("two options: {shown:?}");
         };
-        assert_eq!(shown[0].matched, matched("large", true));
-        assert_eq!(shown[0].own_choice(), None);
-        assert_eq!(shown[1].matched, matched("Adwaita Sans", false));
-        assert_eq!(shown[1].own_choice(), Some("Serif"));
+        assert_eq!(size.option.chosen, "large");
+        assert_eq!(size.inherited.as_deref(), Some("large"));
+        assert!(!size.is_own);
+        assert_eq!(font.option.chosen, "Serif");
+        assert_eq!(font.inherited.as_deref(), Some("Adwaita Sans"));
+        assert!(font.is_own);
+        assert_eq!(font.said_for("Adwaita Sans"), None);
+        assert_eq!(font.said_for("Cantarell"), Some("Cantarell"));
+        let built_in = as_shown(&options, &now().variants, &StyleVariantName::default());
+        assert!(
+            built_in
+                .iter()
+                .all(|shown| shown.inherited.is_none() && !shown.is_own)
+        );
     }
 }

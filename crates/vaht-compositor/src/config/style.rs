@@ -193,7 +193,7 @@ mod tests {
         let styles = directory.path().join(Library::STYLES.directory);
         std::fs::create_dir(&styles).expect("a test's temporary directory takes directories");
         std::fs::write(
-            styles.join("default.toml"),
+            styles.join("classic.toml"),
             "[window.titlebar]\nheight = 33\n",
         )
         .expect("a test's temporary directory takes files");
@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(
             loaded.metrics().titlebar_height,
             33,
-            "the user's own default.toml is used"
+            "the user's own classic.toml is used"
         );
     }
 }

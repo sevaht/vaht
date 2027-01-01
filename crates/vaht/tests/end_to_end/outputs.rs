@@ -1341,7 +1341,7 @@ fn current_style(vaht: &HeadlessVaht) -> Option<String> {
 fn going_back_from_a_tried_profile_takes_its_style_back_too() {
     let profile = "[[profile]]\nname = \"styled\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
-                   look = { style = \"default\" }\n";
+                   look = { style = \"classic\" }\n";
     let (vaht, _client) = start_with("", profile);
     assert_eq!(current_style(&vaht), None);
     let apply = Request::ApplyProfile {
@@ -1349,7 +1349,7 @@ fn going_back_from_a_tried_profile_takes_its_style_back_too() {
         revert_after_seconds: Some(600),
     };
     assert_eq!(request(&vaht, &apply), Reply::Done {});
-    assert_eq!(current_style(&vaht).as_deref(), Some("default"));
+    assert_eq!(current_style(&vaht).as_deref(), Some("classic"));
     assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(current_style(&vaht), None);
 }
@@ -1358,14 +1358,14 @@ fn going_back_from_a_tried_profile_takes_its_style_back_too() {
 fn the_outputs_window_is_told_the_settings_own_look_beneath_the_profile_in_uses() {
     let profile = "[[profile]]\nname = \"styled\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
-                   look = { style = \"default\" }\n";
-    let (vaht, _client) = start_with("[style_variants.default.night]\n", profile);
+                   look = { style = \"classic\" }\n";
+    let (vaht, _client) = start_with("[style_variants.classic.night]\n", profile);
     let apply = Request::ApplyProfile {
         name: "styled".to_owned(),
         revert_after_seconds: Some(600),
     };
     assert_eq!(request(&vaht, &apply), Reply::Done {});
-    run(&vaht, &["set-style", "--style-variant", "night", "default"]);
+    run(&vaht, &["set-style", "--style-variant", "night", "classic"]);
     let reply = request(&vaht, &Request::Profiles {});
     let Reply::Profiles {
         current_look,

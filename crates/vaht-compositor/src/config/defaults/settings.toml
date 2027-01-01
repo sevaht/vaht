@@ -2,23 +2,23 @@
 # ~/.config/vaht/settings.toml leaves out. Every key is optional.
 
 # The style (colors, fonts, textures): styles/<name>.toml in this directory,
-# or in /usr/share/vaht/styles. Without it, `default`, the default style.
+# or in /usr/share/vaht/styles. Without it, `classic`, the default style.
 # style = "name"
 # A style variant is a style with choices of its options, under a name:
 # style_variant = "main"
-# [style_variants.default.main]
+# [style_variants.classic.main]
 # style_options = { shading = "soft" }
 # It can also say the GTK theme vaht's own windows (settings, dialogs) are
 # drawn in: "match_system", the desktop's (as gsettings sets it), or a theme's
 # name, such as "Adwaita" or "HighContrast".
 # dialog_theme = "match_system"
-# One can be based on another of its style, and say only what differs:
-# [style_variants.default."red tint"]
-# based_on = "main"
+# One can have another of its style as its parent, and say only what differs:
+# [style_variants.classic."red tint"]
+# parent = "main"
 # style_options = { palette = "red" }
 # An output, by connector, can show another:
 # [outputs.HDMI-A-1]
-# style = "default"
+# style = "classic"
 # style_variant = "red tint"
 
 [focus]

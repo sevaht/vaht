@@ -1,7 +1,7 @@
-# vaht: the default style. Dark gray gradients, white haloed text, a thin
+# vaht: Classic, the default style. Dark gray gradients, white haloed text, a thin
 # gray border; after the nacitar_fbstyle Fluxbox style by nacitar.
 #
-# This file is installed as /usr/share/vaht/styles/default.toml, and vaht has a
+# This file is installed as /usr/share/vaht/styles/classic.toml, and vaht has a
 # copy built in, so the default style needs no file. Copy it to
 # ~/.config/vaht/styles/<name>.toml and change it to make a style of your own;
 # `style = "<name>"` in settings.toml (or `vaht config set style <name>`)
@@ -35,7 +35,7 @@
 # `fc_accent` anew changes everything made of it. Each option's `default` is
 # written here, so this file works alone. Choose in a style variant in
 # settings.toml:
-# [style_variants.default.mine]
+# [style_variants.classic.mine]
 # style_options = { palette = "blue", focused_palette = "bronze", shading = "soft" }
 #
 # The look is made of four parts, each its own palette, outline and shading:

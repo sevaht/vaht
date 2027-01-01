@@ -163,7 +163,7 @@ impl SettingChange {
     }
 
     /// Returns the change of the choice the style variant `variant` makes of
-    /// the option `option`: to `choice`, or without one to what it is based on.
+    /// the option `option`: to `choice`, or without one to its parent's.
     ///
     /// None for a built-in variant, which cannot be changed, and for an option
     /// with no name, which no key can say.

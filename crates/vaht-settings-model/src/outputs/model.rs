@@ -24,7 +24,7 @@ mod saving;
 pub use auto_apply::{AutoApply, Outranking};
 pub use saving::{
     Carry, ChangeTarget, OutlineNow, Part, Reverting, Saving, SavingSettings, SettingsNow,
-    StyleVariantsNow, Unsaved,
+    StyleVariantUses, StyleVariantsNow, Unsaved,
 };
 
 /// How long an arrangement tried waits to be kept before vaht goes back.

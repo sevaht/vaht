@@ -625,7 +625,7 @@ pub enum ConfigError {
         variant: StyleVariantName,
     },
 
-    /// A style variant is based on what it cannot be.
+    /// A style variant has a parent it cannot have.
     #[error(transparent)]
     StyleVariant(#[from] StyleVariantProblem),
 

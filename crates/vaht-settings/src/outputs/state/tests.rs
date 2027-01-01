@@ -228,7 +228,7 @@ fn reading(wallpaper: &Value) -> Reading {
             general_wallpaper: wallpapers(wallpaper),
             ..SettingsNow::default()
         },
-        styles: vec!["dark".to_owned(), "default".to_owned(), "light".to_owned()],
+        styles: vec!["dark".to_owned(), "classic".to_owned(), "light".to_owned()],
         outputs: vec![output("HDMI-A-1", 0), output("DP-2", 1920)],
         profiles: vec![
             profile("office", true, &["alsa_output\\.pci-", "bluez"]),

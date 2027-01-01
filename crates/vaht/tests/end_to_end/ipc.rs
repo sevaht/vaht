@@ -561,7 +561,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     assert!(styles.contains(&"mine".to_owned()), "{styles:?}");
     assert_eq!(
         styles.first().map(String::as_str),
-        Some("default"),
+        Some("classic"),
         "the default style, which needs no file, first"
     );
     assert_eq!(
@@ -837,9 +837,9 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
         (style, elements)
     };
     let (name, elements) = show(&[]);
-    assert_eq!(name, "default");
+    assert_eq!(name, "classic");
     assert_eq!(elements["menu.frame"]["corner_radius"], 8);
-    let (_, soft) = show(&["default", "--option", "focused_shading=soft"]);
+    let (_, soft) = show(&["classic", "--option", "focused_shading=soft"]);
     assert_ne!(soft, elements, "the option's choice is applied");
     let readable = message(&vaht, &["style", "show"]);
     let text = String::from_utf8(readable.stdout).expect("the output is UTF-8 text");
@@ -862,7 +862,7 @@ fn a_window_is_told_the_desktops_theme_unless_the_style_variant_names_one() {
         Path::new(EXECUTABLE),
         &[(
             "settings.toml",
-            "style_variant = \"mine\"\n[style_variants.default.mine]\n",
+            "style_variant = \"mine\"\n[style_variants.classic.mine]\n",
         )],
     );
     let mut events =
@@ -876,7 +876,7 @@ fn a_window_is_told_the_desktops_theme_unless_the_style_variant_names_one() {
         }
     };
     let set = |value: &str| {
-        let key = "style_variants.default.mine.dialog_theme";
+        let key = "style_variants.classic.mine.dialog_theme";
         let arguments = ["config", "set", key, value];
         message(&vaht, &arguments).status.success()
     };

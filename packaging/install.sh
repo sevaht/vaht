@@ -38,7 +38,7 @@
 #   PREFIX/share/glib-2.0/schemas/50_vaht.gschema.override   dark colors by default in vaht
 #   PREFIX/lib/systemd/user/vaht-session.target        the session, for the service manager
 #   /etc/xdg/xdg-desktop-portal-wlr/vaht               screen share picks with vaht's menu
-#   PREFIX/share/vaht/styles/default.toml                 the default style, to read and copy
+#   PREFIX/share/vaht/styles/classic.toml                 the default style, to read and copy
 #   PREFIX/share/vaht/options/palette/*.toml           color palettes for the default style
 #   PREFIX/share/bash-completion/completions/{vaht,vaht-audio}   shell completions,
 #   PREFIX/share/zsh/site-functions/{_vaht,_vaht-audio}          made by `vaht generate`
@@ -148,7 +148,7 @@ if [[ -n ${session_dir} ]]; then
     files+=(
         "data/vaht.desktop ${session_dir}/vaht.desktop 644"
         "data/50_vaht.gschema.override ${schema_dir}/50_vaht.gschema.override 644"
-        "data/styles/default.toml ${styles_dir}/default.toml 644"
+        "data/styles/classic.toml ${styles_dir}/classic.toml 644"
         "data/options/palette/blue.toml ${palettes_dir}/blue.toml 644"
         "data/options/palette/bronze.toml ${palettes_dir}/bronze.toml 644"
         "data/options/palette/brown.toml ${palettes_dir}/brown.toml 644"

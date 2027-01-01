@@ -12,7 +12,6 @@ use gtk::gio;
 use gtk::prelude::*;
 use vaht_settings_model::outputs::{CycleStep, NewSettings};
 
-use super::scoped::Side;
 use super::{OutputsWindow, changed};
 use crate::appearance::SPACING_PIXELS;
 use crate::outputs::link::VahtLink;
@@ -240,8 +239,8 @@ pub(super) enum Place {
     /// In the bar along the bottom: a new profile of the outputs shown with
     /// their settings.
     Bottom,
-    /// In a column of the Style tab: a new style variant for its scope.
-    Column(Side),
+    /// Under the Style tab's list of outputs: a new style variant for one.
+    VariantList,
     /// Where the Style tab edits a style variant: another name for it, or a new
     /// one's that a change makes.
     VariantEditor,
@@ -268,11 +267,7 @@ pub(super) struct NamingRow {
 impl NamingRow {
     /// Returns the row of `window`, at `place`.
     pub(super) fn new(window: &Weak<OutputsWindow>, place: Place) -> Self {
-        // A column has no room for the words beside the field.
-        let root = match place {
-            Place::Top | Place::Bottom | Place::VariantEditor => row(),
-            Place::Column(_) => column(),
-        };
+        let root = row();
         let words = widgets::label("");
         let field = widgets::entry("", NAME_CHARACTERS);
         labeled_by(&field, &words);
@@ -327,13 +322,7 @@ impl NamingRow {
             let place = match naming {
                 Naming::New(_, NewSettings::Shown) => Place::Bottom,
                 Naming::New(_, NewSettings::Default) | Naming::Rename(_) => Place::Top,
-                Naming::NewStyleVariant(new, _) if new.change.is_none() => {
-                    let of_scope = |side: &Side| side.scope(state) == new.scope;
-                    let Some(side) = Side::BOTH.into_iter().find(of_scope) else {
-                        return false;
-                    };
-                    Place::Column(side)
-                }
+                Naming::NewStyleVariant(new, _) if new.change.is_none() => Place::VariantList,
                 Naming::NewStyleVariant(..) | Naming::RenameStyleVariant(..) => {
                     Place::VariantEditor
                 }
@@ -346,14 +335,24 @@ impl NamingRow {
             return;
         };
         let (words, give) = match naming {
-            Naming::New(..) => ("Name of the new profile", "Save"),
-            Naming::NewStyleVariant(new, _) if new.change.is_some() => {
-                ("Name of a new variant with this change", "Make")
+            Naming::New(..) => ("Name of the new profile".to_owned(), "Save"),
+            Naming::NewStyleVariant(new, _) => {
+                let parent = state.variant_titles().of(&new.parent);
+                let words = match &new.scope {
+                    _ if new.change.is_some() => {
+                        format!("Name of a new variant of {parent} with this change")
+                    }
+                    Some(scope) => format!(
+                        "Name of a new variant of {parent} for {}",
+                        state.listed_title(scope)
+                    ),
+                    None => format!("Name of a new variant of {parent}"),
+                };
+                (words, "Make")
             }
-            Naming::NewStyleVariant(..) => ("Name of the new variant", "Make"),
-            Naming::Rename(_) | Naming::RenameStyleVariant(..) => ("New name", "OK"),
+            Naming::Rename(_) | Naming::RenameStyleVariant(..) => ("New name".to_owned(), "OK"),
         };
-        self.words.set_label(words);
+        self.words.set_label(&words);
         self.give.set_label(give);
         self.give.set_sensitive(state.can_name());
         widgets::set_text(&self.field, naming.name());

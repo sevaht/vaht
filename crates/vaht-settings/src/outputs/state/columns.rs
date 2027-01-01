@@ -1,14 +1,14 @@
-//! What the Style, Wallpaper and Interface tabs show around their two columns.
+//! What the Style, Wallpaper and Interface tabs show around their choices.
 //!
-//! Where a change goes, the workspace they are for, and every other scope with
-//! a choice of its own, to go to.
+//! Where a change goes, the workspace they are for, the scopes listed, and every
+//! other scope with a choice of its own, to go to.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
-use vaht_ipc::{Scope, WorkspaceNumber};
-use vaht_settings_model::outputs::scoped::ScopeColumns;
-use vaht_settings_model::outputs::{ChangeTarget, Part};
+use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
+use vaht_settings_model::outputs::scoped::{ListedScopes, ScopeColumns};
+use vaht_settings_model::outputs::{ArrangedOutput, ChangeTarget, Part};
 
 use super::Outputs;
 use crate::outputs::link::Link;
@@ -37,6 +37,15 @@ pub(crate) struct WorkspaceChoice {
     pub(crate) title: String,
 }
 
+/// What people are told of something that can be chosen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Offered<T> {
+    /// What choosing it chooses.
+    pub(crate) value: T,
+    /// What it is called.
+    pub(crate) title: String,
+}
+
 impl<L: Link> Outputs<L> {
     /// Returns where a change of `part` goes.
     pub(crate) fn target(&self, part: Part) -> Target {
@@ -46,6 +55,48 @@ impl<L: Link> Outputs<L> {
         match self.model.change_target(part) {
             ChangeTarget::Profile => Target::Profile(name.to_owned()),
             ChangeTarget::Settings => Target::Shared(name.to_owned()),
+        }
+    }
+
+    /// Returns the scopes a tab lists the choices of, `choices`: every output's
+    /// and each output's, on the workspace chosen.
+    pub(crate) fn listed_scopes(&self, choices: &impl Scoped) -> ListedScopes {
+        let outputs = self.model.arrangement().outputs();
+        ListedScopes::of(
+            outputs.iter().map(ArrangedOutput::connector),
+            self.scoped_workspace,
+            choices,
+        )
+    }
+
+    /// Returns what a tab's list calls `scope`, on the workspace chosen above
+    /// it: `Default`, `DP-2`.
+    pub(crate) fn listed_title(&self, scope: &Scope) -> String {
+        match &scope.output {
+            None => "Default".to_owned(),
+            Some(connector) if self.is_there(connector) => connector.clone(),
+            Some(connector) => format!("{connector} (not connected)"),
+        }
+    }
+
+    /// Returns whether the output `connector` is pictured and connected.
+    fn is_there(&self, connector: &str) -> bool {
+        self.model.arrangement().output(connector).is_some() && !self.model.is_missing(connector)
+    }
+
+    /// Returns the selected output's scope on the workspace chosen, or every
+    /// output's with none selected.
+    pub(super) fn selected_scope(&self) -> Scope {
+        let columns = self.columns();
+        columns.output.unwrap_or(columns.default)
+    }
+
+    /// Selects the output of `scope`, if it is of one that is pictured.
+    pub(super) fn select_scope(&mut self, scope: &Scope) {
+        if let Some(connector) = &scope.output
+            && self.model.arrangement().output(connector).is_some()
+        {
+            self.select_output(connector);
         }
     }
 

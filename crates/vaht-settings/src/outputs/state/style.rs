@@ -1,15 +1,19 @@
 //! What the Style tab decides: the style variant each scope shows, and what
-//! the one being edited has: its base, the GTK theme of vaht's own windows and
-//! the style's options.
+//! the one being edited has: its parent, the GTK theme of vaht's own windows
+//! and the style's options.
 
-use vaht_ipc::{DialogTheme, LookChoice, Scope, StyleVariantEdit, StyleVariantName};
+use vaht_ipc::{
+    DialogTheme, LookChoice, Scope, Scoped as _, StyleVariantEdit, StyleVariantName,
+    StyleVariantTitles,
+};
+use vaht_settings_model::outputs::StyleVariantUses;
 use vaht_settings_model::outputs::look_changes;
-use vaht_settings_model::outputs::scoped::ColumnState;
 use vaht_settings_model::outputs::style_option_lists::Wanted;
 use vaht_settings_model::outputs::style_variant_changes::{
     self, NewStyleVariant, ShownOption, StyleVariantChange,
 };
 
+use super::columns::Offered;
 use super::{Naming, Outputs};
 use crate::outputs::link::{Command, Link};
 
@@ -27,13 +31,26 @@ pub(crate) enum StyleOptions {
     Read(Vec<ShownOption>),
 }
 
-/// A style variant a scope can show, as a column offers it.
+/// What a scope can be given to show.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct VariantOffered {
-    /// The variant; none for what the next wider scope shows.
-    pub(crate) variant: Option<StyleVariantName>,
-    /// What it is called.
-    pub(crate) title: String,
+pub(crate) enum VariantChoice {
+    /// What the next wider scope shows.
+    Wider,
+    /// This style variant.
+    Variant(StyleVariantName),
+    /// A new one, which is to be given a name.
+    New,
+}
+
+/// The GTK theme of vaht's windows in the style variant edited.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ShownTheme {
+    /// The theme.
+    pub(crate) theme: DialogTheme,
+    /// What the variant's parent has; none for a built-in one.
+    pub(crate) inherited: Option<DialogTheme>,
+    /// Whether the variant says it itself.
+    pub(crate) is_own: bool,
 }
 
 /// The style variant chosen to edit, in place of the one the selected output
@@ -47,9 +64,20 @@ pub(super) struct ChosenVariant {
 }
 
 impl<L: Link> Outputs<L> {
-    /// Returns whether `scope` is assigned a style variant of its own.
-    pub(crate) fn look_column(&self, scope: &Scope) -> ColumnState {
-        ColumnState::of(&self.model.shown_look(), scope)
+    /// Returns what style variants are called here: with their style, where there
+    /// are several styles.
+    pub(crate) fn variant_titles(&self) -> StyleVariantTitles {
+        StyleVariantTitles::of_styles(self.styles.len())
+    }
+
+    /// Does what `choice` says of what `scope` shows; for a new variant, its
+    /// name is asked for first.
+    pub(crate) fn choose_variant(&mut self, scope: &Scope, choice: &VariantChoice) {
+        match choice {
+            VariantChoice::Wider => self.assign_variant(scope, None),
+            VariantChoice::Variant(variant) => self.assign_variant(scope, Some(variant)),
+            VariantChoice::New => self.start_new_style_variant(scope),
+        }
     }
 
     /// Has `scope` show `variant`, or without one what the next wider scope
@@ -78,48 +106,45 @@ impl<L: Link> Outputs<L> {
             .collect()
     }
 
-    /// Returns what `scope` can show: what the next wider scope does (none),
-    /// where there is one, then each style variant.
+    /// Returns what `scope` can show: what the next wider scope does, where there
+    /// is one, each style variant, and a new one.
     ///
-    /// One it is assigned that is not there any more is last.
-    pub(crate) fn variants_offered(&self, scope: &Scope) -> Vec<VariantOffered> {
+    /// One it is assigned that is not there any more is after the others.
+    pub(crate) fn variants_offered(&self, scope: &Scope) -> Vec<Offered<VariantChoice>> {
         let look = self.model.shown_look_with_variants();
-        let matching = look.wider_title(scope).map(|title| {
-            let wider = look.next_wider(scope).unwrap_or_default();
-            VariantOffered {
-                variant: None,
-                title: format!("{title}: {}", look.variant_of(&wider)),
-            }
+        let titles = self.variant_titles();
+        let wider = look.look.wider_title(scope).map(|title| Offered {
+            value: VariantChoice::Wider,
+            title: title.to_owned(),
         });
         let known = self.variants();
         let missing = look
             .assigned_to(scope)
             .filter(|assigned| !known.contains(assigned))
-            .map(|assigned| VariantOffered {
-                title: format!("{assigned}, which is not there"),
-                variant: Some(assigned),
+            .map(|assigned| Offered {
+                title: format!("{}, which is not there", titles.of(&assigned)),
+                value: VariantChoice::Variant(assigned),
             });
-        matching
+        wider
             .into_iter()
-            .chain(known.into_iter().map(|variant| VariantOffered {
-                title: variant.to_string(),
-                variant: Some(variant),
+            .chain(known.into_iter().map(|variant| Offered {
+                title: titles.of(&variant),
+                value: VariantChoice::Variant(variant),
             }))
             .chain(missing)
+            .chain([Offered {
+                value: VariantChoice::New,
+                title: "New variant…".to_owned(),
+            }])
             .collect()
     }
 
-    /// Returns the style variant `scope` is assigned itself; none where it shows
-    /// what the next wider scope does.
-    pub(crate) fn assigned_variant(&self, scope: &Scope) -> Option<StyleVariantName> {
-        self.model.shown_look_with_variants().assigned_to(scope)
-    }
-
-    /// Returns the scope whose variant is edited unless another is chosen: the
-    /// selected output's.
-    fn selected_scope(&self) -> Scope {
-        let columns = self.columns();
-        columns.output.unwrap_or(columns.default)
+    /// Returns what `scope` is given to show.
+    pub(crate) fn variant_choice(&self, scope: &Scope) -> VariantChoice {
+        self.model
+            .shown_look_with_variants()
+            .assigned_to(scope)
+            .map_or(VariantChoice::Wider, VariantChoice::Variant)
     }
 
     /// Returns the style variant being edited: the one chosen, or the one the
@@ -157,15 +182,22 @@ impl<L: Link> Outputs<L> {
         });
     }
 
+    /// Edits the style variant `scope` shows, and selects its output.
+    pub(crate) fn edit_variant_of(&mut self, scope: &Scope) {
+        self.select_scope(scope);
+        self.edit_variant(self.shown_variant(scope));
+    }
+
     /// Returns what uses the style variant edited, as people are told.
-    pub(crate) fn uses_of_edited(&self) -> Vec<String> {
-        self.model.style_variant_uses(&self.edited_variant())
+    pub(crate) fn uses_of_edited(&self) -> StyleVariantUses {
+        self.model
+            .style_variant_uses(&self.edited_variant(), self.variant_titles())
     }
 
     /// Makes `change` to the style variant edited.
     ///
     /// A built-in one cannot be changed, so a name is asked for, of a new one
-    /// based on it that is then shown in its place.
+    /// whose parent it is and that is then shown in its place.
     pub(crate) fn change_variant(&mut self, change: StyleVariantChange) {
         let edited = self.edited_variant();
         let look = self.model.shown_look_with_variants();
@@ -179,7 +211,7 @@ impl<L: Link> Outputs<L> {
                     .unwrap_or_default()
             });
             self.start_naming_variant(NewStyleVariant {
-                based_on: edited,
+                parent: edited,
                 change: Some(change),
                 scope,
             });
@@ -189,12 +221,12 @@ impl<L: Link> Outputs<L> {
         self.send_settings(edits);
     }
 
-    /// Starts typing the name of a new style variant, based on what `scope`
-    /// shows, which it is then to show.
+    /// Starts typing the name of a new style variant, whose parent is what
+    /// `scope` shows, which it is then to show.
     pub(crate) fn start_new_style_variant(&mut self, scope: &Scope) {
         let look = self.model.shown_look_with_variants();
         self.start_naming_variant(NewStyleVariant {
-            based_on: look.variant_of(scope),
+            parent: look.variant_of(scope),
             change: None,
             scope: Some(scope.clone()),
         });
@@ -204,7 +236,7 @@ impl<L: Link> Outputs<L> {
     fn start_naming_variant(&mut self, new: NewStyleVariant) {
         let variants = self.model.shown_look_with_variants().variants;
         let name = variants
-            .unused_name(&new.based_on.style, NEW_NAME)
+            .unused_name(&new.parent.style, NEW_NAME)
             .style_variant
             .unwrap_or_default();
         self.naming = Some(Naming::NewStyleVariant(new, name));
@@ -235,7 +267,7 @@ impl<L: Link> Outputs<L> {
             Ok(edits) => self.send_settings(edits),
             Err(why) => self.problem = Some(why),
         }
-        self.edit_variant(StyleVariantName::named(&new.based_on.style, name));
+        self.edit_variant(StyleVariantName::named(&new.parent.style, name));
     }
 
     /// Returns whether a style variant can be renamed or deleted now.
@@ -269,105 +301,98 @@ impl<L: Link> Outputs<L> {
     }
 
     /// Chooses `choice` of the option `shown` in the style variant edited: none
-    /// to match what it is based on.
+    /// to have its parent's.
     ///
-    /// The style's default is written out, unless that is what saying nothing
-    /// means.
+    /// A choice that is the parent's is left to it.
     pub(crate) fn choose_option(&mut self, shown: &ShownOption, choice: Option<&str>) {
-        if choice == shown.own_choice() {
+        let is_so = match choice {
+            Some(choice) => choice == shown.option.chosen,
+            None => !shown.is_own,
+        };
+        if is_so {
             return;
         }
-        let is_unsaid = |choice: &str| shown.matched.is_none() && choice == shown.option.default;
         self.change_variant(StyleVariantChange::Option {
             name: shown.option.name.clone(),
             choice: choice
-                .filter(|choice| !is_unsaid(choice))
+                .and_then(|choice| shown.said_for(choice))
                 .map(str::to_owned),
         });
     }
 
-    /// Returns what the style variant edited can be based on, one it is based on
-    /// that is not there any more last.
-    pub(crate) fn bases_offered(&self) -> Vec<VariantOffered> {
+    /// Returns what can be the parent of the style variant edited, one that is
+    /// and cannot be last.
+    pub(crate) fn parents_offered(&self) -> Vec<Offered<StyleVariantName>> {
         let variants = self.model.shown_look_with_variants().variants;
         let edited = self.edited_variant();
-        let known: Vec<StyleVariantName> = variants.bases_for(&edited).collect();
+        let known: Vec<StyleVariantName> = variants.parents_for(&edited).collect();
         let other = self
-            .base_of_edited()
-            .filter(|base| !known.contains(base))
-            .map(|base| VariantOffered {
-                title: format!("{base}, which it cannot be"),
-                variant: Some(base),
+            .parent_of_edited()
+            .filter(|parent| !known.contains(parent))
+            .map(|parent| Offered {
+                title: format!("{}, which it cannot be", parent.title_in_style()),
+                value: parent,
             });
         known
             .into_iter()
-            .map(|base| VariantOffered {
-                title: base.to_string(),
-                variant: Some(base),
+            .map(|parent| Offered {
+                title: parent.title_in_style().to_owned(),
+                value: parent,
             })
             .chain(other)
             .collect()
     }
 
-    /// Returns what the style variant edited is based on; none for a built-in
-    /// one.
-    pub(crate) fn base_of_edited(&self) -> Option<StyleVariantName> {
+    /// Returns the parent of the style variant edited; none for a built-in one.
+    pub(crate) fn parent_of_edited(&self) -> Option<StyleVariantName> {
         self.model
             .shown_look_with_variants()
             .variants
-            .base_of(&self.edited_variant())
+            .parent_of(&self.edited_variant())
     }
 
     /// Returns the GTK themes vaht's own windows can be drawn in, of those
-    /// `installed`: matching is offered where there is something to match.
+    /// `installed`.
     ///
-    /// The desktop's first, then each theme; one the variant edited names that
+    /// The desktop's first, then each theme; the one the variant edited has that
     /// is not installed is offered too, as it is the choice.
-    pub(crate) fn dialog_themes_offered(&self, installed: &[String]) -> Vec<Option<DialogTheme>> {
-        let missing = self.dialog_theme_shown().filter(|theme| match theme {
-            DialogTheme::MatchSystem => false,
-            DialogTheme::Named(name) => !installed.iter().any(|known| **known == **name),
-        });
-        self.match_title()
-            .is_some()
-            .then_some(None)
-            .into_iter()
-            .chain([Some(DialogTheme::MatchSystem)])
+    pub(crate) fn dialog_themes_offered(&self, installed: &[String]) -> Vec<DialogTheme> {
+        let shown = self.dialog_theme_shown().theme;
+        let mut themes: Vec<DialogTheme> = std::iter::once(DialogTheme::MatchSystem)
             .chain(
                 installed
                     .iter()
-                    .map(|name| Some(DialogTheme::Named(name.as_str().into()))),
+                    .map(|name| DialogTheme::Named(name.as_str().into())),
             )
-            .chain(missing.map(Some))
-            .collect()
+            .collect();
+        if !themes.contains(&shown) {
+            themes.push(shown);
+        }
+        themes
     }
 
-    /// Returns the GTK theme the style variant edited has vaht's windows in;
-    /// none if it matches the one it is based on.
-    ///
-    /// Without one to match, it is the desktop's, unsaid.
-    pub(crate) fn dialog_theme_shown(&self) -> Option<DialogTheme> {
+    /// Returns the GTK theme the style variant edited has vaht's windows in.
+    pub(crate) fn dialog_theme_shown(&self) -> ShownTheme {
         let variants = self.model.shown_look_with_variants().variants;
-        let own = variants
-            .get(&self.edited_variant())
-            .and_then(|variant| variant.dialog_theme.clone());
-        if self.match_title().is_some() {
-            own
-        } else {
-            Some(own.unwrap_or_default())
+        let edited = self.edited_variant();
+        ShownTheme {
+            theme: variants.resolved(&edited).dialog_theme,
+            inherited: variants
+                .parent_of(&edited)
+                .map(|parent| variants.resolved(&parent).dialog_theme),
+            is_own: variants
+                .get(&edited)
+                .is_some_and(|variant| variant.dialog_theme.is_some()),
         }
     }
 
-    /// Returns what to call having what the style variant edited is based on
-    /// has; none where that is the style as it comes.
-    pub(crate) fn match_title(&self) -> Option<String> {
+    /// Returns whether the style variant edited says anything itself, which a
+    /// reset takes out.
+    pub(crate) fn can_reset_variant(&self) -> bool {
         let variants = self.model.shown_look_with_variants().variants;
-        Some(
-            variants
-                .matched_by(&self.edited_variant())?
-                .name
-                .match_title(),
-        )
+        variants.get(&self.edited_variant()).is_some_and(|variant| {
+            variant.dialog_theme.is_some() || !variant.style_options.is_empty()
+        })
     }
 
     /// Returns what vaht says of the options of the style variant edited, as it

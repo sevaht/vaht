@@ -1,7 +1,7 @@
-//! What the Style, Wallpaper and Interface tabs show around their two columns.
+//! What the Style, Wallpaper and Interface tabs show around their choices.
 //!
-//! Where a change goes, the workspace they are for, the head of each column,
-//! and every other scope with a choice of its own, to go to.
+//! Where a change goes, the workspace they are for, and every other scope with a
+//! choice of its own, to go to.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -10,7 +10,7 @@ use std::rc::Weak;
 use gtk::prelude::*;
 use vaht_ipc::{Scope, WorkspaceNumber};
 use vaht_settings_model::outputs::Part;
-use vaht_settings_model::outputs::scoped::{self, ColumnState};
+use vaht_settings_model::outputs::scoped;
 
 use super::{OutputsWindow, changed};
 use crate::outputs::link::VahtLink;
@@ -145,7 +145,7 @@ impl TargetNote {
     }
 }
 
-/// The list of workspaces the columns are for.
+/// The list of workspaces a tab is for.
 #[derive(Debug)]
 pub(super) struct WorkspaceRow {
     /// What holds it.
@@ -247,111 +247,6 @@ impl AlsoSet {
         }
         self.shown.replace(others);
     }
-}
-
-/// The head of a column: its scope's name, the box that gives it its own (or
-/// what the Default is for), and which it shows without its own.
-///
-/// Every column's head has the same rows, so the columns' controls line up.
-#[derive(Debug)]
-pub(super) struct ColumnHead {
-    /// The scope's name.
-    pub(super) name: gtk::Label,
-    /// Whether it has its own.
-    pub(super) own: gtk::CheckButton,
-    /// What the Default is for, in the place of the box.
-    pub(super) default_says: gtk::Label,
-    /// Which scope's it shows without its own.
-    pub(super) shows: gtk::Label,
-}
-
-impl ColumnHead {
-    /// Returns the head of a column, its box labeled `own_label`, which calls
-    /// `owned` with whether the scope is to have its own.
-    pub(super) fn new(own_label: &str, owned: impl Fn(bool) + 'static) -> Self {
-        let own = gtk::CheckButton::with_label(own_label);
-        own.connect_toggled(move |own| owned(own.is_active()));
-        // A line of its own height, empty or not, so the rows line up.
-        let shows = widgets::dim(" ");
-        Self {
-            name: widgets::strong(""),
-            own,
-            default_says: widgets::dim(DEFAULT_SAYS),
-            shows,
-        }
-    }
-
-    /// Puts it in `grid`, in `column`, from the top.
-    pub(super) fn place(&self, grid: &gtk::Grid, column: i32) {
-        grid.attach(&self.name, column, 0, 1, 1);
-        let own = row();
-        own.append(&self.own);
-        own.append(&self.default_says);
-        grid.attach(&own, column, 1, 1, 1);
-        grid.attach(&self.shows, column, 2, 1, 1);
-    }
-
-    /// Shows `scope`'s head, whose state is `state`.
-    pub(super) fn show(&self, scope: &Scope, state: &ColumnState) {
-        let name = scoped::scope_name(scope);
-        self.name.set_label(&name);
-        let is_default = *scope == Scope::default();
-        self.own.set_visible(!is_default);
-        self.default_says.set_visible(is_default);
-        let is_own = *state == ColumnState::Own;
-        self.own.set_active(is_own);
-        let shows = match state {
-            ColumnState::FallsBack(found) => format!("Shows {}.", scoped::scope_name(found)),
-            ColumnState::Own => " ".to_owned(),
-        };
-        self.shows.set_label(&shows);
-    }
-}
-
-/// Which of the two columns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Side {
-    /// Every output's.
-    Default,
-    /// The selected output's.
-    Output,
-}
-
-impl Side {
-    /// Both, in the order shown.
-    pub(super) const BOTH: [Self; 2] = [Self::Default, Self::Output];
-
-    /// Returns the scope of the column in `state`; none for the selected
-    /// output's while none is selected.
-    pub(super) fn scope(self, state: &Outputs<VahtLink>) -> Option<Scope> {
-        let columns = state.columns();
-        match self {
-            Self::Default => Some(columns.default),
-            Self::Output => columns.output,
-        }
-    }
-
-    /// Returns where the column is in a grid.
-    pub(super) const fn column(self) -> i32 {
-        match self {
-            Self::Default => 0,
-            Self::Output => 1,
-        }
-    }
-}
-
-/// Changes `window`'s state through `edit` of the scope of the column on
-/// `side`, if it is still open and the column has one.
-pub(super) fn changed_in(
-    window: &Weak<OutputsWindow>,
-    side: Side,
-    edit: impl FnOnce(&mut Outputs<VahtLink>, &Scope),
-) {
-    changed(window, |state| {
-        if let Some(scope) = side.scope(state) {
-            edit(state, &scope);
-        }
-    });
 }
 
 /// Returns a grid of two columns side by side, each as wide as the other.

@@ -55,7 +55,7 @@ use crate::window_manager::{
 )]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Settings {
-    /// The style: `styles/<name>.toml`; `default` when absent.
+    /// The style: `styles/<name>.toml`; `classic` when absent.
     #[schemars(extend("x-vaht-names" = "styles"))]
     pub(crate) style: Option<String>,
     /// The variant of the style, by its name in `style_variants`; the style as
@@ -70,7 +70,7 @@ pub(crate) struct Settings {
     pub(crate) outputs: BTreeMap<String, OutputLook>,
     /// The style variants: choices of a style's options, and the GTK theme of
     /// vaht's windows, under a name; by style, then by name:
-    /// `[style_variants.default."red tint"]`.
+    /// `[style_variants.classic."red tint"]`.
     ///
     /// These settings and the output profiles say which is shown where. The
     /// Output settings window edits them.

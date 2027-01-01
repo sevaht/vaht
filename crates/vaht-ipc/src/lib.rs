@@ -68,7 +68,7 @@ pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};
 pub use style_files::{NotAStyleFileName, StyleFileDescription, StyleFileEdit, StyleFileName};
 pub use style_variant::{
     ResolvedStyleVariant, StyleVariant, StyleVariantEdit, StyleVariantName, StyleVariantNameError,
-    StyleVariantProblem, StyleVariants,
+    StyleVariantProblem, StyleVariantTitles, StyleVariants,
 };
 pub use targets::{Target, WaitUntil, WindowMatch};
 #[doc(inline)]

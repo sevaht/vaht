@@ -1,5 +1,5 @@
-//! The Wallpaper tab: what it changes, in the Default column and the
-//! selected output's, and where the change goes.
+//! The Wallpaper tab: which outputs have a wallpaper of their own, the one
+//! edited, and where a change goes.
 
 use vaht_ipc::{GradientDirection, WallpaperFit};
 
@@ -25,18 +25,26 @@ fn the_tab_says_where_a_change_goes() {
         state.target(Part::Wallpaper),
         Target::Shared("office".to_owned())
     );
-    let columns = state.columns();
-    assert_eq!(columns.default, everywhere());
-    assert_eq!(columns.output, Some(on_output("HDMI-A-1")));
+    let listed = state.listed_scopes(&state.model().shown_wallpapers());
+    assert_eq!(
+        listed.scopes(),
+        [everywhere(), on_output("HDMI-A-1"), on_output("DP-2")]
+    );
 }
 
 #[test]
 fn an_output_is_given_a_wallpaper_of_its_own_copying_the_shown() {
     let (mut state, link) = window_on_tab(&json!({ "image": "sky.png", "fit": "tile" }));
-    act(&mut state, |state| state.select_output("DP-2"));
+    let own = on_output("DP-2");
+    assert_eq!(state.wallpaper_source(&own), WallpaperSource::Wider);
+    assert_eq!(state.edited_wallpaper(), everywhere());
+    assert_eq!(state.uses_of_wallpaper(), ["Default", "HDMI-A-1", "DP-2"]);
     act(&mut state, |state| {
-        state.set_wallpaper_own(&on_output("DP-2"), true);
+        state.choose_wallpaper_source(&own, WallpaperSource::Own);
     });
+    assert_eq!(state.wallpaper_source(&own), WallpaperSource::Own);
+    assert_eq!(state.edited_wallpaper(), own, "its own is edited next");
+    assert_eq!(state.uses_of_wallpaper(), ["DP-2"]);
     assert_eq!(
         edits_sent(&link),
         [set(
@@ -51,12 +59,12 @@ fn an_output_is_given_a_wallpaper_of_its_own_copying_the_shown() {
 }
 
 #[test]
-fn unticking_an_outputs_own_wallpaper_takes_it_away() {
+fn an_output_made_as_the_default_has_its_own_wallpaper_taken_away() {
     let (mut state, link) = window_on_tab(&json!({
         "outputs": { "DP-2": { "background": { "solid": "#102030" } } },
     }));
     act(&mut state, |state| {
-        state.set_wallpaper_own(&on_output("DP-2"), false);
+        state.choose_wallpaper_source(&on_output("DP-2"), WallpaperSource::Wider);
     });
     assert_eq!(
         edits_sent(&link),
@@ -86,9 +94,12 @@ fn a_workspace_is_chosen_from_the_list_and_given_its_own_wallpaper() {
     act(&mut state, |state| {
         state.choose_workspace(Some(workspace(2)));
     });
-    let default = state.columns().default;
+    let listed = state.listed_scopes(&state.model().shown_wallpapers());
+    let default = listed.scopes()[0].clone();
     assert_eq!(default.workspace, Some(workspace(2)));
-    act(&mut state, |state| state.set_wallpaper_own(&default, true));
+    act(&mut state, |state| {
+        state.choose_wallpaper_source(&default, WallpaperSource::Own);
+    });
     let sent = edits_sent(&link);
     let [ConfigEdit::Set { path, .. }] = sent.as_slice() else {
         panic!("one edit: {sent:?}");
@@ -176,7 +187,7 @@ fn clearing_the_image_takes_it_away() {
 #[test]
 fn an_image_not_there_is_said_to_be_missing() {
     let (state, _link) = window_on_tab(&json!({ "image": "sky.png" }));
-    let (_, shown) = state.wallpaper_column(&everywhere());
+    let shown = state.wallpaper_of(&everywhere());
     assert!(state.is_image_missing(&shown), "/nonexistent/sky.png");
 }
 
@@ -241,18 +252,38 @@ fn other_scopes_with_their_own_are_listed_and_choosing_one_shows_it() {
         "outputs": { "DP-2": { "workspaces": { "2": { "image": "games.png" } } } },
     }));
     let wallpapers = state.model().shown_wallpapers();
-    let others = state.columns().also_set(&wallpapers);
+    let others = state.listed_scopes(&wallpapers).also_set(&wallpapers);
     let dp_on_2 = Scope {
         output: Some("DP-2".to_owned()),
         workspace: Some(workspace(2)),
     };
     assert_eq!(others, std::slice::from_ref(&dp_on_2));
     act(&mut state, |state| state.show_scope(&dp_on_2));
-    assert_eq!(state.columns().output, Some(dp_on_2.clone()));
+    assert_eq!(state.edited_wallpaper(), dp_on_2);
     let wallpapers = state.model().shown_wallpapers();
-    assert_eq!(state.columns().also_set(&wallpapers), []);
-    let (_, shown) = state.wallpaper_column(&dp_on_2);
+    assert_eq!(state.listed_scopes(&wallpapers).also_set(&wallpapers), []);
+    let shown = state.wallpaper_of(&dp_on_2);
     assert_eq!(shown.image.as_deref(), Some("games.png"));
+}
+
+#[test]
+fn a_line_says_what_its_wallpaper_is_and_edits_it() {
+    let (mut state, _link) = window_on_tab(&json!({
+        "background": { "solid": "#203040" },
+        "outputs": { "DP-2": { "image": "/pictures/sea.png" } },
+    }));
+    let own = on_output("DP-2");
+    assert_eq!(state.wallpaper_title(&everywhere()), "#203040");
+    assert_eq!(state.wallpaper_title(&own), "sea.png");
+    act(&mut state, |state| state.edit_wallpaper_of(&own));
+    assert_eq!(state.output(), Some("DP-2"));
+    assert_eq!(state.edited_wallpaper(), own);
+    act(&mut state, |state| state.edit_wallpaper_of(&everywhere()));
+    assert_eq!(state.edited_wallpaper(), everywhere());
+    // Selecting an output edits what that shows again.
+    act(&mut state, |state| state.select_output("HDMI-A-1"));
+    act(&mut state, |state| state.select_output("DP-2"));
+    assert_eq!(state.edited_wallpaper(), own);
 }
 
 #[test]

@@ -38,6 +38,7 @@ mod interface_tab;
 mod layout_tab;
 mod profile_tab;
 mod prompts;
+mod scope_list;
 mod scoped;
 mod style_options;
 mod style_tab;

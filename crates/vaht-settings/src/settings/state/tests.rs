@@ -344,13 +344,13 @@ fn a_setting_that_names_a_style_chooses_from_the_styles_there_are() {
         value: json!({ "menu_style": null }),
         defaults: json!({ "menu_style": null }),
         changed: Vec::new(),
-        styles: vec!["default".to_owned(), "nord".to_owned()],
+        styles: vec!["classic".to_owned(), "nord".to_owned()],
         problems: Vec::new(),
     });
     let mut state = Settings::new(link, Notifications::default());
     state.take_updates();
     let style = setting(&state, "menu_style");
-    assert_eq!(state.names_for(&style), ["default", "nord"]);
+    assert_eq!(state.names_for(&style), ["classic", "nord"]);
 }
 
 #[test]

@@ -1,24 +1,22 @@
 //! The Wallpaper tab.
 //!
-//! It has where a change goes, the workspace chosen, and side by side the
-//! Default wallpaper and the selected output's. Each shows what can be set of
-//! it, or what it shows without its own.
+//! It has where a change goes, the workspace chosen, and which outputs have a
+//! wallpaper of their own. Below them one of the wallpapers is edited.
 
 use std::rc::{Rc, Weak};
 
 use gtk::gio;
 use gtk::prelude::*;
 use vaht_ipc::Scoped as _;
-use vaht_ipc::{Background, Color, GradientDirection, WallpaperFit};
+use vaht_ipc::{Background, Color, GradientDirection, Scope, WallpaperFit};
 use vaht_settings_model::outputs::Part;
-use vaht_settings_model::outputs::scoped::ColumnState;
+use vaht_settings_model::outputs::scoped::scope_name;
 
-use super::OutputsWindow;
-use super::scoped::{
-    AlsoSet, ColumnHead, Side, TargetNote, WorkspaceRow, changed_in, columns_grid,
-};
+use super::scope_list::{ScopeLine, ScopeList};
+use super::scoped::{AlsoSet, TargetNote, WorkspaceRow};
+use super::{OutputsWindow, changed};
 use crate::outputs::link::VahtLink;
-use crate::outputs::state::Outputs;
+use crate::outputs::state::{Outputs, WallpaperSource};
 use crate::widgets::{self, Choice, ChoiceList, column, labeled, labeled_by, row};
 
 /// The ways an image fills an output, with what the tab calls each.
@@ -56,23 +54,25 @@ pub(super) struct WallpaperTab {
     root: gtk::Box,
     /// Where a change goes.
     target: TargetNote,
-    /// The workspace the columns are for.
+    /// The workspace the list is for.
     workspace: WorkspaceRow,
-    /// The Default's column, and the selected output's.
-    columns: [WallpaperColumn; 2],
-    /// The other scopes with their own.
+    /// Where each output has its wallpaper from.
+    shown: ScopeList<WallpaperSource>,
+    /// The scopes not listed with their own.
     also_set: AlsoSet,
+    /// Edits a wallpaper.
+    editor: WallpaperEditor,
 }
 
-/// One scope's wallpaper.
+/// The part of the tab that edits a wallpaper.
 #[derive(Debug)]
-struct WallpaperColumn {
-    /// Which column.
-    side: Side,
-    /// Its head.
-    head: ColumnHead,
-    /// What can be changed of its own wallpaper.
-    controls: gtk::Box,
+struct WallpaperEditor {
+    /// What holds it.
+    root: gtk::Box,
+    /// Whose wallpaper it is.
+    owner: gtk::Label,
+    /// What shows it.
+    uses: gtk::Label,
     /// Whether the background is one color.
     solid: gtk::CheckButton,
     /// Whether it is a gradient.
@@ -114,19 +114,26 @@ impl WallpaperTab {
         let root = column();
         let target = TargetNote::new(window, Part::Wallpaper);
         let workspace = WorkspaceRow::new(window);
-        let grid = columns_grid();
-        let columns = Side::BOTH.map(|side| WallpaperColumn::new(window, side, &grid));
+        let shown = ScopeList::new(
+            window,
+            "wallpaper",
+            Outputs::choose_wallpaper_source,
+            Outputs::edit_wallpaper_of,
+        );
         let also_set = AlsoSet::new(window);
+        let editor = WallpaperEditor::new(window);
         root.append(target.widget());
         root.append(workspace.widget());
-        root.append(&grid);
+        root.append(shown.widget());
         root.append(also_set.widget());
+        root.append(&editor.root);
         Self {
             root,
             target,
             workspace,
-            columns,
+            shown,
             also_set,
+            editor,
         }
     }
 
@@ -141,24 +148,36 @@ impl WallpaperTab {
         let wallpapers = state.model().shown_wallpapers();
         self.workspace
             .show(state, &wallpapers.workspaces_with_own());
-        for column in &self.columns {
-            column.show(state);
-        }
-        self.also_set.show(state.columns().also_set(&wallpapers));
+        let listed = state.listed_scopes(&wallpapers);
+        let lines = listed
+            .scopes()
+            .iter()
+            .map(|scope| ScopeLine {
+                scope: scope.clone(),
+                title: state.listed_title(scope),
+                choices: state
+                    .wallpaper_sources(scope)
+                    .into_iter()
+                    .map(|offered| Choice::of(offered.value, offered.title))
+                    .collect(),
+                chosen: state.wallpaper_source(scope),
+                says: Some(state.wallpaper_title(scope)),
+            })
+            .collect();
+        self.shown.show(lines);
+        self.also_set.show(listed.also_set(&wallpapers));
+        self.editor.show(state);
     }
 }
 
-impl WallpaperColumn {
-    /// Returns the column on `side` of `window`, placed in `grid`.
-    fn new(window: &Weak<OutputsWindow>, side: Side, grid: &gtk::Grid) -> Self {
-        let weak = Weak::clone(window);
-        let head = ColumnHead::new("Own wallpaper", move |is_own| {
-            changed_in(&weak, side, |state, scope| {
-                state.set_wallpaper_own(scope, is_own);
-            });
-        });
-        head.place(grid, side.column());
+impl WallpaperEditor {
+    /// Returns that of `window`.
+    fn new(window: &Weak<OutputsWindow>) -> Self {
         let controls = column();
+        let owner = widgets::label("");
+        controls.append(&widgets::section_titled(&owner));
+        let uses = widgets::dim("");
+        controls.append(&uses);
         let kinds = row();
         let kind = widgets::label("Background:");
         let solid = gtk::CheckButton::with_label("Solid");
@@ -167,7 +186,7 @@ impl WallpaperColumn {
         let weak = Weak::clone(window);
         gradient.connect_toggled(move |gradient| {
             let is_gradient = gradient.is_active();
-            changed_in(&weak, side, |state, scope| {
+            changed_edited(&weak, |state, scope| {
                 state.set_gradient(scope, is_gradient);
             });
         });
@@ -175,15 +194,14 @@ impl WallpaperColumn {
         kinds.append(&solid);
         kinds.append(&gradient);
         controls.append(&kinds);
-        let first = ColorField::new(window, side, End::First);
-        let last = ColorField::new(window, side, End::Last);
+        let first = ColorField::new(window, End::First);
+        let last = ColorField::new(window, End::Last);
         controls.append(&first.root);
         controls.append(&last.root);
         let weak = Weak::clone(window);
         let direction = ChoiceList::new(move |direction| {
-            changed_in(&weak, side, |state, scope| {
-                if let Background::Gradient { from, to, .. } =
-                    state.wallpaper_column(scope).1.background
+            changed_edited(&weak, |state, scope| {
+                if let Background::Gradient { from, to, .. } = state.wallpaper_of(scope).background
                 {
                     state.set_background(
                         scope,
@@ -198,19 +216,18 @@ impl WallpaperColumn {
         });
         let direction_row = labeled("Direction", direction.widget());
         controls.append(&direction_row);
-        let (image, clear) = Self::image_rows(window, side, &controls);
+        let (image, clear) = Self::image_rows(window, &controls);
         let missing = widgets::problem("There is no such file.");
         controls.append(&missing);
         let weak = Weak::clone(window);
         let fit = ChoiceList::new(move |fit| {
-            changed_in(&weak, side, |state, scope| state.set_fit(scope, fit));
+            changed_edited(&weak, |state, scope| state.set_fit(scope, fit));
         });
         controls.append(&labeled("Fit:", fit.widget()));
-        grid.attach(&controls, side.column(), 3, 1, 1);
         Self {
-            side,
-            head,
-            controls,
+            root: controls,
+            owner,
+            uses,
             solid,
             gradient,
             first,
@@ -226,19 +243,15 @@ impl WallpaperColumn {
 
     /// Adds to `controls` the field of the image's path, and the buttons that
     /// browse for one and take it away; returns the field and Clear.
-    fn image_rows(
-        window: &Weak<OutputsWindow>,
-        side: Side,
-        controls: &gtk::Box,
-    ) -> (gtk::Entry, gtk::Button) {
+    fn image_rows(window: &Weak<OutputsWindow>, controls: &gtk::Box) -> (gtk::Entry, gtk::Button) {
         let name = widgets::label("Image:");
         let image = widgets::entry("", PATH_CHARACTERS);
         image.set_hexpand(true);
         labeled_by(&image, &name);
-        widgets::name(&image, &format!("wallpaper-image-{}", side.column()));
+        widgets::name(&image, "wallpaper-image");
         let weak = Weak::clone(window);
         widgets::on_entered(&image, move |typed| {
-            changed_in(&weak, side, |state, scope| state.type_image(scope, &typed));
+            changed_edited(&weak, |state, scope| state.type_image(scope, &typed));
         });
         controls.append(&name);
         controls.append(&image);
@@ -247,13 +260,13 @@ impl WallpaperColumn {
         let weak = Weak::clone(window);
         browse.connect_clicked(move |_| {
             if let Some(window) = weak.upgrade() {
-                browse_for(&window, side);
+                browse_for(&window);
             }
         });
         let clear = gtk::Button::with_label("Clear");
         let weak = Weak::clone(window);
         clear.connect_clicked(move |_| {
-            changed_in(&weak, side, Outputs::clear_image);
+            changed_edited(&weak, Outputs::clear_image);
         });
         buttons.append(&browse);
         buttons.append(&clear);
@@ -261,20 +274,19 @@ impl WallpaperColumn {
         (image, clear)
     }
 
-    /// Shows the wallpaper of the column's scope in `state`; nothing while
-    /// it has none.
+    /// Shows the wallpaper `state` edits.
     fn show(&self, state: &Outputs<VahtLink>) {
-        let Some(scope) = self.side.scope(state) else {
-            self.head.name.set_visible(false);
-            self.controls.set_visible(false);
-            return;
+        let scope = state.edited_wallpaper();
+        let shown = state.wallpaper_of(&scope);
+        self.owner
+            .set_label(&format!("Wallpaper of {}", scope_name(&scope)));
+        let uses = state.uses_of_wallpaper();
+        let said = if uses.is_empty() {
+            "No output here shows it.".to_owned()
+        } else {
+            format!("Shown by {}.", uses.join(", "))
         };
-        self.head.name.set_visible(true);
-        self.controls.set_visible(true);
-        let (column_state, shown) = state.wallpaper_column(&scope);
-        self.head.show(&scope, &column_state);
-        self.controls
-            .set_sensitive(column_state == ColumnState::Own);
+        self.uses.set_label(&said);
         let (first, last, direction) = match shown.background {
             Background::Solid(color) => (color, None, None),
             Background::Gradient {
@@ -354,9 +366,8 @@ impl End {
 }
 
 impl ColorField {
-    /// Returns the field of the `end` color of `side`'s background, in
-    /// `window`.
-    fn new(window: &Weak<OutputsWindow>, side: Side, end: End) -> Self {
+    /// Returns the field of the `end` color of the background, in `window`.
+    fn new(window: &Weak<OutputsWindow>, end: End) -> Self {
         let root = row();
         let name = widgets::label("");
         let button = gtk::ColorDialogButton::new(Some(
@@ -365,18 +376,15 @@ impl ColorField {
         labeled_by(&button, &name);
         let weak = Weak::clone(window);
         button.connect_rgba_notify(move |button| {
-            recolor(&weak, side, end, widgets::opaque_color_of(&button.rgba()));
+            recolor(&weak, end, widgets::opaque_color_of(&button.rgba()));
         });
         let field = widgets::entry("", COLOR_CHARACTERS);
         labeled_by(&field, &name);
-        widgets::name(
-            &field,
-            &format!("wallpaper-color-{}-{end:?}", side.column()),
-        );
+        widgets::name(&field, &format!("wallpaper-color-{end:?}"));
         let weak = Weak::clone(window);
         widgets::on_entered(&field, move |typed| {
             if let Ok(color) = typed.trim().parse::<Color>() {
-                recolor(&weak, side, end, color);
+                recolor(&weak, end, color);
             }
         });
         root.append(&name);
@@ -401,18 +409,26 @@ impl ColorField {
     }
 }
 
-/// Makes the `end` color of the background of `side`'s scope `color`, in
-/// `window`.
-fn recolor(window: &Weak<OutputsWindow>, side: Side, end: End, color: Color) {
-    changed_in(window, side, |state, scope| {
-        let background = state.wallpaper_column(scope).1.background;
+/// Makes the `end` color of the background edited in `window` `color`.
+fn recolor(window: &Weak<OutputsWindow>, end: End, color: Color) {
+    changed_edited(window, |state, scope| {
+        let background = state.wallpaper_of(scope).background;
         state.set_background(scope, end.recolored(background, color));
     });
 }
 
-/// Opens a file dialog over `window` to choose the image of `side`'s
-/// wallpaper.
-fn browse_for(window: &Rc<OutputsWindow>, side: Side) {
+/// Changes `window`'s state through `edit` of the scope whose wallpaper is
+/// edited, if it is still open.
+fn changed_edited(window: &Weak<OutputsWindow>, edit: impl FnOnce(&mut Outputs<VahtLink>, &Scope)) {
+    changed(window, |state| {
+        let scope = state.edited_wallpaper();
+        edit(state, &scope);
+    });
+}
+
+/// Opens a file dialog over `window` to choose the image of the wallpaper
+/// edited.
+fn browse_for(window: &Rc<OutputsWindow>) {
     let images = gtk::FileFilter::new();
     images.set_name(Some("Images"));
     for kind in IMAGE_TYPES {
@@ -434,7 +450,7 @@ fn browse_for(window: &Rc<OutputsWindow>, side: Side) {
             let Some(path) = picked.ok().and_then(|file| file.path()) else {
                 return;
             };
-            changed_in(&weak, side, |state, scope| state.pick_image(scope, &path));
+            changed_edited(&weak, |state, scope| state.pick_image(scope, &path));
         },
     );
 }

@@ -172,7 +172,7 @@ mod tests {
     #[rstest]
     #[case::one_word(&["workspace 2"], "\"workspace 2\"")]
     #[case::words(&["set-title", "my notes"], "\"set-title my notes\"")]
-    #[case::variant(&["set-style", "--style-variant", "red tint", "default"], r#""set-style --style-variant \"red tint\" default""#)]
+    #[case::variant(&["set-style", "--style-variant", "red tint", "classic"], r#""set-style --style-variant \"red tint\" classic""#)]
     #[case::program_words(&["exec", "kitty", "--title", "my notes"], "\"exec kitty --title 'my notes'\"")]
     #[case::program_line(&["exec", "kitty --title notes"], "\"exec kitty --title notes\"")]
     #[case::quote(&["exec", "echo", "it's"], r#""exec echo 'it'\\''s'""#)]

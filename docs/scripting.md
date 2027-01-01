@@ -239,7 +239,7 @@ style_variant = "blue"
 [outputs.right]
 style_variant = "orange"
 
-[style_variants.default]
+[style_variants.classic]
 blue = { style_options = { palette = "blue" } }
 orange = { style_options = { palette = "orange" } }
 ```
@@ -341,14 +341,14 @@ it.
 
 ```sh
 vaht style options
-vaht config set style_variants.default.main.style_options.font "Adwaita Sans"
-vaht run set-style --style-variant main default
-vaht config set 'style_variants.default."red tint".based_on' main
-vaht config set 'style_variants.default."red tint".style_options.palette' crimson
-vaht run set-style --output DP-2 --style-variant "red tint" default
+vaht config set style_variants.classic.main.style_options.font "Adwaita Sans"
+vaht run set-style --style-variant main classic
+vaht config set 'style_variants.classic."red tint".parent' main
+vaht config set 'style_variants.classic."red tint".style_options.palette' crimson
+vaht run set-style --output DP-2 --style-variant "red tint" classic
 vaht run set-style --output DP-2 --match-wider
-vaht style rename-variant default "red tint" crimson
-vaht style export default > mine.toml
+vaht style rename-variant classic "red tint" crimson
+vaht style export classic > mine.toml
 vaht style put mine mine.toml
 vaht config set style mine
 vaht style preview frame.png mine --option palette=blue --size 480x300
@@ -360,7 +360,7 @@ so is a style variant renamed or removed.
 
 A style variant is a style with choices of its options, under a name. Variants
 are what every output, one output, a workspace or a profile shows; each style as
-it comes is one too. One based on another says only what differs.
+it comes is one too. One with a parent says only what differs from it.
 
 ## Without the command
 

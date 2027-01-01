@@ -262,10 +262,10 @@ fn opening_a_menu_from_the_desktop_lets_go_of_the_focus_as_a_click_there_does() 
 }
 
 /// Settings that show a variant of the default style.
-const WITH_VARIANT: &str = "style_variant = \"mine\"\n[style_variants.default.mine]\n";
+const WITH_VARIANT: &str = "style_variant = \"mine\"\n[style_variants.classic.mine]\n";
 
 /// An option of that variant.
-const SHADING: &str = "style_variants.default.mine.style_options.shading";
+const SHADING: &str = "style_variants.classic.mine.style_options.shading";
 
 #[test]
 fn a_style_option_changed_from_the_menu_leaves_the_windows_unfocused_while_it_stays_up() {

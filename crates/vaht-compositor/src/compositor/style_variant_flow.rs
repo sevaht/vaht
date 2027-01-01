@@ -20,7 +20,7 @@ enum StyleVariantUse {
         /// The scope it is for.
         scope: Scope,
     },
-    /// Another variant, which is based on it.
+    /// Another variant, whose parent it is.
     Variant(StyleVariantName),
 }
 
@@ -38,7 +38,7 @@ impl StyleVariantUse {
             Self::Profile { profile, scope } => {
                 format!("{} in the profile \"{profile}\" shows it", place(scope))
             }
-            Self::Variant(variant) => format!("{variant} is based on it"),
+            Self::Variant(variant) => format!("it is the parent of {variant}"),
         }
     }
 
@@ -58,8 +58,8 @@ impl StyleVariantUse {
                     .collect();
                 ConfigPath::from_parts(parts).expect("each part has a name")
             }
-            Self::Variant(variant) => StyleVariants::key_of(variant, &["based_on"])
-                .expect("one based on another is not built in"),
+            Self::Variant(variant) => StyleVariants::key_of(variant, &["parent"])
+                .expect("one with a parent is not built in"),
         }
     }
 
@@ -151,7 +151,8 @@ impl Compositor {
             .map_err(|error| error.to_string())
     }
 
-    /// Takes the variant `name` out of the settings, if nothing shows it or is based on it.
+    /// Takes the variant `name` out of the settings, if nothing shows it and it is
+    /// no other's parent.
     fn remove_style_variant(&self, name: &StyleVariantName) -> Result<(), String> {
         let key = self.key_of_style_variant(name)?;
         let uses: Vec<String> = self
@@ -182,7 +183,7 @@ impl Compositor {
     }
 
     /// Returns what names the variant `name`: the settings' own look, each
-    /// output profile's, and the variants based on it.
+    /// output profile's, and the variants whose parent it is.
     fn uses_of_style_variant(&self, name: &StyleVariantName) -> Vec<StyleVariantUse> {
         let scopes_in = |look: &Look| {
             LookWithVariants {
@@ -198,12 +199,12 @@ impl Compositor {
                 scope,
             })
         });
-        let based_on = self.config.settings.style_variants.based_on(name);
+        let children = self.config.settings.style_variants.children_of(name);
         scopes_in(&self.general_look())
             .into_iter()
             .map(StyleVariantUse::Settings)
             .chain(of_profiles)
-            .chain(based_on.into_iter().map(StyleVariantUse::Variant))
+            .chain(children.into_iter().map(StyleVariantUse::Variant))
             .collect()
     }
 }

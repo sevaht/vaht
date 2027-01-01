@@ -394,15 +394,15 @@ fn an_output_can_be_given_a_look_of_its_own_in_place_and_it_can_be_saved() {
 }
 
 #[test]
-fn a_font_chosen_in_a_variant_shows_in_the_one_based_on_it_until_that_has_its_own() {
+fn a_font_chosen_in_a_variant_shows_in_its_child_until_that_has_its_own() {
     let vaht = HeadlessVaht::start_with_outputs(
         Path::new(EXECUTABLE),
         "800x600,800x600",
         &[(
             "settings.toml",
             b"style_variant = \"main\"\n[outputs.HEADLESS-2]\nstyle_variant = \"soft\"\n\
-              [style_variants.default.main]\n\
-              [style_variants.default.soft]\nbased_on = \"main\"\n\
+              [style_variants.classic.main]\n\
+              [style_variants.classic.soft]\nparent = \"main\"\n\
               style_options = { shading = \"soft\" }\n",
         )],
     );
@@ -415,11 +415,11 @@ fn a_font_chosen_in_a_variant_shows_in_the_one_based_on_it_until_that_has_its_ow
             .to_owned()
     };
     let own = ["--output", "HEADLESS-2"];
-    let main = "style_variants.default.main.style_options.font";
+    let main = "style_variants.classic.main.style_options.font";
     run(&vaht, &["set-setting", main, "\"Serif\""]);
     assert_eq!(font_of(&[]), "\"Serif\"");
     assert_eq!(font_of(&own), "\"Serif\"");
-    let key = "style_variants.default.soft.style_options.font";
+    let key = "style_variants.classic.soft.style_options.font";
     run(&vaht, &["set-setting", key, "\"Monospace\""]);
     assert_eq!(font_of(&own), "\"Monospace\"", "its own");
     assert_eq!(font_of(&[]), "\"Serif\"");
@@ -586,7 +586,7 @@ fn a_profiles_style_lasts_while_it_is_in_use_and_is_never_saved_into_the_setting
         |client: &mut TestClient| titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     run(&vaht, &["apply-profile", "styled"]);
     assert_eq!(titlebar(&mut client), ([0, 255, 255], 20));
-    run(&vaht, &["set-style", "default"]);
+    run(&vaht, &["set-style", "classic"]);
     run(&vaht, &["save-settings"]);
     let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("the settings");
@@ -627,7 +627,7 @@ fn set_style_can_name_the_output_it_is_for() {
 #[track_caller]
 fn assert_shows(vaht: &HeadlessVaht, connector: &str, options: &[&str]) {
     let options = options.iter().flat_map(|&option| ["--option", option]);
-    let wanted: Vec<&str> = ["style", "show", "default"]
+    let wanted: Vec<&str> = ["style", "show", "classic"]
         .into_iter()
         .chain(options)
         .collect();
@@ -640,21 +640,21 @@ fn assert_shows(vaht: &HeadlessVaht, connector: &str, options: &[&str]) {
 
 /// Two variants of the default style, `night` and `red tint`.
 const VARIANTS: &str = "\
-    [style_variants.default.\"night\"]\nstyle_options = { shading = \"soft\" }\n\
-    [style_variants.default.\"red tint\"]\nstyle_options = { font = \"Serif\" }\n";
+    [style_variants.classic.\"night\"]\nstyle_options = { shading = \"soft\" }\n\
+    [style_variants.classic.\"red tint\"]\nstyle_options = { font = \"Serif\" }\n";
 
-/// A third, `tall`, based on `red tint`.
-const BASED_ON_RED: &str = "[style_variants.default.tall]\nbased_on = \"red tint\"\n\
+/// A third, `tall`, whose parent is `red tint`.
+const CHILD_OF_RED: &str = "[style_variants.classic.tall]\nparent = \"red tint\"\n\
                             style_options = { menu_size = \"large\" }\n";
 
 #[test]
-fn outputs_show_the_variants_assigned_and_follow_a_change_of_what_those_are_based_on() {
+fn outputs_show_the_variants_assigned_and_follow_a_change_of_their_parents() {
     let settings = format!(
         "style_variant = \"red tint\"\n\
          [outputs.HEADLESS-2]\nstyle_variant = \"night\"\n\
          [outputs.HEADLESS-3]\nstyle_variant = \"late\"\n\
          [outputs.UNPLUGGED-1]\nstyle_variant = \"night\"\n{VARIANTS}\
-         [style_variants.default.late]\nbased_on = \"night\"\n\
+         [style_variants.classic.late]\nparent = \"night\"\n\
          style_options = {{ menu_size = \"large\" }}\n"
     );
     let vaht = HeadlessVaht::start_with_outputs(
@@ -667,7 +667,7 @@ fn outputs_show_the_variants_assigned_and_follow_a_change_of_what_those_are_base
     }
     assert_shows(&vaht, "HEADLESS-2", &["shading=soft"]);
     assert_shows(&vaht, "HEADLESS-3", &["shading=soft", "menu_size=large"]);
-    let outline = "style_variants.default.night.style_options.outline";
+    let outline = "style_variants.classic.night.style_options.outline";
     run(&vaht, &["set-setting", outline, "\"off\""]);
     let night = ["shading=soft", "outline=off"];
     assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
@@ -697,7 +697,7 @@ fn set_style_assigns_an_output_a_variant_and_matches_the_default_again() {
     let on_output = ["set-style", "--output", "HEADLESS-1"];
     run(
         &vaht,
-        &[&on_output[..], &["--style-variant", "red tint", "default"]].concat(),
+        &[&on_output[..], &["--style-variant", "red tint", "classic"]].concat(),
     );
     assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
     run(&vaht, &[&on_output[..], &["--match-wider"]].concat());
@@ -716,13 +716,13 @@ fn a_renamed_variant_is_renamed_wherever_it_is_named() {
         &[
             (
                 "settings.toml",
-                &format!("style_variant = \"red tint\"\n{VARIANTS}{BASED_ON_RED}"),
+                &format!("style_variant = \"red tint\"\n{VARIANTS}{CHILD_OF_RED}"),
             ),
             ("outputs.toml", PROFILE_WITH_VARIANT),
         ],
     );
     run(&vaht, &["apply-profile", "tv"]);
-    let rename = ["style", "rename-variant", "default", "red tint", "serif"];
+    let rename = ["style", "rename-variant", "classic", "red tint", "serif"];
     done(&vaht, &rename);
     assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
     for file in ["settings.toml", "outputs.toml"] {
@@ -736,11 +736,11 @@ fn a_renamed_variant_is_renamed_wherever_it_is_named() {
     }
     let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("the file is there");
-    assert!(settings.contains("based_on = \"serif\""), "{settings}");
+    assert!(settings.contains("parent = \"serif\""), "{settings}");
     let on_output = ["set-style", "--output", "HEADLESS-1"];
     run(
         &vaht,
-        &[&on_output[..], &["--style-variant", "tall", "default"]].concat(),
+        &[&on_output[..], &["--style-variant", "tall", "classic"]].concat(),
     );
     assert_shows(&vaht, "HEADLESS-1", &["font=Serif", "menu_size=large"]);
 }
@@ -769,7 +769,7 @@ fn a_rename_cut_short_leaves_every_name_that_of_a_variant_there_is() {
     set_mode(0o500);
     let why = refused(
         &vaht,
-        &["style", "rename-variant", "default", "red tint", "serif"],
+        &["style", "rename-variant", "classic", "red tint", "serif"],
     );
     set_mode(0o700);
     assert!(why.contains("outputs.toml"), "{why}");
@@ -779,7 +779,7 @@ fn a_rename_cut_short_leaves_every_name_that_of_a_variant_there_is() {
     assert_shows(&vaht, "HEADLESS-1", &["font=Serif"]);
     let files = print(&vaht, &["config", "files"]);
     assert!(
-        files.contains("default (red tint)") && files.contains("default (serif)"),
+        files.contains("classic (red tint)") && files.contains("classic (serif)"),
         "{files}"
     );
 }
@@ -793,9 +793,9 @@ fn a_variant_is_removed_only_once_nothing_uses_it() {
             ("outputs.toml", PROFILE_WITH_VARIANT),
         ],
     );
-    let why = refused(&vaht, &["style", "remove-variant", "default", "red tint"]);
+    let why = refused(&vaht, &["style", "remove-variant", "classic", "red tint"]);
     assert!(why.contains("the profile \"tv\""), "{why}");
-    done(&vaht, &["style", "remove-variant", "default", "night"]);
+    done(&vaht, &["style", "remove-variant", "classic", "night"]);
     let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("the settings");
     assert!(
@@ -805,16 +805,16 @@ fn a_variant_is_removed_only_once_nothing_uses_it() {
 }
 
 #[test]
-fn a_variant_others_are_based_on_is_not_removed_nor_based_on_them() {
+fn a_parent_is_not_removed_nor_given_its_child_as_its_parent() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
-        &[("settings.toml", &format!("{VARIANTS}{BASED_ON_RED}"))],
+        &[("settings.toml", &format!("{VARIANTS}{CHILD_OF_RED}"))],
     );
-    let why = refused(&vaht, &["style", "remove-variant", "default", "red tint"]);
-    assert!(why.contains("default (tall)"), "{why}");
-    let base = "style_variants.default.\"red tint\".based_on";
-    let why = refused(&vaht, &["config", "set", base, "tall"]);
-    assert!(why.contains("based on"), "{why}");
+    let why = refused(&vaht, &["style", "remove-variant", "classic", "red tint"]);
+    assert!(why.contains("classic (tall)"), "{why}");
+    let parent = "style_variants.classic.\"red tint\".parent";
+    let why = refused(&vaht, &["config", "set", parent, "tall"]);
+    assert!(why.contains("its own parent"), "{why}");
 }
 
 #[test]
@@ -900,8 +900,8 @@ const ROUND_STYLE: &str = "[window.titlebar]\nheight = 26\n\
                            [window.grip]\ntexture = { solid = \"#a0c0e0\" }\n";
 
 #[rstest]
-#[case::the_default("default", false, true)]
-#[case::unfocused("default", false, false)]
+#[case::the_default("classic", false, true)]
+#[case::unfocused("classic", false, false)]
 #[case::square("square", false, true)]
 #[case::rounded_with_a_handle("round", true, true)]
 fn a_frames_preview_is_what_a_window_of_its_size_has(

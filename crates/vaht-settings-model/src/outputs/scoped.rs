@@ -1,9 +1,65 @@
-//! The two sets of choices the Wallpaper tab shows side by side.
+//! The scopes the Style, Wallpaper and Interface tabs show choices of.
 //!
-//! The Default, which every output without its own shows, and the selected
-//! output's; each on every workspace, or on the one chosen.
+//! The Default, which every output without its own shows, and each output's;
+//! all on every workspace, or on the one chosen.
 
 use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
+
+/// The scopes a tab lists, each in a line: every output's, then each output's,
+/// all on one workspace or every one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedScopes(Vec<Scope>);
+
+impl ListedScopes {
+    /// Returns those for the outputs `connectors` on `workspace` (none: every
+    /// workspace).
+    ///
+    /// An output with a choice of its own there in `choices` is listed too, after
+    /// them, though it is not among them.
+    #[must_use]
+    pub fn of<'name, S: Scoped>(
+        connectors: impl IntoIterator<Item = &'name str>,
+        workspace: Option<WorkspaceNumber>,
+        choices: &S,
+    ) -> Self {
+        let on_workspace = |output: Option<&str>| Scope {
+            output: output.map(str::to_owned),
+            workspace,
+        };
+        let mut scopes: Vec<Scope> = std::iter::once(on_workspace(None))
+            .chain(
+                connectors
+                    .into_iter()
+                    .map(|connector| on_workspace(Some(connector))),
+            )
+            .collect();
+        for scope in choices.scopes() {
+            if scope.workspace == workspace && !scopes.contains(&scope) {
+                scopes.push(scope);
+            }
+        }
+        Self(scopes)
+    }
+
+    /// Returns them, every output's first.
+    #[must_use]
+    pub fn scopes(&self) -> &[Scope] {
+        &self.0
+    }
+
+    /// Returns every scope with a choice of its own in `choices` that is not
+    /// listed.
+    ///
+    /// Every output's on every workspace is left out, which always has one.
+    #[must_use]
+    pub fn also_set<S: Scoped>(&self, choices: &S) -> Vec<Scope> {
+        choices
+            .scopes()
+            .into_iter()
+            .filter(|scope| !scope.is_everywhere() && !self.0.contains(scope))
+            .collect()
+    }
+}
 
 /// The scopes of the two columns.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,31 +69,6 @@ pub struct ScopeColumns {
     /// The selected output's, on the same workspaces; none with no output
     /// selected.
     pub output: Option<Scope>,
-}
-
-/// Whether a scope has a choice of its own.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ColumnState {
-    /// It has: what is shown there can be changed.
-    Own,
-    /// It has not, and shows the choice of this scope.
-    FallsBack(Scope),
-}
-
-impl ColumnState {
-    /// Returns whether `scope` has a choice of its own in `choices`, or which
-    /// it shows.
-    ///
-    /// Every output's on every workspace always has its own.
-    #[must_use]
-    pub fn of<S: Scoped>(choices: &S, scope: &Scope) -> Self {
-        if *scope == Scope::default() || choices.has_own(scope) {
-            return Self::Own;
-        }
-        // An empty connector is no output's: what every output shows there.
-        let connector = scope.output.as_deref().unwrap_or_default();
-        Self::FallsBack(choices.shown_on(connector, scope.workspace).scope)
-    }
 }
 
 impl ScopeColumns {
@@ -60,14 +91,6 @@ impl ScopeColumns {
     /// Returns each column's scope, the Default first.
     pub fn scopes(&self) -> impl Iterator<Item = &Scope> {
         std::iter::once(&self.default).chain(&self.output)
-    }
-
-    /// Returns every other scope with a choice of its own in `choices`.
-    ///
-    /// Every output's on every workspace is left out, which always has one.
-    #[must_use]
-    pub fn also_set<S: Scoped>(&self, choices: &S) -> Vec<Scope> {
-        self.others(choices.scopes())
     }
 
     /// Returns those of `scopes` the columns do not show, besides every
@@ -119,43 +142,35 @@ mod tests {
     }
 
     #[test]
-    fn a_column_without_its_own_says_what_it_shows_and_the_default_always_has_its_own() {
+    fn each_output_has_a_line_and_choices_elsewhere_are_told() {
         let wallpapers = wallpapers();
-        let on_first = ScopeColumns::of(Some("DP-2"), None);
+        let on = |output: Option<&str>, number: Option<usize>| Scope {
+            output: output.map(str::to_owned),
+            workspace: number.map(workspace),
+        };
+        let listed = ListedScopes::of(["DP-2", "HDMI-A-1"], None, &wallpapers);
         assert_eq!(
-            ColumnState::of(&wallpapers, &on_first.default),
-            ColumnState::Own
-        );
-        let dp2 = on_first.output.expect("DP-2 selected");
-        assert_eq!(
-            ColumnState::of(&wallpapers, &dp2),
-            ColumnState::FallsBack(Scope::default())
-        );
-        let on_second = ScopeColumns::of(Some("DP-1"), Some(workspace(2)));
-        assert_eq!(
-            ColumnState::of(&wallpapers, &on_second.default),
-            ColumnState::Own
-        );
-        assert_eq!(
-            ColumnState::of(&wallpapers, on_second.output.as_ref().expect("DP-1")),
-            ColumnState::FallsBack(Scope::output("DP-1")),
-            "an output's own before a workspace's"
-        );
-        let on_third = ScopeColumns::of(None, Some(workspace(3)));
-        assert_eq!(
-            ColumnState::of(&wallpapers, &on_third.default),
-            ColumnState::FallsBack(Scope::default())
-        );
-        assert_eq!(
-            on_second.also_set(&wallpapers),
+            listed.scopes(),
             [
-                Scope::output("DP-1"),
-                Scope {
-                    output: Some("DP-2".to_owned()),
-                    workspace: Some(workspace(3)),
-                },
+                on(None, None),
+                on(Some("DP-2"), None),
+                on(Some("HDMI-A-1"), None),
+                on(Some("DP-1"), None),
             ],
-            "besides the columns' own: workspace 2's, and DP-1's there"
+            "DP-1, with its own, though it is not there"
+        );
+        assert_eq!(
+            listed.also_set(&wallpapers),
+            [on(None, Some(2)), on(Some("DP-2"), Some(3))]
+        );
+        let on_third = ListedScopes::of(["HDMI-A-1"], Some(workspace(3)), &wallpapers);
+        assert_eq!(
+            on_third.scopes(),
+            [
+                on(None, Some(3)),
+                on(Some("HDMI-A-1"), Some(3)),
+                on(Some("DP-2"), Some(3)),
+            ]
         );
     }
 

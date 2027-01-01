@@ -22,7 +22,7 @@ use crate::{CommonChoices, OwnChoices, Scoped, StyleVariantName, WorkspaceNumber
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct LookChoice {
-    /// The style: `styles/<name>.toml`; `default` for a variant named without
+    /// The style: `styles/<name>.toml`; `classic` for a variant named without
     /// one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-vaht-names" = "styles"))]
@@ -35,7 +35,9 @@ pub struct LookChoice {
 
 impl LookChoice {
     /// The style used where none is named.
-    pub const DEFAULT_STYLE: &str = "default";
+    pub const DEFAULT_STYLE: &str = "classic";
+    /// What people are shown that style is called.
+    pub const DEFAULT_STYLE_TITLE: &str = "Classic";
 
     /// Returns the variant it names.
     #[must_use]
@@ -101,7 +103,7 @@ impl From<LookChoice> for OutputLook {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Look {
-    /// The style of every output without one of its own; `default` when
+    /// The style of every output without one of its own; `classic` when
     /// absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<String>,

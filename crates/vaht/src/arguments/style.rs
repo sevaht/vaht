@@ -65,7 +65,7 @@ pub enum StyleCommand {
     /// their own, as `palette/blue`: those in use marked `*`, and whether each
     /// is yours or came with vaht.
     List,
-    /// Prints a style's file, or a choice's: `vaht style export default`.
+    /// Prints a style's file, or a choice's: `vaht style export classic`.
     ///
     /// With its comments; `--json` prints what it says as JSON.
     Export {
@@ -73,7 +73,7 @@ pub enum StyleCommand {
         name: StyleFileName,
     },
     /// Writes a style's file, or a choice's, in place of one of yours:
-    /// `vaht style export default | vaht style put mine -`.
+    /// `vaht style export classic | vaht style put mine -`.
     ///
     /// It is checked first. One in use is drawn with at once.
     Put {
@@ -110,7 +110,7 @@ pub enum StyleCommand {
         name: StyleFileName,
     },
     /// Gives a style variant another name, in the settings and in every output
-    /// profile that names it: `vaht style rename-variant default "red tint"
+    /// profile that names it: `vaht style rename-variant classic "red tint"
     /// crimson`.
     ///
     /// It is written at once, so save or revert what is changed first.
@@ -123,7 +123,7 @@ pub enum StyleCommand {
         to: String,
     },
     /// Removes a style variant, unless something uses it: `vaht style
-    /// remove-variant default "red tint"`.
+    /// remove-variant classic "red tint"`.
     ///
     /// It is written at once, so save or revert what is changed first.
     RemoveVariant {
@@ -135,8 +135,8 @@ pub enum StyleCommand {
     /// Lists the options a style declares, each with its choices, the one
     /// chosen marked `*`.
     ///
-    /// `vaht config set style_variants.default.mine.style_options.palette blue`
-    /// chooses one in the variant `mine` of the style `default`.
+    /// `vaht config set style_variants.classic.mine.style_options.palette blue`
+    /// chooses one in the variant `mine` of the style `classic`.
     Options {
         /// The style, which need not be in use; the one in use without it.
         name: Option<String>,

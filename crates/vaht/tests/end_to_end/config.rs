@@ -193,8 +193,8 @@ fn a_change_in_place_is_made_with_the_set_setting_action_too() {
 
 #[test]
 fn unsetting_a_variants_options_puts_every_choice_back_at_once() {
-    let vaht = start("[style_variants.default.mine]\n");
-    let options = "style_variants.default.mine.style_options";
+    let vaht = start("[style_variants.classic.mine]\n");
+    let options = "style_variants.classic.mine.style_options";
     let taskbar_size = format!("{options}.taskbar_size");
     config(&vaht, &["set", &taskbar_size, "large"]);
     config(&vaht, &["set", &format!("{options}.shading"), "soft"]);
