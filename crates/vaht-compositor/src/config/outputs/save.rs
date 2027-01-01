@@ -315,7 +315,7 @@ mod tests {
         );
         let settings: super::super::OutputSettings =
             toml::from_str(&text).expect("the test's TOML is well-formed");
-        assert_eq!(settings.profile_names().collect::<Vec<_>>(), ["desk"]);
+        assert_eq!(settings.profiles()[0].name(), "desk");
     }
 
     #[test]
@@ -334,7 +334,7 @@ mod tests {
         assert!(text.contains("transform = \"90\""), "{text}");
         let settings: super::super::OutputSettings =
             toml::from_str(&text).expect("the test's TOML is well-formed");
-        assert_eq!(settings.profile_names().count(), 1);
+        assert_eq!(settings.profiles().len(), 1);
     }
 
     #[test]

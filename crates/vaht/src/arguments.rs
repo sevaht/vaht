@@ -5,6 +5,7 @@
 mod bindings;
 #[cfg(test)]
 mod completeness;
+mod computer;
 mod config;
 mod interface;
 mod menus;
@@ -22,6 +23,7 @@ use vaht_compositor::{BackendChoice, RequestedOutputs, RunOptions};
 use vaht_ipc::WindowMatch;
 
 pub use self::bindings::BindingsCommand;
+pub use self::computer::ComputerCommand;
 pub use self::config::{ConfigCommand, ConfigFileArgument};
 use self::config::{parse_config_path, value_of};
 pub use self::interface::InterfaceCommand;
@@ -347,6 +349,16 @@ pub enum LiveCommand {
         #[command(subcommand)]
         command: Option<ProfilesCommand>,
     },
+    /// What output profiles call this computer, and the computers they are for.
+    ///
+    /// One configuration can serve several computers: a profile's `computers`
+    /// says which it is for.
+    Computer {
+        /// What to do; prints what this computer is called without one, which
+        /// needs no running vaht.
+        #[command(subcommand)]
+        command: Option<ComputerCommand>,
+    },
     /// Prints how bright the backlit screen looks, in percent.
     ///
     /// `vaht run brightness up`, `down` or `set 40` changes it.
@@ -496,6 +508,7 @@ impl LiveCommand {
                 .as_ref()
                 .unwrap_or(&ProfilesCommand::List)
                 .to_request(),
+            Self::Computer { command } => command.as_ref()?.to_request(),
             Self::Brightness => vaht_ipc::Request::Brightness {},
             Self::Status => vaht_ipc::Request::Status {},
             Self::Tray => vaht_ipc::Request::Tray {},

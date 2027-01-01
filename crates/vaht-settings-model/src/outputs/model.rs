@@ -284,6 +284,7 @@ impl OutputsWindow {
     /// only when asked, no audio, no style.
     const fn default_fields() -> ProfileFields {
         ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
             audio: Vec::new(),

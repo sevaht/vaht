@@ -25,8 +25,8 @@ use crate::pointer::{PointerButton, PointerPlace};
 use crate::rules::RuleEdit;
 use crate::targets::{Target, WaitUntil, WindowMatch};
 use crate::{
-    BindingEdit, BindingList, ConfigPath, Interface, KeyModePopup, Look, OutputChange,
-    ProfileDescription, ProfileEdit, WallpaperChoice, Wallpapers,
+    BindingEdit, BindingList, ComputerEdit, ConfigPath, Interface, KeyModePopup, Look,
+    OutputChange, ProfileDescription, ProfileEdit, ThisComputer, WallpaperChoice, Wallpapers,
 };
 
 /// What a client asks of vaht.
@@ -152,6 +152,11 @@ pub enum Request {
     EditProfiles {
         /// The change.
         edit: ProfileEdit,
+    },
+    /// Changes what computers are called: this one, or others in the profiles.
+    EditComputer {
+        /// The change.
+        edit: ComputerEdit,
     },
     /// How bright the backlit screen looks, if the machine has a backlight.
     /// `brightness set <percent>`, run, changes it.
@@ -928,6 +933,9 @@ pub enum Reply {
     Profiles {
         /// Each profile, in the order written.
         profiles: Vec<ProfileDescription>,
+        /// What this computer is called, which a profile may be only for.
+        #[serde(default)]
+        computer: ThisComputer,
         /// How the outputs look now, which a profile can be given.
         #[serde(default)]
         current_look: Look,

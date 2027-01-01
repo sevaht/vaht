@@ -278,9 +278,9 @@ impl Compositor {
         }
     }
 
-    /// Returns an error if anything is changed in place: a variant's files are
-    /// written at once.
-    fn check_nothing_is_unsaved(&self) -> Result<(), String> {
+    /// Returns an error if anything is changed in place: what renames or removes
+    /// a variant or a computer writes its files at once.
+    pub(super) fn check_nothing_is_unsaved(&self) -> Result<(), String> {
         let changes = &self.config_state.changes;
         if changes.settings.has_any_changes() || changes.has_unsaved(ConfigFile::Outputs) {
             return Err("save or revert what is changed first".to_owned());

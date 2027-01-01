@@ -151,7 +151,7 @@ impl ConfigSource {
     ///
     /// A file linked to from `path` (one kept in a repository of dotfiles) is
     /// written where it is, and stays linked; the file keeps its permissions.
-    pub(super) fn write_text(path: PathBuf, text: &str) -> Result<(), ConfigError> {
+    pub(crate) fn write_text(path: PathBuf, text: &str) -> Result<(), ConfigError> {
         let is_link = std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_symlink());
         // A link to nothing is replaced, as a missing file would be made.
         let target = is_link

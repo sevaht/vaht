@@ -1244,6 +1244,7 @@ outputs = [
 ]
 # vaht itself writes { make = "...", model = "..." }, right on any connector
 # cycle = false           # leave it out of `cycle-profile`; menus and `apply-profile` still apply it
+# computers = ["legion"]  # only on these; on others it is not used
 # outputs not listed are turned off while this profile is applied
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
 look = { style = "classic" }          # the style while it is in use (§10.4)
@@ -1290,6 +1291,30 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   Screenshots and streams stay sRGB, HDR content tone-mapped into them.
   Alpha is blended in PQ rather than linear light, so translucent edges
   differ slightly from SDR.
+- **Profiles for some computers (built).** One configuration directory can
+  serve several computers. A profile whose `computers` names some is for those
+  alone: on any other it never applies, by itself or by name, and
+  `cycle-profile` and the menus leave it out. Without `computers` it is for any;
+  an empty list is a mistake, since it could mean either. Of the profiles that
+  could apply by themselves, one listing more outputs still wins; of those
+  listing as many, one naming this computer.
+  A computer goes by its host name up to the first dot, or by an alias, for two
+  computers with one host name, or a new host name. The alias is in
+  `~/.local/state/vaht/computer.toml` (`name = "legion-office"`), outside the
+  configuration, so a copy of that on another computer does not take it along.
+  A computer with neither (a host name of `localhost` says nothing), or whose
+  alias cannot be read, uses only the profiles for any computer. `vaht computer`
+  says the name and where it is from; `vaht computer name <name>`, or `--clear`,
+  sets the alias, without a running vaht too. It changes no profile, and the
+  outputs stay as they are: it counts from the next time a profile is chosen.
+  Every computer's profiles can be seen, changed and removed on any. `vaht
+  computer list` lists the computers named, with the profiles of each; `vaht
+  computer rename <from> <to>` changes the name in every profile (and is the
+  alias of this computer then, if it is the one renamed); `vaht computer remove
+  <name>` takes it out of every profile, and with `--delete-profiles` deletes
+  those for it alone, which it otherwise refuses, naming them. Both write
+  `outputs.toml` at once, so they are refused while anything is changed and not
+  saved.
 - **Profiles (built).** A profile applies itself at start, if every output its
   `when_connected` lists is there (the one listing most wins, the first
   written on a tie), and never on a reload (editing the

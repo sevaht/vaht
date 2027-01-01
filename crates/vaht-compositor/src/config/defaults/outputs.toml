@@ -24,4 +24,5 @@
 # [[profile]]
 # name = "television"
 # outputs = [{ match = { connector = "HDMI-A-1" } }]
+# computers = ["legion"]              # not used on others; `vaht computer` says this one's name
 # look = { style = "classic", style_variant = "red tint" }

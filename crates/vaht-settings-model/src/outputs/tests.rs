@@ -128,6 +128,7 @@ fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription
     ProfileDescription {
         name: name.to_owned(),
         fields: ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
             audio: Vec::new(),
@@ -569,6 +570,7 @@ fn profiles_move_within_the_list_and_take_only_free_names() {
 fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
     let mut outputs = window();
     outputs.set_fields(ProfileFields {
+        computers: None,
         is_cycled: false,
         when_connected: Vec::new(),
         audio: vec!["bluez".to_owned()],
@@ -585,6 +587,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
     assert_eq!(
         fields,
         ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: vec!["A".to_owned(), "B".to_owned()],
             audio: Vec::new(),
@@ -595,6 +598,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
     );
     outputs.select("office");
     outputs.set_fields(ProfileFields {
+        computers: None,
         is_cycled: false,
         when_connected: Vec::new(),
         audio: vec!["bluez".to_owned()],

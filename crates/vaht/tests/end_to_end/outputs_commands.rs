@@ -145,3 +145,89 @@ fn a_profile_is_made_changed_and_removed_keeping_the_files_comments() {
          outputs = [{ match = { connector = \"HEADLESS-1\" } }]\naudio = [\"hdmi\"]\n"
     );
 }
+
+/// Returns the vaht command with `arguments` and the state directory `state`,
+/// where no vaht runs.
+fn without_vaht(state: &Path, arguments: &[&str]) -> String {
+    let output = std::process::Command::new(EXECUTABLE)
+        .args(arguments)
+        .env("XDG_STATE_HOME", state)
+        .env("XDG_RUNTIME_DIR", state)
+        .env_remove("VAHT_SOCKET")
+        .env_remove("WAYLAND_DISPLAY")
+        .output()
+        .expect("vaht was built");
+    assert!(output.status.success(), "{arguments:?}: {output:?}");
+    String::from_utf8(output.stdout).expect("vaht prints text")
+}
+
+#[test]
+fn a_computer_is_given_an_alias_without_a_running_vaht() {
+    let state = tempfile::tempdir().expect("the system takes temporary directories");
+    let unnamed = without_vaht(state.path(), &["computer"]);
+    without_vaht(state.path(), &["computer", "name", "legion-office"]);
+    assert_eq!(
+        without_vaht(state.path(), &["computer"]),
+        "legion-office (its alias)\n"
+    );
+    without_vaht(state.path(), &["computer", "name", "--clear"]);
+    assert_eq!(without_vaht(state.path(), &["computer"]), unnamed);
+}
+
+#[test]
+fn profiles_for_other_computers_are_not_used_and_can_still_be_managed() {
+    let profile = |name: &str, computers: &str| {
+        format!(
+            "[[profile]]\nname = \"{name}\"\ncomputers = [{computers}]\n\
+             when_connected = [{{ make = \"vaht\" }}]\noutputs = [{{ match = {{ make = \"vaht\" }} }}]\n\n"
+        )
+    };
+    let file = [
+        profile("old", "\"attic\""),
+        profile("shared", "\"attic\", \"desk\""),
+        profile("mine", "\"desk\""),
+    ]
+    .concat();
+    let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("outputs.toml", &file)]);
+    let on = |name: &str, computers: &str| format!("  {name}\tonly on {computers}\n");
+    let all = [
+        on("old", "attic"),
+        on("shared", "attic, desk"),
+        on("mine", "desk"),
+    ];
+    assert_eq!(done(&vaht, &["profiles"]), all.concat(), "none is for here");
+    let error = refused(&vaht, &["profiles", "apply", "mine"]);
+    assert!(error.contains("mine is for desk"), "{error}");
+
+    // A clash of host names, or a new one, is settled by an alias.
+    done(&vaht, &["computer", "name", "desk"]);
+    assert_eq!(
+        done(&vaht, &["computer", "list"]),
+        "* desk\tmine, (shared)\n  attic\told, (shared)\n"
+    );
+    assert_eq!(
+        done(&vaht, &["profiles"]),
+        all.concat(),
+        "nothing is applied for being named"
+    );
+    done(&vaht, &["profiles", "apply", "mine"]);
+
+    // This one renamed goes by the new name, so its profiles are still used.
+    done(&vaht, &["computer", "rename", "desk", "study"]);
+    done(&vaht, &["profiles", "apply", "shared"]);
+
+    // What is written at once waits for what is not saved.
+    done(&vaht, &["config", "set", "focus.model", "sloppy"]);
+    let error = refused(&vaht, &["computer", "remove", "attic"]);
+    assert!(error.contains("save or revert"), "{error}");
+    done(&vaht, &["config", "revert"]);
+
+    // One there is no more is removed from here.
+    let error = refused(&vaht, &["computer", "remove", "attic"]);
+    assert!(error.contains("deleted with it: old"), "{error}");
+    done(&vaht, &["computer", "remove", "attic", "--delete-profiles"]);
+    assert_eq!(
+        done(&vaht, &["profiles"]),
+        "* shared\tonly on study\n  mine\tonly on study\n"
+    );
+}

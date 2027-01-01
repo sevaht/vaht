@@ -479,6 +479,7 @@ impl Compositor {
             Request::FramePreview(asked) => self.frame_preview(asked),
             Request::Profiles {} => Reply::Profiles {
                 profiles: self.profile_descriptions(),
+                computer: self.config.outputs.computer().clone(),
                 current_look: self.config.settings.whole_look(),
                 current_wallpaper: Box::new(self.config.settings.wallpaper.clone()),
                 general_wallpaper: Box::new(self.general_wallpaper()),
@@ -508,6 +509,9 @@ impl Compositor {
             }),
             Request::EditProfiles { edit } => {
                 self.change_outputs_for(peer, |compositor| compositor.edit_profiles(edit))
+            }
+            Request::EditComputer { edit } => {
+                self.change_outputs_for(peer, |compositor| compositor.edit_computer(&edit))
             }
             Request::Run { command, on } => self.run_for(peer, &command, on),
             Request::Complete { line } => Reply::Completions {
@@ -731,8 +735,7 @@ impl Compositor {
                 .collect(),
             profiles: config
                 .outputs
-                .profiles()
-                .iter()
+                .profiles_here()
                 .map(|profile| profile.name().to_owned())
                 .collect(),
             connectors: output_infos(&self.outputs, &self.backend)

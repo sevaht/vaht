@@ -7,10 +7,11 @@ use std::fmt::{self, Write as _};
 use vaht_compositor::ActionDescription;
 use vaht_ipc::{
     BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, Event,
-    InputDeviceDescription, KeyModePopup, MenuListing, MenuOpening, OutputDescription,
-    OutputTransform, PickedWindow, ProfileDescription, Reply, SessionStatus, StyleFileDescription,
-    StyleOptionChoice, StyleOptionKind, StyleVariantName, TrayItemDescription, Vrr,
-    WallpaperPreview, WantedMode, WindowDescription, WindowPlacement, WorkspaceDescription,
+    InputDeviceDescription, KeyModePopup, KnownComputer, MenuListing, MenuOpening,
+    OutputDescription, OutputTransform, PickedWindow, ProfileDescription, Reply, SessionStatus,
+    StyleFileDescription, StyleOptionChoice, StyleOptionKind, StyleVariantName,
+    TrayItemDescription, Vrr, WallpaperPreview, WantedMode, WindowDescription, WindowPlacement,
+    WorkspaceDescription,
 };
 
 /// The text of a reply, written a line at a time.
@@ -67,6 +68,32 @@ impl Readable {
                 ' '
             };
             readable.line(format_args!("{has}{prefers} {}", WantedMode::from(*mode)));
+        }
+        readable.text
+    }
+
+    /// Returns a line for each of `computers`, `*` marking this one: its name,
+    /// then the profiles for it, those for others too in parentheses.
+    #[must_use]
+    pub fn computers(computers: &[KnownComputer]) -> String {
+        let mut readable = Self::default();
+        for computer in computers {
+            let mark = if computer.is_this { '*' } else { ' ' };
+            let shared = computer
+                .shared_profiles
+                .iter()
+                .map(|name| format!("({name})"));
+            let profiles: Vec<String> = computer
+                .own_profiles
+                .iter()
+                .cloned()
+                .chain(shared)
+                .collect();
+            readable.line(format_args!(
+                "{mark} {}\t{}",
+                computer.name,
+                profiles.join(", ")
+            ));
         }
         readable.text
     }
@@ -302,11 +329,17 @@ impl Readable {
         }
     }
 
-    /// Appends a line for each output profile, `*` marking the one applied.
+    /// Appends a line for each output profile, `*` marking the one applied, with
+    /// the computers it is for if it is not for any.
     fn profiles(&mut self, profiles: &[ProfileDescription]) {
         for profile in profiles {
             let mark = if profile.is_applied { '*' } else { ' ' };
-            self.line(format_args!("{mark} {}", profile.name));
+            match &profile.fields.computers {
+                Some(computers) => {
+                    self.line(format_args!("{mark} {}\tonly on {computers}", profile.name));
+                }
+                None => self.line(format_args!("{mark} {}", profile.name)),
+            }
         }
     }
 

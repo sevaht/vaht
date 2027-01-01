@@ -46,6 +46,10 @@ const REQUESTS: &[(&str, Asked)] = &[
     ),
     ("keep-outputs", Asked::By(&["outputs", "keep"])),
     ("revert-outputs", Asked::By(&["outputs", "revert"])),
+    (
+        "edit-computer",
+        Asked::By(&["computer", "remove", "legion"]),
+    ),
     ("edit-profiles", Asked::By(&["profiles", "remove", "desk"])),
     ("brightness", Asked::By(&["brightness"])),
     ("status", Asked::By(&["status"])),

@@ -96,6 +96,7 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
                 .to_requests(),
             format,
         ),
+        LiveCommand::Computer { command } => vaht::computer::run(command.as_ref(), format),
         LiveCommand::Pick { title } => vaht::message::pick(title.clone(), format),
         LiveCommand::Run { on, action, .. } if action == LiveCommand::FROM_STANDARD_INPUT => {
             vaht::message::run_lines(&on.target(), format)

@@ -10,6 +10,7 @@ use vaht_ipc::{
 
 use super::Compositor;
 use crate::backend::Backend;
+use crate::computer_alias::ComputerAlias;
 use crate::config::{
     Config, ConfigProblem, ConfigSource, Definition, InPlaceChanges, Loaded, ProfileSettings,
     SettingChange, key_comparison,
@@ -328,6 +329,7 @@ impl Compositor {
 
     /// Makes `config` the configuration in effect, changing what differs.
     pub(crate) fn apply_config(&mut self, mut config: Config) {
+        config.outputs.use_on(ComputerAlias::this_computer());
         let shown = self.window_manager.current_workspace().number();
         config.looks.show(WorkspaceNumber::new(shown));
         let session_before = LiveSessionSettings::of(&self.config.settings);
@@ -389,7 +391,10 @@ impl Compositor {
     /// and the banner naming what was left out.
     pub(crate) fn first_config(source: &ConfigSource) -> (Config, ConfigBanner) {
         let started = Instant::now();
-        let loaded = Config::load_lenient(source.directory(), &InPlaceChanges::default(), None);
+        let mut loaded = Config::load_lenient(source.directory(), &InPlaceChanges::default(), None);
+        let computer = ComputerAlias::this_computer();
+        tracing::info!(%computer, "what this computer is called");
+        loaded.config.outputs.use_on(computer);
         tracing::info!(
             elapsed_milliseconds = log_fields::milliseconds(started.elapsed()),
             "the configuration is read"

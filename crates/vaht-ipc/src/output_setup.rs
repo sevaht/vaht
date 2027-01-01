@@ -8,7 +8,7 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ConfigEdit, Interface, Look, ModeDescription, Wallpapers};
+use crate::{Computers, ConfigEdit, Interface, Look, ModeDescription, Wallpapers};
 
 /// How an output is turned, clockwise, and whether it is mirrored first.
 ///
@@ -326,6 +326,11 @@ pub struct ProfileDescription {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfileFields {
+    /// The computers it is for; without them, any.
+    ///
+    /// It is not applied on others, by itself or by name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computers: Option<Computers>,
     /// Whether `cycle-profile` stops at it.
     pub is_cycled: bool,
     /// The outputs whose being connected applies it by itself.
@@ -335,7 +340,8 @@ pub struct ProfileFields {
     /// one may be named by its connector however it is matched.
     ///
     /// None for a profile that is only applied when asked. Of the profiles
-    /// whose outputs are all connected, the one listing most applies.
+    /// for this computer whose outputs are all connected, the one listing most
+    /// applies, and of those listing as many, one naming this computer.
     pub when_connected: Vec<String>,
     /// The audio sinks it prefers, as patterns on their names, best first.
     pub audio: Vec<String>,

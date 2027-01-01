@@ -7,6 +7,7 @@
 //! it is reachable from tests and from the generated documentation.
 
 pub mod arguments;
+pub mod computer;
 pub mod config;
 pub mod definition;
 pub mod descriptors;

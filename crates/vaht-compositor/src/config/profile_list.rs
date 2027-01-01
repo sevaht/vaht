@@ -6,6 +6,8 @@
 //! the file's first comment); what follows belongs to the profile (the comment
 //! about it). Reordering and removing profiles move only the second.
 
+mod computers;
+
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
 use vaht_ipc::{ConfigEdit, ConfigFile, ProfileFields, ProfileOutput};
 
@@ -110,6 +112,7 @@ impl<'document> ProfileList<'document> {
         matches: &OutputMatches,
     ) -> Result<(), String> {
         let table = self.table_named(name)?;
+        Self::set_computers(table, fields.computers.as_ref());
         if fields.is_cycled {
             table.remove("cycle");
         } else {
@@ -496,6 +499,7 @@ profile_applied = \"true\"
     /// are connected, saying nothing else.
     fn connected_when(when_connected: &[&str]) -> ProfileFields {
         ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: when_connected.iter().map(|&name| name.to_owned()).collect(),
             audio: Vec::new(),
@@ -591,6 +595,7 @@ profile_applied = \"true\"
     #[test]
     fn a_profiles_look_is_written_on_one_line_and_taken_away_again() {
         let mut fields = ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
             audio: Vec::new(),
@@ -614,6 +619,7 @@ profile_applied = \"true\"
     #[test]
     fn fields_are_written_only_where_they_differ_from_what_is_unsaid() {
         let fields = ProfileFields {
+            computers: None,
             is_cycled: false,
             when_connected: vec!["HDMI-A-1".to_owned()],
             audio: vec!["alsa_output\\.usb-.*".to_owned()],
@@ -630,6 +636,7 @@ profile_applied = \"true\"
         assert!(text.contains("alsa_output\\.usb-.*"), "{text}");
 
         let unsaid = ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
             audio: Vec::new(),
@@ -686,6 +693,7 @@ profile_applied = \"true\"
             toml::from_str("image = \"tv.png\"\n[outputs.DP-2]\nimage = \"desk.png\"\n")
                 .expect("the test's TOML is well-formed");
         let mut fields = ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
             audio: Vec::new(),

@@ -188,6 +188,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
     ProfileDescription {
         name: name.to_owned(),
         fields: ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
             audio: audio.iter().map(|&pattern| pattern.to_owned()).collect(),

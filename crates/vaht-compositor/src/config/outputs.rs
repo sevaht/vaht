@@ -12,8 +12,11 @@ mod matching;
 mod profile;
 mod save;
 
+use std::cmp::Reverse;
+
 use serde::de::{self, Deserializer};
 use smithay::utils::Transform;
+use vaht_ipc::ThisComputer;
 
 use super::schema::bounded_integer;
 
@@ -36,6 +39,9 @@ pub(crate) struct OutputSettings {
     pub(crate) hooks: OutputHooks,
     /// What closing a laptop's lid does to its own screen.
     pub(crate) lid_closed: LidClosed,
+    /// This computer, which the file does not say: profiles for others are not
+    /// used.
+    computer: ThisComputer,
 }
 
 /// [`OutputSettings`] as written, before the profiles' names are checked.
@@ -282,6 +288,7 @@ impl OutputSettings {
             profiles: Vec::new(),
             hooks: self.hooks.clone(),
             lid_closed: self.lid_closed,
+            computer: self.computer.clone(),
         }
     }
 
@@ -310,46 +317,57 @@ impl OutputSettings {
         }
     }
 
-    /// Returns the profiles, in the order written.
+    /// Returns this computer.
+    pub(crate) const fn computer(&self) -> &ThisComputer {
+        &self.computer
+    }
+
+    /// Has the profiles for `computer`, and for any, be the ones used.
+    pub(crate) fn use_on(&mut self, computer: ThisComputer) {
+        self.computer = computer;
+    }
+
+    /// Returns the profiles used on this computer, in the order written.
+    pub(crate) fn profiles_here(&self) -> impl Iterator<Item = &OutputProfile> {
+        self.profiles
+            .iter()
+            .filter(|profile| self.computer.uses(profile.computers()))
+    }
+
+    /// Returns the profiles, those for other computers too, in the order
+    /// written.
     pub(crate) fn profiles(&self) -> &[OutputProfile] {
         &self.profiles
     }
 
-    /// Returns the profiles' names, in the order written.
-    pub(crate) fn profile_names(&self) -> impl Iterator<Item = &str> {
-        self.profiles.iter().map(OutputProfile::name)
-    }
-
-    /// Returns the profile called `name`, if there is one.
+    /// Returns the profile called `name`, if there is one, for whichever
+    /// computer.
     pub(crate) fn profile(&self, name: &str) -> Option<&OutputProfile> {
         self.profiles.iter().find(|profile| profile.name() == name)
     }
 
     /// Returns the profile that applies by itself with `connected`.
     ///
-    /// Of those whose `when_connected` outputs are all there, the one listing
-    /// the most, the first written on a tie.
+    /// Of those for this computer whose `when_connected` outputs are all there,
+    /// the one listing the most; on a tie one naming this computer, then the
+    /// first written.
     pub(crate) fn automatic_profile(
         &self,
         connected: &[OutputIdentity<'_>],
     ) -> Option<&OutputProfile> {
-        self.profiles
-            .iter()
+        self.profiles_here()
             .filter_map(|profile| Some((profile, profile.connected_match(connected)?)))
-            .fold(
-                None,
-                |best: Option<(&OutputProfile, usize)>, (profile, listed)| match best {
-                    Some((_, most)) if most >= listed => best,
-                    Some(_) | None => Some((profile, listed)),
-                },
-            )
+            // The first of the smallest, so the first written on a tie.
+            .min_by_key(|(profile, listed)| {
+                Reverse((*listed, profile.computers().is_some()))
+            })
             .map(|(profile, _)| profile)
     }
 
     /// Returns the profile `cycle-profile` goes to from `current`.
     ///
-    /// The next written after it, round to the start, that is cycled (`cycle`
-    /// is not `false`) and whose outputs are all among `connected`; from none,
+    /// The next written after it, round to the start, that is for this computer
+    /// and cycled (`cycle` is not `false`) and whose outputs are all among `connected`; from none,
     /// the first such.
     pub(crate) fn profile_after(
         &self,
@@ -367,6 +385,7 @@ impl OutputSettings {
         (0..count)
             .map(|step| &self.profiles[(start + step) % count])
             .filter(|profile| Some(profile.name()) != current && profile.is_cycled())
+            .filter(|profile| self.computer.uses(profile.computers()))
             .find(|profile| profile.fits(connected))
     }
 }
@@ -394,6 +413,7 @@ impl TryFrom<RawOutputSettings> for OutputSettings {
             profiles,
             hooks,
             lid_closed,
+            computer: ThisComputer::default(),
         })
     }
 }
@@ -631,6 +651,71 @@ profile_applied = "~/bin/on-profile"
         );
     }
 
+    /// Returns the settings `text` writes, used on the computer `name`.
+    fn used_on(text: &str, name: &str) -> OutputSettings {
+        let mut settings: OutputSettings =
+            toml::from_str(text).expect("the test's TOML is well-formed");
+        settings.use_on(ThisComputer::HostName {
+            name: name.parse().expect("the test's names are names"),
+        });
+        settings
+    }
+
+    #[test]
+    fn two_computers_sharing_a_file_each_use_their_own_profiles_and_those_for_any() {
+        let text = r#"
+[[profile]]
+name = "any"
+when_connected = [{ connector = "eDP-1" }]
+outputs = [{ match = { connector = "eDP-1" } }]
+
+[[profile]]
+name = "legion"
+computers = ["legion"]
+when_connected = [{ connector = "eDP-1" }]
+outputs = [{ match = { connector = "eDP-1" }, scale = 3 }]
+
+[[profile]]
+name = "desk"
+computers = ["desk"]
+when_connected = [{ connector = "eDP-1" }, { connector = "DP-2" }]
+outputs = [{ match = { connector = "eDP-1" } }, { match = { connector = "DP-2" } }]
+"#;
+        let panel = identity("eDP-1", "", "");
+        let both = [panel, identity("DP-2", "", "")];
+        for (computer, alone, docked, here) in [
+            ("legion", "legion", "legion", vec!["any", "legion"]),
+            ("desk", "any", "desk", vec!["any", "desk"]),
+            ("attic", "any", "any", vec!["any"]),
+        ] {
+            let settings = used_on(text, computer);
+            let automatic = |connected: &[_]| {
+                profile_name(settings.automatic_profile(connected)).map(str::to_owned)
+            };
+            assert_eq!(automatic(&[panel]).as_deref(), Some(alone), "{computer}");
+            assert_eq!(automatic(&both).as_deref(), Some(docked), "{computer}");
+            let names: Vec<_> = settings.profiles_here().map(OutputProfile::name).collect();
+            assert_eq!(names, here, "{computer}");
+            let mut cycled = vec![];
+            let mut current = None;
+            for _ in &here {
+                current = profile_name(settings.profile_after(current, &both));
+                cycled.extend(current);
+            }
+            assert_eq!(cycled, if here.len() > 1 { here } else { vec!["any"] });
+            assert_eq!(settings.profiles().len(), 3, "all are still there");
+        }
+    }
+
+    #[test]
+    fn a_profile_naming_no_computer_is_a_mistake() {
+        let error = toml::from_str::<OutputSettings>(
+            "[[profile]]\nname = \"desk\"\ncomputers = []\noutputs = []\n",
+        )
+        .expect_err("neither any nor none");
+        assert!(error.to_string().contains("leave it out"), "{error}");
+    }
+
     #[test]
     fn a_profile_turns_off_what_it_does_not_list() {
         let settings: OutputSettings =
@@ -702,7 +787,7 @@ profile_applied = "~/bin/on-profile"
              outputs = []\n",
         )
         .expect("the test's TOML is well-formed");
-        assert_eq!(settings.profile_names().collect::<Vec<_>>(), ["desk"]);
+        assert_eq!(settings.profiles()[0].name(), "desk");
     }
 
     #[test]

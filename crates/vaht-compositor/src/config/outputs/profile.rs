@@ -6,7 +6,9 @@
 //! applied by name or by cycling, or by itself when the outputs its
 //! `when_connected` lists are there; the hooks are told.
 
-use vaht_ipc::{Interface, Look, ProfileDescription, ProfileFields, ProfileOutput, Wallpapers};
+use vaht_ipc::{
+    Computers, Interface, Look, ProfileDescription, ProfileFields, ProfileOutput, Wallpapers,
+};
 
 use super::{
     OutputEntry, OutputIdentity, OutputMatcher, OutputMatches, OutputScale, OutputTransform,
@@ -18,6 +20,10 @@ use super::{
 pub(crate) struct OutputProfile {
     /// Its name, which `apply-profile` takes.
     name: String,
+    /// The computers it is for, by alias or host name; on others it is not
+    /// used. Any computer without.
+    #[serde(default)]
+    computers: Option<Computers>,
     /// The outputs whose being connected applies it by itself; never
     /// without any. When several profiles qualify, the one listing the
     /// most outputs wins.
@@ -90,6 +96,7 @@ impl OutputProfile {
         ProfileDescription {
             name: self.name.clone(),
             fields: ProfileFields {
+                computers: self.computers.clone(),
                 is_cycled: self.cycle,
                 when_connected: self
                     .when_connected
@@ -161,6 +168,11 @@ impl OutputProfile {
             }
         }
         layout
+    }
+
+    /// Returns the computers it is for; none if it is for any.
+    pub(crate) const fn computers(&self) -> Option<&Computers> {
+        self.computers.as_ref()
     }
 
     /// Returns how the outputs look while it is in use, if it says.

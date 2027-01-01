@@ -416,6 +416,7 @@ async fn read(connection: &Connection) -> Result<Update, String> {
     let reply = ask(Request::Profiles {}).await?;
     let Reply::Profiles {
         profiles,
+        computer: _,
         current_look,
         current_wallpaper,
         general_wallpaper,

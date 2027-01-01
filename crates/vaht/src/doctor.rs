@@ -14,9 +14,9 @@ use std::process::ExitCode;
 
 use rustix::buffer::spare_capacity;
 use vaht_compositor::{
-    Config, NotificationDaemonChoice, ProgramChoice, ProgramFinder, ProgramRole,
+    ComputerAlias, Config, NotificationDaemonChoice, ProgramChoice, ProgramFinder, ProgramRole,
 };
-use vaht_ipc::{OutputDescription, Reply};
+use vaht_ipc::{OutputDescription, Reply, ThisComputer};
 
 use crate::message::OutputFormat;
 
@@ -523,6 +523,24 @@ impl<'machine, M: Machine> Doctor<'machine, M> {
         }
     }
 
+    /// Reports what output profiles call this computer.
+    pub fn check_computer(&mut self, computer: &ThisComputer) {
+        let status = match computer {
+            ThisComputer::Alias { .. } | ThisComputer::HostName { .. } => Status::Ok,
+            ThisComputer::Nothing { .. } => Status::Warning,
+        };
+        let meaning = if computer.name().is_some() {
+            ""
+        } else {
+            "; only output profiles for any computer are used (`vaht computer name` gives it one)"
+        };
+        self.note(
+            Section::Configuration,
+            status,
+            format!("output profiles know this computer as {computer}{meaning}"),
+        );
+    }
+
     /// Checks the programs vaht works with.
     pub fn check_companions(&mut self) {
         let portal_installed = PORTAL_LOCATIONS
@@ -832,6 +850,7 @@ pub fn run(
     doctor.check_running(&RunningVaht::ask(), crate::arguments::PACKAGE_VERSION);
     doctor.check_graphics_hardware();
     doctor.check_configuration(config_directory, &Config::problems(config_directory));
+    doctor.check_computer(&ComputerAlias::this_computer());
     doctor.check_companions();
     // A configuration that does not load is reported above; the programs are
     // reported as the built-in settings would start them.
@@ -912,6 +931,20 @@ mod tests {
             .iter()
             .map(|found| found.status)
             .collect()
+    }
+
+    #[test]
+    fn a_computer_without_a_name_is_a_warning_and_one_with_any_is_not() {
+        let machine = FakeMachine::default();
+        let mut doctor = Doctor::new(&machine);
+        doctor.check_computer(&ThisComputer::HostName {
+            name: "legion".parse().expect("a name"),
+        });
+        assert!(!doctor.has_warnings());
+        doctor.check_computer(&ThisComputer::default());
+        assert!(doctor.has_warnings());
+        let said = &doctor.findings()[1].message;
+        assert!(said.contains("vaht computer name"), "{said}");
     }
 
     #[test]

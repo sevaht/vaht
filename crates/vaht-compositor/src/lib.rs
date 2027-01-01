@@ -22,6 +22,7 @@ mod client;
 mod client_cleanup;
 mod color;
 mod compositor;
+mod computer_alias;
 mod config;
 mod config_banner;
 mod config_state;
@@ -114,6 +115,7 @@ pub use backend::{
 };
 pub use client::ListenError;
 pub use compositor::{Compositor, RunError, RunOptions};
+pub use computer_alias::ComputerAlias;
 pub use config::{
     ACTIONS, ActionDescription, Config, ConfigError, ConfigFile, NotificationDaemonChoice,
     ProgramChoice, ProgramRole,

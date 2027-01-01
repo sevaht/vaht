@@ -1179,6 +1179,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1", "HEADLESS-2"]);
 
     let fields = ProfileFields {
+        computers: None,
         is_cycled: false,
         when_connected: Vec::new(),
         audio: vec!["hdmi".to_owned()],
@@ -1226,6 +1227,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
     edit(ProfileEdit::Save {
         name: "left".to_owned(),
         fields: ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
             audio: Vec::new(),
@@ -1278,6 +1280,7 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
     let edit = ProfileEdit::Save {
         name: "desk".to_owned(),
         fields: ProfileFields {
+            computers: None,
             is_cycled: true,
             when_connected: vec!["HEADLESS-1".to_owned()],
             audio: Vec::new(),

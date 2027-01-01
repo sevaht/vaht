@@ -130,6 +130,7 @@ use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
 mod pointer_constraints;
 mod popup_flow;
 
+mod computer_flow;
 mod variant_flow;
 mod x11;
 pub(crate) use x11::Modality;

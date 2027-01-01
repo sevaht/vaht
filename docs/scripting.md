@@ -25,6 +25,8 @@ For the commands that ask or run something, the number says what went wrong:
 | `vaht pointer` | Where the pointer is, the output it is on, and the id of the window under it |
 | `vaht outputs` | Each output: mode, position, scale, and what matches it in `outputs.toml` |
 | `vaht profiles` | The output profiles, the one applied marked |
+| `vaht computer` | What profiles call this computer |
+| `vaht computer list` | The computers profiles are for, with the profiles of each |
 | `vaht status` | The key mode, the keyboard's layout and locks, whether the session is locked |
 | `vaht brightness` | How bright the backlit screen looks |
 | `vaht tray` | The tray's items |
@@ -332,10 +334,16 @@ vaht outputs set DP-1 --mode 2560x1440@144 --scale 1.25 --primary
 vaht outputs set DP-1 --transform 90 --revert-after 15
 vaht profiles save desk
 vaht profiles apply desk
+# For a configuration several computers share: which ones a profile is for.
+vaht profiles set desk computers '["legion"]'
+vaht computer name legion-office
+vaht computer rename legion legion-office
+vaht computer remove attic --delete-profiles
 ```
 
 How the outputs are set up lasts until they are set up again; a profile keeps
-it.
+it. A profile for other computers is not used on this one. `vaht computer` and
+`vaht computer name` need no running vaht.
 
 ## Styles
 

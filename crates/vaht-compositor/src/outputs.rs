@@ -477,7 +477,11 @@ impl Outputs {
         let kept = self
             .profile
             .as_deref()
-            .and_then(|name| settings.profile(name))
+            .and_then(|name| {
+                settings
+                    .profiles_here()
+                    .find(|profile| profile.name() == name)
+            })
             .filter(|profile| profile.fits(&connected));
         let automatic = settings.automatic_profile(&connected);
         let profile = if is_automatic_preferred {
@@ -646,8 +650,8 @@ impl Outputs {
     ///
     /// # Errors
     ///
-    /// Returns why not, for a person: there is no such profile, or an
-    /// output it lists is not connected.
+    /// Returns why not, for a person: there is no such profile, it is for other
+    /// computers, or an output it lists is not connected.
     pub(crate) fn apply_profile(
         &mut self,
         name: &str,
@@ -657,6 +661,17 @@ impl Outputs {
         let profile = settings
             .profile(name)
             .ok_or_else(|| format!("outputs.toml has no profile called {name}"))?;
+        if let Some(computers) = profile.computers()
+            && !settings.computer().is_among(computers)
+        {
+            let this = settings
+                .computer()
+                .name()
+                .map_or_else(|| "has no name".to_owned(), |own| format!("is {own}"));
+            return Err(format!(
+                "the profile {name} is for {computers}, and this computer {this}"
+            ));
+        }
         let identities = self.connected_identities(settings);
         let connected: Vec<_> = identities.iter().map(OwnedIdentity::as_identity).collect();
         if !profile.fits(&connected) {
@@ -853,7 +868,7 @@ impl Outputs {
     /// It also returns those that cannot.
     ///
     /// A profile cannot when an output it sets up is not connected. Each list
-    /// is in the order written.
+    /// is in the order written. One for other computers is in neither.
     pub(crate) fn profile_availability(
         &self,
         settings: &OutputSettings,
@@ -862,16 +877,13 @@ impl Outputs {
         let connected: Vec<OutputIdentity<'_>> =
             owned.iter().map(OwnedIdentity::as_identity).collect();
         let (mut available, mut unavailable) = (Vec::new(), Vec::new());
-        for name in settings.profile_names() {
-            let fits = settings
-                .profile(name)
-                .is_some_and(|profile| profile.fits(&connected));
-            if fits {
+        for profile in settings.profiles_here() {
+            if profile.fits(&connected) {
                 &mut available
             } else {
                 &mut unavailable
             }
-            .push(name.to_owned());
+            .push(profile.name().to_owned());
         }
         (available, unavailable)
     }

@@ -13,6 +13,7 @@
 mod bindings;
 mod client;
 mod color;
+mod computer;
 mod config_path;
 mod descriptions;
 mod dialog;
@@ -42,6 +43,10 @@ pub use bindings::{
 };
 pub use client::{Client, ClientError, socket_from_environment, subscribed};
 pub use color::{Color, ParseColorError};
+pub use computer::{
+    ComputerEdit, ComputerName, Computers, KnownComputer, NoComputers, NotAComputerName,
+    ProfilesOfRemoved, ThisComputer,
+};
 pub use config_path::{ConfigPath, ConfigPathError};
 pub use descriptions::{
     AreaDescription, InputDeviceDescription, InputDeviceKind, ModeDescription, OutputDescription,
