@@ -2,9 +2,7 @@
 
 use std::fmt;
 
-use vaht_ipc::{
-    LookWithVariants, Scope, Scoped as _, StyleVariantName, StyleVariants, WorkspaceNumber,
-};
+use vaht_ipc::{LookWithVariants, Scope, Scoped as _, StyleVariantName, WorkspaceNumber};
 
 use crate::config::SettingChange;
 
@@ -64,7 +62,7 @@ impl StyleAssignment {
             match flag {
                 Self::OUTPUT_FLAG => outputs.push(Some(named.to_owned())),
                 Self::VARIANT_FLAG => {
-                    StyleVariants::check_name(named).map_err(|error| error.to_string())?;
+                    vaht_ipc::check_variant_name(named).map_err(|error| error.to_string())?;
                     style_variant = Some(named.to_owned());
                 }
                 _ => {
@@ -189,7 +187,7 @@ mod tests {
     fn changes(arguments: &str, look: serde_json::Value) -> Vec<String> {
         let now = LookWithVariants {
             look: serde_json::from_value(look).expect("the look has the type's shape"),
-            variants: StyleVariants::default(),
+            variants: vaht_ipc::StyleVariants::default(),
         };
         StyleAssignment::parse(arguments)
             .expect("the arguments are well-formed")

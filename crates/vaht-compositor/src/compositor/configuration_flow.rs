@@ -280,8 +280,8 @@ impl Compositor {
             .filter(move |&each| file.is_none_or(|file| file == each))
     }
 
-    /// Takes the look, wallpapers and interface settings of the output profile
-    /// in use, if it carries them.
+    /// Takes the look, wallpapers and interface variants shown of the output
+    /// profile in use, if it carries them.
     ///
     /// They take the place of the settings'.
     ///

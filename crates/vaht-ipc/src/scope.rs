@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ConfigPath, Wallpapers, WorkspaceNumber};
+use crate::{ConfigPath, Interface, Wallpapers, WorkspaceNumber};
 
 /// Where a choice applies: every output or one, on every workspace or one.
 /// The default is every output on every workspace.
@@ -58,30 +58,11 @@ impl Scope {
         ConfigPath::from_parts(self.key(&[Wallpapers::KEY], "workspaces", rest))
     }
 
-    /// Returns the key of the interface setting `rest` for the scope.
-    ///
-    /// As it is for every output on every workspace (`taskbar.edge`), else
-    /// within the `interface` table (`interface.outputs.DP-2.taskbar.edge`);
-    /// none for no setting, as [`Self::look_key`] has it.
+    /// Returns the key of the setting `rest` within what the scope shows of the
+    /// interface, as [`Self::look_key`] does a style's.
     #[must_use]
-    pub fn interface_key<Part: AsRef<str>>(&self, rest: &[Part]) -> Option<ConfigPath> {
-        let rest: Vec<&str> = rest.iter().map(AsRef::as_ref).collect();
-        let parts = if self.is_everywhere() {
-            rest.iter().map(|part| (*part).to_owned()).collect()
-        } else {
-            self.key(&["interface"], "workspaces", &rest)
-        };
-        ConfigPath::from_parts(parts)
-    }
-
-    /// Returns the parts that lead to the scope's own table of interface
-    /// settings, within that `interface` table or a profile's.
-    ///
-    /// None for every output on every workspace, `outputs.DP-2`,
-    /// `workspaces.2`, `outputs.DP-2.workspaces.2`.
-    #[must_use]
-    pub fn interface_table(&self) -> Vec<String> {
-        self.key(&[], "workspaces", &[])
+    pub fn interface_key(&self, rest: &[&str]) -> Option<ConfigPath> {
+        ConfigPath::from_parts(self.key(&[Interface::KEY], "workspaces", rest))
     }
 
     /// Returns it and each wider scope an output takes a setting from where it

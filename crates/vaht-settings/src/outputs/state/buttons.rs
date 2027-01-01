@@ -6,17 +6,14 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
-use vaht_ipc::{ConfigEdit, Scope};
+use vaht_ipc::interface::TASKBAR_WIDGETS;
+use vaht_ipc::{ConfigEdit, ConfigPath, InterfaceVariantName, InterfaceVariants};
 use vaht_settings_model::bindings::CommandDraft;
-use vaht_settings_model::outputs::interface_changes;
 use vaht_settings_model::outputs::taskbar_buttons::{ButtonDraft, ButtonEdits};
 
 use super::Outputs;
 use crate::editing::completion::Completion;
 use crate::outputs::link::{Command, Link};
-
-/// The key of the taskbar's widgets.
-const WIDGETS: [&str; 2] = ["taskbar", "widgets"];
 
 /// The menus vaht's actions open, by name, with the action that opens each.
 ///
@@ -69,6 +66,15 @@ impl ButtonEditing {
         self.is_sent = false;
         self.problem = Some(why);
     }
+}
+
+/// A button whose name is no longer one.
+#[derive(Debug)]
+struct GoneButton {
+    /// The name.
+    name: String,
+    /// What it is called now; none for one taken away.
+    now: Option<String>,
 }
 
 /// What the buttons of the editor ask.
@@ -130,7 +136,7 @@ impl<L: Link> Outputs<L> {
             Some((name, value)) => {
                 let mut draft = ButtonDraft::of(name, value);
                 draft.is_shown = self
-                    .default_widgets()
+                    .edited_widgets()
                     .contains(&ButtonDraft::widget_of(name));
                 draft.is_built_in = self.built_in_buttons.contains_key(name);
                 draft
@@ -231,27 +237,17 @@ impl<L: Link> Outputs<L> {
         }
     }
 
-    /// Returns the widgets every output shows unless it lists its own.
-    fn default_widgets(&self) -> Vec<String> {
-        let shown = self.model.shown_interface();
-        let said = shown
-            .said_for(&Scope::default(), &WIDGETS)
-            .map(|(_, value)| value.clone());
-        said.or_else(|| self.form.as_ref()?.default_at(&WIDGETS))
-            .and_then(|widgets| {
-                widgets.as_array().map(|items| {
-                    items
-                        .iter()
-                        .filter_map(|item| item.as_str().map(str::to_owned))
-                        .collect()
-                })
-            })
+    /// Returns the widgets the interface variant edited lists.
+    fn edited_widgets(&self) -> Vec<String> {
+        self.edited_interface()
+            .at(TASKBAR_WIDGETS)
+            .map(words_of)
             .unwrap_or_default()
     }
 
     /// Does what `asked` asks of the button being edited.
     pub(crate) fn act_on_button(&mut self, asked: ButtonAsked) {
-        let widgets = self.default_widgets();
+        let widgets = self.edited_widgets();
         let Some(editing) = &mut self.button else {
             return;
         };
@@ -278,35 +274,64 @@ impl<L: Link> Outputs<L> {
         };
         match edits {
             Ok(edits) => {
-                if self.send_button_edits(edits)
-                    && let Some(editing) = &mut self.button
-                {
-                    editing.is_sent = true;
-                }
+                let now =
+                    (asked == ButtonAsked::Apply).then(|| editing.draft.name.trim().to_owned());
+                // One vaht describes is there still, by the same name.
+                let gone = editing
+                    .draft
+                    .original
+                    .clone()
+                    .filter(|name| !editing.draft.is_built_in && now.as_ref() != Some(name))
+                    .map(|name| GoneButton { name, now });
+                editing.is_sent = true;
+                self.send_button_edits(edits, gone.as_ref());
             }
             Err(problem) => editing.problem = Some(problem),
         }
     }
 
-    /// Sends `edits`: the button's, then the taskbar's widgets if they change.
-    /// Returns whether anything was sent.
-    fn send_button_edits(&mut self, edits: ButtonEdits) -> bool {
-        let mut all: Vec<ConfigEdit> = edits.settings;
-        if let Some(widgets) = edits.widgets
-            && let Some(edit) =
-                interface_changes::own(&Scope::default(), &WIDGETS, Some(json!(widgets)))
-        {
-            match self.model.edit_interface(vec![edit]) {
-                Ok(edits) => all.extend(edits),
-                Err(why) => {
-                    if let Some(editing) = &mut self.button {
-                        editing.problem = Some(why);
-                    }
-                    return false;
-                }
-            }
-        }
+    /// Sends `edits`: the button's, then the widgets of each interface variant
+    /// that lists it if they change.
+    ///
+    /// `gone` is the button whose name is no longer one. The widgets of the
+    /// built-in variant make a new one, whose name is asked for.
+    fn send_button_edits(&mut self, edits: ButtonEdits, gone: Option<&GoneButton>) {
+        let edited: InterfaceVariantName = self.edited_variant();
+        let variants = self.model.shown_interface_with_variants().variants;
+        let others = variants
+            .iter()
+            .filter(|(variant, _)| **variant != edited)
+            .filter_map(|(variant, said)| {
+                let gone = gone?;
+                let listed = words_of(said.settings.get(TASKBAR_WIDGETS)?);
+                Some(ConfigEdit::Set {
+                    path: InterfaceVariants::key_of(variant, TASKBAR_WIDGETS)?,
+                    value: json!(ButtonDraft::relisted(
+                        &listed,
+                        &gone.name,
+                        gone.now.as_deref()
+                    )?),
+                })
+            });
+        let mut all = edits.settings;
+        all.extend(others);
         self.send_settings(all);
-        true
+        // The parent's may have changed with the others, and then are its own.
+        if let Some(widgets) = edits.widgets {
+            self.edit_interface_setting(&ConfigEdit::Set {
+                path: ConfigPath::of_static(TASKBAR_WIDGETS),
+                value: json!(widgets),
+            });
+        }
     }
+}
+
+/// Returns the words the list `value` has.
+fn words_of(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item.as_str().map(str::to_owned))
+        .collect()
 }

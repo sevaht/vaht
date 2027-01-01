@@ -16,7 +16,10 @@ use std::convert::Infallible;
 use std::fmt;
 use std::path::Path;
 
-use vaht_ipc::{LookWithVariants, ResolvedStyleVariant, Scope, StyleVariants};
+use vaht_ipc::{
+    Interface, InterfaceVariants, InterfaceWithVariants, LookWithVariants, ResolvedStyleVariant,
+    Scope, StyleVariants,
+};
 use vaht_ui::Style;
 
 use super::in_place::ChangedInPlace;
@@ -52,7 +55,7 @@ impl fmt::Display for Instead {
 pub(crate) struct ConfigProblem {
     /// The file, as the user knows it (`settings.toml`).
     pub(crate) file: String,
-    /// The setting, if the problem is one setting's (`taskbar.rows`).
+    /// The setting, if the problem is one setting's (`taskbar.max_rows`).
     pub(crate) key: Option<String>,
     /// What is wrong, as the file's reader says.
     pub(crate) message: String,
@@ -320,6 +323,7 @@ impl Reading<'_> {
         let directory = self.directory;
         let look = settings.look_with_variants();
         self.style_variants(&look);
+        self.interface_variants(&settings.interface_with_variants());
         let problems = &mut self.problems;
         let mut noted = BTreeSet::new();
         let mut note = |style: &str, problem: ConfigProblem| {
@@ -387,6 +391,32 @@ impl Reading<'_> {
             .map(|problem| ConfigProblem {
                 file: "settings.toml".to_owned(),
                 key: StyleVariants::key_of(problem.variant(), &["parent"])
+                    .map(|key| key.to_string()),
+                message: problem.to_string(),
+                instead: Instead::Left,
+            });
+        self.problems.extend(missing.chain(misplaced));
+    }
+
+    /// Notes what `interface` names of interface variants that is not there, and
+    /// what is wrong with their names and parents.
+    fn interface_variants(&mut self, interface: &InterfaceWithVariants) {
+        let missing = interface
+            .missing_variants()
+            .into_iter()
+            .map(|(scope, variant)| ConfigProblem {
+                file: "settings.toml or the output profile in use".to_owned(),
+                key: Some(Interface::variant_key(&scope).to_string()),
+                message: format!("there is no interface variant {variant}"),
+                instead: Instead::Left,
+            });
+        let misplaced = interface
+            .variants
+            .problems()
+            .into_iter()
+            .map(|problem| ConfigProblem {
+                file: "settings.toml".to_owned(),
+                key: InterfaceVariants::key_of(problem.variant(), &["parent"])
                     .map(|key| key.to_string()),
                 message: problem.to_string(),
                 instead: Instead::Left,
@@ -496,7 +526,7 @@ mod tests {
     fn a_setting_that_is_not_valid_is_left_out_and_the_rest_is_used() {
         let loaded = load(&directory(&[(
             "settings.toml",
-            "[focus]\nmodel = \"sloppy\"\n[taskbar]\nrows = 4\nnonsense = true\n\
+            "[focus]\nmodel = \"sloppy\"\n[taskbar]\nmax_rows = 4\nnonsense = true\n\
              [wallpaper]\nimage = \"sky.png\"\n",
         )]));
         let keys: Vec<_> = loaded
@@ -519,7 +549,7 @@ mod tests {
         );
         assert_eq!(
             settings.taskbar.row_range(),
-            (4, 4),
+            (1, 4),
             "valid, in the same table: kept"
         );
         assert!(
@@ -532,7 +562,9 @@ mod tests {
     fn a_value_out_of_range_names_its_own_key() {
         let loaded = load(&directory(&[(
             "settings.toml",
-            "[taskbar]\nrows = 0\nedge = \"top\"\n[blur]\npasses = 99\n",
+            "[interface]\nvariant = \"mine\"\n\
+             [interface_variants.mine.taskbar]\nrows = 0\nedge = \"top\"\n\
+             [blur]\npasses = 99\n",
         )]));
         let mut keys: Vec<_> = loaded
             .problems
@@ -540,9 +572,12 @@ mod tests {
             .filter_map(|problem| problem.key.clone())
             .collect();
         keys.sort();
-        assert_eq!(keys, ["blur.passes", "taskbar.rows"]);
         assert_eq!(
-            loaded.config.settings.taskbar.edge,
+            keys,
+            ["blur.passes", "interface_variants.mine.taskbar.rows"]
+        );
+        assert_eq!(
+            loaded.config.settings.taskbar_on("DP-1", None).edge,
             super::super::TaskbarEdge::Top,
             "the valid neighbor of a bad key stays"
         );
@@ -552,7 +587,8 @@ mod tests {
     fn a_bad_item_in_a_list_leaves_out_that_list() {
         let loaded = load(&directory(&[(
             "settings.toml",
-            "[taskbar]\nwidgets = [\"clock\", \"pager\"]\nrows = 2\n",
+            "[interface]\nvariant = \"mine\"\n\
+             [interface_variants.mine.taskbar]\nwidgets = [\"clock\", \"pager\"]\nrows = 2\n",
         )]));
         assert_eq!(
             loaded
@@ -560,34 +596,35 @@ mod tests {
                 .iter()
                 .filter_map(|problem| problem.key.as_deref())
                 .collect::<Vec<_>>(),
-            ["taskbar.widgets"]
+            ["interface_variants.mine.taskbar.widgets"]
         );
-        assert_eq!(loaded.config.settings.taskbar.row_range(), (2, 2));
+        let taskbar = loaded.config.settings.taskbar_on("DP-1", None);
+        assert_eq!(taskbar.row_range(), (2, 2));
     }
 
     #[test]
     fn a_file_that_is_not_toml_is_replaced_and_the_others_are_used() {
         let loaded = load(&directory(&[
-            ("settings.toml", "[taskbar]\nrows = 3\n"),
+            ("settings.toml", "[taskbar]\nmax_rows = 3\n"),
             ("outputs.toml", "this is [not toml"),
         ]));
         assert_eq!(loaded.problems.len(), 1);
         assert_eq!(loaded.problems[0].file, "outputs.toml");
         assert_eq!(loaded.problems[0].instead, Instead::BuiltIn);
-        assert_eq!(loaded.config.settings.taskbar.row_range(), (3, 3));
+        assert_eq!(loaded.config.settings.taskbar.row_range(), (1, 3));
     }
 
     #[test]
     fn a_file_that_is_not_valid_is_replaced_by_the_one_in_effect_on_a_reload() {
-        let good = directory(&[("settings.toml", "[taskbar]\nrows = 3\n")]);
+        let good = directory(&[("settings.toml", "[taskbar]\nmax_rows = 3\n")]);
         let before = load(&good).config;
-        let broken = directory(&[("settings.toml", "[taskbar\nrows = ")]);
+        let broken = directory(&[("settings.toml", "[taskbar\nmax_rows = ")]);
         let loaded = Config::load_lenient(broken.path(), &InPlaceChanges::default(), Some(&before));
         assert_eq!(loaded.problems.len(), 1);
         assert_eq!(loaded.problems[0].instead, Instead::LastGood);
         assert_eq!(
             loaded.config.settings.taskbar.row_range(),
-            (3, 3),
+            (1, 3),
             "what was in effect"
         );
     }
@@ -665,13 +702,13 @@ mod tests {
     fn a_problem_reads_as_a_sentence_saying_what_was_used_instead() {
         let problem = ConfigProblem {
             file: "settings.toml".to_owned(),
-            key: Some("taskbar.rows".to_owned()),
+            key: Some("taskbar.max_rows".to_owned()),
             message: "rows is at least 1".to_owned(),
             instead: Instead::Default,
         };
         assert_eq!(
             problem.to_string(),
-            "settings.toml: taskbar.rows: rows is at least 1 (using the default)"
+            "settings.toml: taskbar.max_rows: rows is at least 1 (using the default)"
         );
     }
 
@@ -691,7 +728,7 @@ mod tests {
 
     #[test]
     fn a_default_toml_of_the_users_is_the_default_style_when_none_is_chosen() {
-        let configuration = directory(&[("settings.toml", "[taskbar]\nrows = 2\n")]);
+        let configuration = directory(&[("settings.toml", "[taskbar]\nmax_rows = 3\n")]);
         let styles = configuration.path().join("styles");
         std::fs::create_dir(&styles).expect("a test's temporary directory takes directories");
         std::fs::write(
@@ -712,11 +749,11 @@ mod tests {
     fn a_setting_vaht_does_not_have_is_a_problem_and_the_rest_of_the_settings_stand() {
         let loaded = load(&directory(&[(
             "settings.toml",
-            "layout = \"slim\"\n[taskbar]\nrows = 2\n",
+            "layout = \"slim\"\n[taskbar]\nmax_rows = 3\n",
         )]));
         assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
         assert_eq!(loaded.problems[0].key.as_deref(), Some("layout"));
         assert_eq!(loaded.problems[0].instead, Instead::Default);
-        assert_eq!(loaded.config.settings.taskbar.row_range(), (2, 2));
+        assert_eq!(loaded.config.settings.taskbar.row_range(), (1, 3));
     }
 }

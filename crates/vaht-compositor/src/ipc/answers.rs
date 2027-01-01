@@ -483,7 +483,7 @@ impl Compositor {
                 current_wallpaper: Box::new(self.config.settings.wallpaper.clone()),
                 general_wallpaper: Box::new(self.general_wallpaper()),
                 general_look: Box::new(self.general_look()),
-                current_interface: Box::new(self.current_interface()),
+                current_interface: Box::new(self.config.settings.interface.clone()),
                 general_interface: Box::new(self.general_interface()),
             },
             Request::ApplyProfile {
@@ -553,6 +553,9 @@ impl Compositor {
             }
             Request::EditStyleVariant { edit } => {
                 self.change_config_for(peer, |compositor| compositor.edit_style_variant(&edit))
+            }
+            Request::EditInterfaceVariant { edit } => {
+                self.change_config_for(peer, |compositor| compositor.edit_interface_variant(&edit))
             }
             Request::StyleOptions {
                 style,

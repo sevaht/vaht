@@ -439,8 +439,8 @@ glyph_color = "$at_on_accent"
 [window.button.pressed]
 texture = "$tb_pressed"
 
-# The strip along the bottom of a frame that shows one (windows.frame.handle):
-# the titlebar's face, with a bevelled grip at each end to press and drag.
+# The strip along the bottom of a frame that shows one (an interface variant's
+# windows.frame.handle): the titlebar's face, with a bevelled grip at each end to press and drag.
 [window.handle]
 texture = "$fc_face"
 height = 6

@@ -25,7 +25,7 @@ use crate::pointer::{PointerButton, PointerPlace};
 use crate::rules::RuleEdit;
 use crate::targets::{Target, WaitUntil, WindowMatch};
 use crate::{
-    BindingEdit, BindingList, ConfigPath, InterfaceSettings, KeyModePopup, Look, OutputChange,
+    BindingEdit, BindingList, ConfigPath, Interface, KeyModePopup, Look, OutputChange,
     ProfileDescription, ProfileEdit, WallpaperChoice, Wallpapers,
 };
 
@@ -228,11 +228,21 @@ pub enum Request {
     /// [`Reply::Done`].
     ///
     /// It is refused while changes of the settings or the output profiles are
-    /// not saved, and for removing one in use. One is made or changed as any
+    /// not saved, and for removing one in use unless what uses it is to use its
+    /// parent. One is made or changed as any
     /// setting is, at `style_variants`.
     EditStyleVariant {
         /// The change.
         edit: crate::StyleVariantEdit,
+    },
+    /// Renames or removes an interface variant, as
+    /// [`Request::EditStyleVariant`] does a style variant; answered with
+    /// [`Reply::Done`].
+    ///
+    /// One is made or changed as any setting is, at `interface_variants`.
+    EditInterfaceVariant {
+        /// The change.
+        edit: crate::InterfaceVariantEdit,
     },
     /// The options `style` declares, each with the choice in effect when
     /// `style_options` are chosen.
@@ -585,6 +595,25 @@ impl ConfigEdit {
             Self::Set { path, .. } | Self::Unset { path } => path,
         }
     }
+
+    /// Returns it of the same setting in the table `table`, which is not
+    /// empty.
+    #[must_use]
+    pub fn within(self, table: &str) -> Self {
+        let inside = |path: ConfigPath| {
+            let parts = std::iter::once(table.to_owned())
+                .chain(path.parts().iter().cloned())
+                .collect();
+            ConfigPath::from_parts(parts).unwrap_or(path)
+        };
+        match self {
+            Self::Set { path, value } => Self::Set {
+                path: inside(path),
+                value,
+            },
+            Self::Unset { path } => Self::Unset { path: inside(path) },
+        }
+    }
 }
 
 /// How much of each file it names a definition says.
@@ -913,18 +942,13 @@ pub enum Reply {
         /// what an output profile without its own has.
         #[serde(default)]
         general_look: Box<Look>,
-        /// The interface settings now, which a profile can be given.
-        ///
-        /// They are those set by the file, a change in place or the profile in
-        /// use.
+        /// Which interface variant shows where now, which a profile can be given.
         #[serde(default)]
-        current_interface: Box<InterfaceSettings>,
-        /// The interface settings the settings say, without those of the
-        /// profile in use.
-        ///
-        /// It is what an output profile without its own has.
+        current_interface: Box<Interface>,
+        /// Which the settings say, without the profile in use: what an output
+        /// profile without its own has.
         #[serde(default)]
-        general_interface: Box<InterfaceSettings>,
+        general_interface: Box<Interface>,
     },
     /// The words that could finish a command, for [`Request::Complete`].
     Completions {

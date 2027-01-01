@@ -22,7 +22,7 @@ const FIELD_CHARACTERS: i32 = 24;
 /// What the block says it is for.
 const ABOUT: &str = "Buttons of your own for the taskbar: text, an icon or both, with a command \
                      for each mouse button and the wheel, such as opening a menu. A button is \
-                     the same on every output; the taskbar's Widgets setting above says where \
+                     the same in every variant; a variant's Widgets setting above says whether \
                      it is shown.";
 
 /// Which field of which click is to have the focus once the fields are made
@@ -413,7 +413,7 @@ fn face_rows(
         &draft.icon,
         |draft, typed| draft.icon = typed,
     );
-    let is_shown = gtk::CheckButton::with_label("Show it on the taskbar");
+    let is_shown = gtk::CheckButton::with_label("Show it on this variant's taskbar");
     is_shown.set_active(draft.is_shown);
     widgets::name(&is_shown, "button-shown");
     let weak = Weak::clone(window);

@@ -8,7 +8,7 @@
 //! edits the same setting in its file, the file wins and the change is
 //! dropped.
 
-use vaht_ipc::{ConfigPath, InterfaceSettings, Look, Wallpapers};
+use vaht_ipc::{ConfigPath, Interface, Look, Wallpapers};
 
 use super::{ConfigError, ConfigSource, SettingChange};
 
@@ -24,8 +24,8 @@ struct Override {
     file_said: Option<toml::Value>,
 }
 
-/// What an output profile in use carries: a look, wallpapers, interface
-/// settings, or some of them.
+/// What an output profile in use carries: a look, wallpapers, which interface
+/// variant shows where, or some of them.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ProfileSettings<'profile> {
     /// The profile's name.
@@ -34,14 +34,14 @@ pub(crate) struct ProfileSettings<'profile> {
     pub(crate) look: Option<&'profile Look>,
     /// The wallpapers, if it carries them.
     pub(crate) wallpaper: Option<&'profile Wallpapers>,
-    /// The interface settings, if it carries them.
-    pub(crate) interface: Option<&'profile InterfaceSettings>,
+    /// Which interface variant shows where, if it carries that.
+    pub(crate) interface: Option<&'profile Interface>,
 }
 
 /// What the profile in use lays over the settings.
 ///
-/// Its look, wallpapers and interface settings, whichever it carries, and the
-/// changes of them made while it is in use, which leaving it drops.
+/// Its look, wallpapers and interface variants shown, whichever it carries, and
+/// the changes of them made while it is in use, which leaving it drops.
 #[derive(Debug, Clone, PartialEq)]
 struct ProfileLayer {
     /// The profile's name.
@@ -50,8 +50,8 @@ struct ProfileLayer {
     look: Option<Look>,
     /// The wallpapers it carries.
     wallpaper: Option<Wallpapers>,
-    /// The interface settings it carries.
-    interface: Option<InterfaceSettings>,
+    /// Which interface variant shows where, if it carries that.
+    interface: Option<Interface>,
     /// The changes made since, oldest first.
     changes: Vec<SettingChange>,
 }
@@ -62,10 +62,7 @@ impl ProfileLayer {
     fn carried_changes(&self) -> impl Iterator<Item = SettingChange> + '_ {
         let look = self.look.iter().flat_map(SettingChange::of_whole_look);
         let wallpaper = self.wallpaper.iter().map(SettingChange::of_whole_wallpaper);
-        let interface = self
-            .interface
-            .iter()
-            .flat_map(SettingChange::of_whole_interface);
+        let interface = self.interface.iter().map(SettingChange::of_whole_interface);
         look.chain(wallpaper).chain(interface)
     }
 
@@ -120,8 +117,7 @@ impl ProfileLayer {
 pub(crate) struct SettingOverrides {
     /// Each change, one per key, oldest first.
     changes: Vec<Override>,
-    /// What the profile in use lays over them, if it carries a look,
-    /// wallpapers or interface settings.
+    /// What the profile in use lays over them, if it carries anything.
     layer: Option<ProfileLayer>,
 }
 
@@ -250,6 +246,14 @@ impl SettingOverrides {
             .is_some_and(|layer| layer.wallpaper.is_some())
     }
 
+    /// Returns whether the profile in use says itself which interface variant
+    /// shows where.
+    pub(crate) fn lays_interface(&self) -> bool {
+        self.layer
+            .as_ref()
+            .is_some_and(|layer| layer.interface.is_some())
+    }
+
     /// Returns whether the profile in use lays a look of its own over the
     /// settings'.
     pub(crate) fn lays_look(&self) -> bool {
@@ -335,6 +339,7 @@ impl SettingOverrides {
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
+    use vaht_ipc::InterfaceVariantName;
 
     use super::*;
     use crate::config::Settings;
@@ -358,7 +363,7 @@ mod tests {
 
     #[rstest]
     #[case::bare_word("focus.model sloppy", "focus.model \"sloppy\"")]
-    #[case::toml_value("taskbar.auto_hide true", "taskbar.auto_hide true")]
+    #[case::toml_value("taskbar.reserve_space true", "taskbar.reserve_space true")]
     #[case::number(
         "focus.auto_raise_delay_milliseconds 300",
         "focus.auto_raise_delay_milliseconds 300"
@@ -375,7 +380,7 @@ mod tests {
     #[case::no_value("focus.model", "needs a key")]
     #[case::no_key("", "needs a key")]
     #[case::unknown_key("focus.modle sloppy", "unknown field")]
-    #[case::wrong_type("taskbar.auto_hide maybe", "invalid type")]
+    #[case::wrong_type("taskbar.reserve_space maybe", "invalid type")]
     #[case::a_string_as_a_table("style.name x", "expected a string")]
     fn a_change_settings_cannot_hold_is_refused(#[case] arguments: &str, #[case] expected: &str) {
         let error = SettingChange::parse(arguments).expect_err(arguments);
@@ -415,7 +420,10 @@ mod tests {
     fn a_change_back_to_what_the_profile_in_use_says_leaves_no_change() {
         let bare = file("");
         let built_in = Settings::built_in_table();
-        let interface = InterfaceSettings::of(&serde_json::json!({ "taskbar": { "edge": "top" } }));
+        let interface = Interface {
+            variant: Some(InterfaceVariantName::named("top")),
+            ..Interface::default()
+        };
         let mut carrying = SettingOverrides::default();
         assert!(carrying.follow_profile(Some(ProfileSettings {
             profile: "tv",
@@ -428,21 +436,23 @@ mod tests {
                 .with(change(text), &bare)
                 .without_changes_back(&bare, &built_in)
         };
-        let moved = made(&carrying, "taskbar.edge bottom");
+        let moved = made(&carrying, "interface.variant plain");
         assert_ne!(moved, carrying);
         assert_eq!(
-            made(&moved, "taskbar.edge top"),
+            made(&moved, "interface.variant top"),
             carrying,
             "back to what the profile says"
         );
-        // A key the profile leaves out is vaht's own.
-        let hidden = made(&carrying, "taskbar.auto_hide true");
-        assert_ne!(hidden, carrying);
-        assert_eq!(
-            made(&hidden, "taskbar.auto_hide false"),
-            carrying,
-            "back to vaht's own"
-        );
+        // An output the profile leaves out shows what every output does.
+        let own = made(&carrying, "interface.outputs.DP-2.variant plain");
+        assert_ne!(own, carrying);
+        let taken = own
+            .with(
+                SettingChange::unset(path("interface.outputs.DP-2.variant")),
+                &bare,
+            )
+            .without_changes_back(&bare, &built_in);
+        assert_eq!(taken, carrying, "back to what the profile leaves out");
     }
 
     #[test]
@@ -460,7 +470,7 @@ mod tests {
 
         let mut followed = overrides.clone();
         followed.follow_file(&file(
-            "[focus]\nmodel = \"click\"\n[taskbar]\nauto_hide = true\n",
+            "[focus]\nmodel = \"click\"\n[taskbar]\nreserve_space = false\n",
         ));
         assert_eq!(followed, overrides, "another setting edited");
         followed.follow_file(&file("style = \"two\"\n[focus]\nmodel = \"click\"\n"));
@@ -585,50 +595,36 @@ mod tests {
         assert!(applied.get("wallpaper").is_none(), "gone with the profile");
     }
 
-    #[test]
-    fn a_profiles_interface_settings_of_outputs_and_workspaces_replace_the_settings_own() {
-        let own = file("[interface.workspaces.2.taskbar]\nauto_hide = true\n");
-        let interface: InterfaceSettings =
-            toml::from_str("[outputs.DP-2.taskbar]\nedge = \"top\"\n")
-                .expect("the test's TOML is well-formed");
-        let mut overrides = SettingOverrides::default();
-        overrides.follow_profile(Some(ProfileSettings {
-            profile: "tv",
-            look: None,
-            wallpaper: None,
-            interface: Some(&interface),
-        }));
+    /// Interface variants the settings have: a taskbar on top, and one that
+    /// hides.
+    const VARIANTS: &str = "[interface_variants.top.taskbar]\nedge = \"top\"\n\
+                            [interface_variants.hiding.taskbar]\nauto_hide = true\n";
+
+    /// Returns where the taskbar of `connector` on `workspace` is, and whether
+    /// it hides, with `own` in the file and `overrides` over it.
+    fn taskbar_with(
+        overrides: &SettingOverrides,
+        own: &toml::Table,
+        connector: &str,
+        workspace: usize,
+    ) -> (crate::config::TaskbarEdge, bool) {
         let mut applied = own.clone();
         overrides
             .apply_to(&mut applied)
             .expect("the test's change suits the settings");
         let settings = Settings::from_table(applied).expect("the test's input is well-formed");
-        let two = "2".parse().ok();
-        assert_eq!(
-            settings.taskbar_on("DP-2", None).edge,
-            crate::config::TaskbarEdge::Top
-        );
-        assert!(
-            !settings.taskbar_on("HDMI-1", two).auto_hide,
-            "the settings' workspace 2 is not the profile's"
-        );
-        assert!(overrides.follow_profile(None));
-        let mut applied = own.clone();
-        overrides
-            .apply_to(&mut applied)
-            .expect("the test's change suits the settings");
-        let settings = Settings::from_table(applied).expect("the test's input is well-formed");
-        assert!(
-            settings.taskbar_on("HDMI-1", two).auto_hide,
-            "the file's again"
-        );
+        let taskbar = settings.taskbar_on(connector, workspace.to_string().parse().ok());
+        (taskbar.edge, taskbar.auto_hide)
     }
 
     #[test]
-    fn a_profiles_interface_settings_replace_all_of_the_settings_while_it_is_in_use() {
-        let own = file("[taskbar]\nauto_hide = true\nedge = \"bottom\"\n");
-        let interface: InterfaceSettings =
-            toml::from_str("[taskbar]\nedge = \"top\"\n").expect("the test's TOML is well-formed");
+    fn a_profiles_interface_replaces_all_the_settings_say_of_which_variant_shows_where() {
+        use crate::config::TaskbarEdge::{Bottom, Top};
+        let own = file(&format!(
+            "{VARIANTS}[interface.workspaces.2]\nvariant = \"hiding\"\n"
+        ));
+        let interface: Interface = toml::from_str("[outputs.DP-2]\nvariant = \"top\"\n")
+            .expect("the test's TOML is well-formed");
         let mut overrides = SettingOverrides::default();
         assert!(overrides.follow_profile(Some(ProfileSettings {
             profile: "tv",
@@ -636,42 +632,54 @@ mod tests {
             wallpaper: None,
             interface: Some(&interface),
         })));
+        assert_eq!(taskbar_with(&overrides, &own, "DP-2", 1), (Top, false));
+        assert_eq!(
+            taskbar_with(&overrides, &own, "HDMI-1", 2),
+            (Bottom, false),
+            "the settings' workspace 2 is not the profile's"
+        );
+        assert!(overrides.follow_profile(None));
+        assert_eq!(
+            taskbar_with(&overrides, &own, "HDMI-1", 2),
+            (Bottom, true),
+            "the file's again"
+        );
+    }
+
+    #[test]
+    fn a_change_of_which_variant_shows_lasts_with_the_profile_and_one_of_a_variant_is_the_files() {
+        use crate::config::TaskbarEdge::{Bottom, Top};
+        let own = file(VARIANTS);
+        let interface = Interface {
+            variant: Some(InterfaceVariantName::named("top")),
+            ..Interface::default()
+        };
+        let mut overrides = SettingOverrides::default();
+        overrides.follow_profile(Some(ProfileSettings {
+            profile: "tv",
+            look: None,
+            wallpaper: None,
+            interface: Some(&interface),
+        }));
         let changed = overrides
-            .with(change("menus.icons false"), &own)
-            .with(change("focus.model sloppy"), &own);
+            .with(change("interface.outputs.DP-2.variant hiding"), &own)
+            .with(
+                change("interface_variants.top.taskbar.auto_hide true"),
+                &own,
+            );
         assert_eq!(
             changed.keys(),
-            [path("focus.model")],
-            "the interface setting lasts with the profile; the other is the file's"
+            [path("interface_variants.top.taskbar.auto_hide")],
+            "the variants are the settings' whatever shows them"
         );
-        let mut applied = own.clone();
-        changed
-            .apply_to(&mut applied)
-            .expect("the test's change suits the settings");
-        let settings = Settings::from_table(applied).expect("the test's input is well-formed");
-        assert_eq!(
-            (
-                settings.taskbar.edge,
-                settings.taskbar.auto_hide,
-                settings.menus.icons
-            ),
-            (crate::config::TaskbarEdge::Top, false, false),
-            "the profile's, the rest at their defaults, and the change"
-        );
+        assert_eq!(taskbar_with(&changed, &own, "HDMI-1", 1), (Top, true));
+        assert_eq!(taskbar_with(&changed, &own, "DP-2", 1), (Bottom, true));
         let mut left = changed;
         assert!(left.follow_profile(None));
-        let mut applied = own.clone();
-        left.apply_to(&mut applied)
-            .expect("the test's change suits the settings");
-        let settings = Settings::from_table(applied).expect("the test's input is well-formed");
         assert_eq!(
-            (
-                settings.taskbar.edge,
-                settings.taskbar.auto_hide,
-                settings.menus.icons
-            ),
-            (crate::config::TaskbarEdge::Bottom, true, true),
-            "the file's again"
+            taskbar_with(&left, &own, "DP-2", 1),
+            (Bottom, false),
+            "gone with the profile"
         );
     }
 }

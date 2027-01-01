@@ -7,6 +7,24 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use vaht_ipc::ConfigEdit;
 
+/// Returns `part`, the table of `settings.toml` at `key`, with `edits` made.
+///
+/// # Errors
+///
+/// Returns what is wrong if an edit is not of the part or leaves it
+/// unreadable.
+pub(super) fn apply_at<T: Serialize + DeserializeOwned>(
+    part: &T,
+    edits: &[ConfigEdit],
+    key: &str,
+) -> Result<T, String> {
+    apply(part, edits, |parts| {
+        parts
+            .split_first()
+            .and_then(|(first, within)| (first == key).then_some(within))
+    })
+}
+
 /// Returns `part` with `edits` made, each edit's path made the path within
 /// `part` by `within` (none: not of the part).
 ///

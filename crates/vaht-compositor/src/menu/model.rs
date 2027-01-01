@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 use vaht_ipc::MenuAction;
 
-use super::interface::InterfaceList;
+use super::interface::{InterfaceList, InterfaceLists};
 use super::styles::StyleLists;
 use crate::backlight::BrightnessChange;
 use crate::config::{
@@ -236,7 +236,9 @@ pub(crate) struct MenuBuilder<'state> {
     window: Option<WindowId>,
     /// What the `styles` and `style-options` lists show.
     styles: StyleLists,
-    /// The settings in effect, for the `interface` list.
+    /// What the `interface` list shows.
+    interface: InterfaceLists,
+    /// The settings in effect.
     settings: &'state Settings,
     /// Each window's icon, for lists of windows that show them.
     window_icons: HashMap<WindowId, vaht_ui::Icon>,
@@ -292,6 +294,7 @@ impl<'state> MenuBuilder<'state> {
             window_manager,
             window,
             styles: StyleLists::default(),
+            interface: InterfaceLists::default(),
             window_icons: HashMap::new(),
             named_icons: HashMap::new(),
             outputs: OutputChoices::default(),
@@ -325,6 +328,13 @@ impl<'state> MenuBuilder<'state> {
     #[must_use]
     pub(crate) fn with_styles(mut self, styles: StyleLists) -> Self {
         self.styles = styles;
+        self
+    }
+
+    /// Returns the builder showing `interface` in the `interface` list.
+    #[must_use]
+    pub(crate) fn with_interface(mut self, interface: InterfaceLists) -> Self {
+        self.interface = interface;
         self
     }
 
@@ -708,7 +718,7 @@ impl<'state> MenuBuilder<'state> {
             MenuGenerator::WindowList => self.window_list(),
             MenuGenerator::Styles => self.styles.styles.styles(),
             MenuGenerator::StyleOptions => self.styles.in_effect.options.items(),
-            MenuGenerator::Interface => InterfaceList::new(self.settings).items(),
+            MenuGenerator::Interface => InterfaceList::new(self.settings, &self.interface).items(),
             MenuGenerator::Profiles => self.profile_items(),
             MenuGenerator::Outputs => self.output_items(),
             MenuGenerator::Brightness => self.brightness_items(),

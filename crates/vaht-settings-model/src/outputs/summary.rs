@@ -1,12 +1,11 @@
 //! What a profile carries, in words and colors.
 //!
-//! One line for each choice of style or wallpaper, its scope first, and for
-//! each interface setting, as the Profile tab lists them.
+//! One line for each choice of style, wallpaper or interface variant, its scope
+//! first, as the Profile tab lists them.
 
 use serde_json::Value;
-use vaht_ipc::interface::{self, InterfaceKey};
 use vaht_ipc::{
-    Background, Color, GradientDirection, InterfaceSettings, Look, Scope, Scoped, ScopedChoice,
+    Background, Color, GradientDirection, Interface, Look, Scoped, ScopedChoice,
     StyleVariantTitles, WallpaperChoice, WallpaperFit, Wallpapers,
 };
 
@@ -24,8 +23,7 @@ pub enum Piece {
 /// One choice: what it is of, and what it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SummaryLine {
-    /// What it is of: a scope (`Default`, `DP-2 on workspace 2`), or an
-    /// interface setting (`Taskbar: Edge`).
+    /// The scope it is of: `Default`, `DP-2 on workspace 2`.
     pub title: String,
     /// What is chosen there.
     pub pieces: Vec<Piece>,
@@ -58,45 +56,28 @@ pub fn wallpaper_lines(wallpapers: &Wallpapers) -> Vec<SummaryLine> {
         .collect()
 }
 
-/// Returns a line for each interface setting `settings` says.
-///
-/// Every output's come first, then each narrower scope's, each in the order of
-/// [`interface::KEYS`]. Each is titled as `title` calls its key, after its
-/// scope's name for a narrower scope ("DP-2: Taskbar: Edge").
+/// Returns a line for each interface variant `interface` assigns, the Default's
+/// first.
 #[must_use]
-pub fn interface_lines(
-    settings: &InterfaceSettings,
-    title: impl Fn(InterfaceKey) -> String,
-) -> Vec<SummaryLine> {
-    std::iter::once(Scope::default())
-        .chain(settings.scopes())
-        .flat_map(|scope| {
-            let own = settings.own(&scope);
-            let title = &title;
-            interface::KEYS
-                .iter()
-                .filter_map(move |&key| {
-                    let value = own.get(key)?;
-                    let title = if scope.is_everywhere() {
-                        title(key)
-                    } else {
-                        format!("{}: {}", scope_name(&scope), title(key))
-                    };
-                    Some(SummaryLine {
-                        title,
-                        pieces: vec![Piece::Text(value_words(value))],
-                    })
-                })
-                .collect::<Vec<_>>()
+pub fn interface_lines(interface: &Interface) -> Vec<SummaryLine> {
+    interface
+        .choices()
+        .into_iter()
+        .map(|ScopedChoice { scope, choice }| SummaryLine {
+            title: scope_name(&scope),
+            pieces: vec![Piece::Text(
+                choice.variant.unwrap_or_default().title().to_owned(),
+            )],
         })
         .collect()
 }
 
-/// Returns a setting's value in words.
+/// Returns an interface setting's value in words.
 ///
 /// It is `on` or `off`, a list joined by commas, or a table as each key and
 /// its value.
-fn value_words(value: &Value) -> String {
+#[must_use]
+pub fn value_words(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         Value::Bool(true) => "on".to_owned(),
@@ -224,24 +205,25 @@ mod tests {
     }
 
     #[test]
-    fn each_interface_setting_said_is_a_line_titled_by_its_key_in_words() {
-        let settings = InterfaceSettings::of(&serde_json::json!({
-            "blur": { "enabled": false },
-            "taskbar": { "edge": "top", "widgets": ["clock", "tray"] },
-            "windows": { "frame": { "titlebar_buttons": { "left": [], "right": ["close"] } } },
-            "interface": { "outputs": { "DP-2": { "taskbar": { "edge": "bottom" } } } },
-        }));
-        let lines = interface_lines(&settings, |key| key.join("."));
+    fn a_value_is_said_in_words() {
+        let words = |value| value_words(&value);
+        assert_eq!(words(serde_json::json!(false)), "off");
+        assert_eq!(words(serde_json::json!(["clock", "tray"])), "clock, tray");
         assert_eq!(
-            lines,
-            [
-                ("windows.frame.titlebar_buttons", "left none; right close"),
-                ("taskbar.edge", "top"),
-                ("taskbar.widgets", "clock, tray"),
-                ("blur.enabled", "off"),
-                ("DP-2: taskbar.edge", "bottom"),
-            ]
-            .map(|(title, words)| SummaryLine {
+            words(serde_json::json!({ "left": [], "right": ["close"] })),
+            "left none; right close"
+        );
+    }
+
+    #[test]
+    fn each_interface_variant_shown_is_a_line_and_none_named_is_the_built_in_one() {
+        let interface: Interface = serde_json::from_value(serde_json::json!({
+            "outputs": { "DP-2": { "variant": "compact" } },
+        }))
+        .expect("the test's JSON has the type's shape");
+        assert_eq!(
+            interface_lines(&interface),
+            [("Default", "Built-in"), ("DP-2", "compact")].map(|(title, words)| SummaryLine {
                 title: title.to_owned(),
                 pieces: vec![text(words)],
             })

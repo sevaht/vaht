@@ -9,7 +9,7 @@ use vaht_test_support::{
     solid_png,
 };
 
-use crate::common::{EXECUTABLE, refused, run};
+use crate::common::{EXECUTABLE, interface_variant, refused, run};
 
 /// The taskbar's height in the test style, in pixels.
 const HEIGHT: u32 = 20;
@@ -45,18 +45,24 @@ texture = { solid = \"#0000ff\" }
 text_color = \"#0000ff\"
 ";
 
+/// Returns settings with which the taskbar is a window list alone.
+fn window_list_taskbar() -> String {
+    interface_variant("taskbar.widgets = [\"window-list\"]")
+}
+
 /// Starts vaht with the test style and a taskbar of `widgets`, and a
 /// client.
 fn start(widgets: &str) -> (HeadlessVaht, TestClient) {
     start_with(widgets, "")
 }
 
-/// Starts vaht with the test style, a taskbar of `widgets`, and
-/// `window_list` settings.
-fn start_with(widgets: &str, window_list: &str) -> (HeadlessVaht, TestClient) {
-    let settings = format!(
-        "style = \"test\"\n[taskbar]\nwidgets = {widgets}\n[taskbar.window_list]\n{window_list}"
-    );
+/// Starts vaht with the test style, a taskbar of `widgets`, and `settings`.
+///
+/// More of the taskbar's interface settings can follow the widgets, each on a
+/// line.
+fn start_with(widgets: &str, settings: &str) -> (HeadlessVaht, TestClient) {
+    let variant = interface_variant(&format!("taskbar.widgets = {widgets}"));
+    let settings = format!("style = \"test\"\n{variant}{settings}");
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[("settings.toml", &settings), ("styles/test.toml", STYLE)],
@@ -98,7 +104,7 @@ fn each_window_has_an_entry_and_the_focused_ones_stands_out() {
 fn entries_limited_in_width_leave_the_rest_of_the_list_empty() {
     let (_vaht, mut client) = start_with(
         "[\"window-list\"]",
-        &format!("entry_width = {{ max = {ENTRY_WIDTH} }}\n"),
+        &format!("[taskbar.window_list]\nentry_width = {{ max = {ENTRY_WIDTH} }}\n"),
     );
     client.open_windows(2);
     let runs = taskbar_runs(&client.screenshot());
@@ -158,11 +164,11 @@ fn right_clicking_an_entry_opens_its_windows_menu() {
          [menu.window]\nitems = [{{ label = \"Touch\", command = \"exec touch '{}'\" }}]\n",
         marker.display()
     );
-    let settings = "style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\n";
+    let settings = format!("style = \"test\"\n{}", window_list_taskbar());
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[
-            ("settings.toml", settings),
+            ("settings.toml", &settings),
             ("styles/test.toml", STYLE),
             ("menus.toml", &menus),
         ],
@@ -300,7 +306,7 @@ fn lowest_window_row(client: &mut TestClient) -> u32 {
 
 #[test]
 fn a_taskbar_of_two_rows_wraps_its_list_and_keeps_windows_off_both() {
-    let (_vaht, mut client) = start_with("[\"window-list\"]\nrows = 2", "");
+    let (_vaht, mut client) = start_with("[\"window-list\"]\ntaskbar.rows = 2", "");
     client.open_windows(3);
     let screenshot = client.screenshot();
     assert_eq!(taskbar_height(&screenshot), 2 * HEIGHT);
@@ -327,7 +333,10 @@ fn a_taskbar_of_two_rows_wraps_its_list_and_keeps_windows_off_both() {
 #[test]
 fn an_auto_taskbar_takes_a_row_when_entries_get_too_narrow() {
     // 1920 pixels wide: two entries of 960 fit, three of 640 do not.
-    let (_vaht, mut client) = start_with("[\"window-list\"]\nrows = \"auto\"\nrow_limit = 700", "");
+    let (_vaht, mut client) = start_with(
+        "[\"window-list\"]\ntaskbar.rows = \"auto\"",
+        "[taskbar]\nrow_limit = 700\n",
+    );
     client.open_windows(2);
     assert_eq!(taskbar_height(&client.screenshot()), HEIGHT);
     let one_row = maximize_and_find_bottom(&mut client);
@@ -347,8 +356,8 @@ fn an_auto_taskbar_takes_a_row_at_a_share_of_the_outputs_width() {
     // 1920 pixels wide, so 36% is 691 pixels: two entries of 960 fit, three
     // of 640 do not.
     let (_vaht, mut client) = start_with(
-        "[\"window-list\"]\nrows = \"auto\"\nrow_limit = { percent = 36 }",
-        "",
+        "[\"window-list\"]\ntaskbar.rows = \"auto\"",
+        "[taskbar]\nrow_limit = { percent = 36 }\n",
     );
     client.open_windows(2);
     assert_eq!(taskbar_height(&client.screenshot()), HEIGHT);
@@ -367,8 +376,8 @@ fn an_auto_taskbar_takes_a_row_at_a_share_of_the_outputs_width() {
 #[test]
 fn an_auto_taskbar_takes_a_row_for_so_many_windows() {
     let (_vaht, mut client) = start_with(
-        "[\"window-list\"]\nrows = \"auto\"\nrow_limit = { windows = 2 }",
-        "",
+        "[\"window-list\"]\ntaskbar.rows = \"auto\"",
+        "[taskbar]\nrow_limit = { windows = 2 }\n",
     );
     client.open_windows(2);
     assert_eq!(
@@ -387,7 +396,8 @@ fn an_auto_taskbar_takes_a_row_for_so_many_windows() {
 
 #[test]
 fn a_taskbar_never_takes_a_row_for_its_tray() {
-    let (_vaht, mut client) = start_with("[\"window-list\", \"tray\"]\nrows = \"auto\"", "");
+    let (_vaht, mut client) =
+        start_with("[\"window-list\", \"tray\"]\ntaskbar.rows = \"auto\"", "");
     client.open_windows(1);
     assert_eq!(taskbar_height(&client.screenshot()), HEIGHT);
 }
@@ -421,7 +431,9 @@ fn a_clock_showing_seconds_ticks_each_second() {
         Path::new(EXECUTABLE),
         &[(
             "settings.toml",
-            "[taskbar]\nwidgets = [\"clock\"]\n[taskbar.clock]\nformat = \"%H:%M:%S\"\n",
+            &interface_variant(
+                "taskbar = { widgets = [\"clock\"], clock = { format = \"%H:%M:%S\" } }",
+            ),
         )],
     );
     let mut client = TestClient::connect(vaht.socket());
@@ -459,7 +471,7 @@ const NAMED_ICON: [u8; 3] = [0x00, 0xff, 0xff];
 ///
 /// It opens a window.
 fn start_with_icon(settings: &str) -> (HeadlessVaht, TestClient) {
-    let settings = format!("style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\n{settings}");
+    let settings = format!("style = \"test\"\n{}{settings}", window_list_taskbar());
     let png = solid_png(32, ICON);
     let named_png = solid_png(32, NAMED_ICON);
     let vaht = HeadlessVaht::start_with_files(
@@ -526,8 +538,10 @@ fn the_icon_a_window_names_comes_before_its_application_s() {
 
 #[test]
 fn an_auto_hiding_taskbar_shows_at_its_edge_and_hides_when_left() {
-    let (vaht, mut client) =
-        start("[\"window-list\"]\nauto_hide = true\nauto_hide_delay_milliseconds = 50");
+    let (vaht, mut client) = start_with(
+        "[\"window-list\"]\ntaskbar.auto_hide = true",
+        "[taskbar]\nauto_hide_delay_milliseconds = 50\n",
+    );
     let bottom_middle = |screenshot: &Screenshot| {
         screenshot.rgb(screenshot.width() / 2, screenshot.height() - HEIGHT / 2)
     };
@@ -551,7 +565,10 @@ fn an_auto_hiding_taskbar_shows_at_its_edge_and_hides_when_left() {
 
 #[test]
 fn a_narrower_taskbar_sits_where_it_is_aligned() {
-    let (_vaht, mut client) = start("[\"window-list\"]\nwidth_percent = 50\nalign = \"right\"");
+    let (_vaht, mut client) = start_with(
+        "[\"window-list\"]",
+        "[taskbar]\nwidth_percent = 50\nalign = \"right\"\n",
+    );
     let screenshot = client.screenshot();
     let row = screenshot.height() - HEIGHT / 2;
     let half = screenshot.width() / 2;
@@ -597,11 +614,13 @@ fn a_drawn_icon_with_an_empty_name_is_shown_as_drawn() {
 
 #[test]
 fn a_title_too_long_for_its_entry_shows_in_a_tooltip_until_a_click() {
-    let settings = "[taskbar]\nwidgets = [\"window-list\"]\n[taskbar.tooltips]\n\
-                    delay_milliseconds = 10\n\
-                    [taskbar.window_list]\nentry_width = { max = 30 }\n";
+    let settings = format!(
+        "{}[taskbar.tooltips]\ndelay_milliseconds = 10\n\
+         [taskbar.window_list]\nentry_width = {{ max = 30 }}\n",
+        window_list_taskbar()
+    );
     let vaht =
-        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", settings)]);
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", &settings)]);
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
     let height = client.screenshot().height();
@@ -632,8 +651,8 @@ fn a_title_too_long_for_its_entry_shows_in_a_tooltip_until_a_click() {
 /// on the first output.
 fn every_output_with(windows: &str) -> ([u8; 3], [u8; 3]) {
     let settings = format!(
-        "style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\non_every_output = true\n\
-         windows = \"{windows}\"\n"
+        "style = \"test\"\n{}[taskbar]\non_every_output = true\nwindows = \"{windows}\"\n",
+        window_list_taskbar()
     );
     let vaht = HeadlessVaht::start_with_outputs(
         Path::new(EXECUTABLE),
@@ -657,8 +676,10 @@ fn every_output_with(windows: &str) -> ([u8; 3], [u8; 3]) {
 
 #[test]
 fn a_fullscreen_window_covers_only_its_own_output_s_taskbar() {
-    let settings = "style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\n\
-                    on_every_output = true\nwindows = \"all\"\n";
+    let settings = format!(
+        "style = \"test\"\n{}[taskbar]\non_every_output = true\nwindows = \"all\"\n",
+        window_list_taskbar()
+    );
     let vaht = HeadlessVaht::start_with_outputs(
         Path::new(EXECUTABLE),
         "800x600,640x480",
@@ -690,7 +711,10 @@ fn a_fullscreen_window_covers_only_its_own_output_s_taskbar() {
 fn a_window_over_the_fullscreen_one_brings_the_taskbar_back() {
     // Alt+Tab from a fullscreen game to a small window: the taskbar shows,
     // though the small window does not reach it.
-    let settings = "style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\nwindows = \"all\"\n";
+    let settings = format!(
+        "style = \"test\"\n{}[taskbar]\nwindows = \"all\"\n",
+        window_list_taskbar()
+    );
     let vaht = HeadlessVaht::start_with_files(
         Path::new(EXECUTABLE),
         &[
@@ -724,13 +748,17 @@ fn every_output_can_have_a_taskbar_listing_all_windows_or_its_own() {
     );
 }
 
-/// Starts vaht with the test style and a taskbar of the window list.
-///
-/// `interface` is a table of interface settings of outputs and workspaces.
+/// Starts vaht with the test style, a taskbar of the window list, and its
+/// interface variant `raised`, along the top, shown by `scope`: an output or a
+/// workspace.
 ///
 /// And a client with a window open.
-fn start_with_interface(interface: &str) -> (HeadlessVaht, TestClient) {
-    let settings = format!("style = \"test\"\n[taskbar]\nwidgets = [\"window-list\"]\n{interface}");
+fn start_with_raised_on(scope: &str) -> (HeadlessVaht, TestClient) {
+    let settings = format!(
+        "style = \"test\"\n{}[interface.{scope}]\nvariant = \"raised\"\n\
+         [interface_variants.raised]\nparent = \"mine\"\ntaskbar.edge = \"top\"\n",
+        window_list_taskbar()
+    );
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[("settings.toml", &settings), ("styles/test.toml", STYLE)],
@@ -750,9 +778,8 @@ fn taskbar_edges(screenshot: &Screenshot) -> (bool, bool) {
 }
 
 #[test]
-fn an_outputs_own_interface_settings_put_its_taskbar_on_another_edge() {
-    let (_vaht, mut client) =
-        start_with_interface("[interface.outputs.HEADLESS-1.taskbar]\nedge = \"top\"\n");
+fn an_outputs_own_interface_variant_puts_its_taskbar_on_another_edge() {
+    let (_vaht, mut client) = start_with_raised_on("outputs.HEADLESS-1");
     assert_eq!(
         taskbar_edges(&client.screenshot()),
         (true, false),
@@ -761,9 +788,8 @@ fn an_outputs_own_interface_settings_put_its_taskbar_on_another_edge() {
 }
 
 #[test]
-fn a_workspaces_own_interface_settings_move_the_taskbar_while_it_shows() {
-    let (vaht, mut client) =
-        start_with_interface("[interface.workspaces.2.taskbar]\nedge = \"top\"\n");
+fn a_workspaces_own_interface_variant_moves_the_taskbar_while_it_shows() {
+    let (vaht, mut client) = start_with_raised_on("workspaces.2");
     assert_eq!(taskbar_edges(&client.screenshot()), (false, true));
     run(&vaht, &["workspace 2"]);
     client.open_windows(1);
@@ -806,11 +832,12 @@ fn start_with_button(edge: &str, marker: &Path) -> (HeadlessVaht, TestClient) {
          text_color = \"#ff00ff\"\n"
     );
     let settings = format!(
-        "style = \"test\"\n[taskbar]\nedge = \"{edge}\"\n\
-         widgets = [\"button:menu\", \"window-list\"]\n\
-         [taskbar.buttons.menu]\nlabel = \"Menu\"\n\
+        "style = \"test\"\n{}[taskbar.buttons.menu]\nlabel = \"Menu\"\n\
          [taskbar.buttons.menu.clicks]\nLeft = \"root-menu\"\n\
          Right = \"exec touch '{}'\"\nScrollDown = \"workspace next\"\n",
+        interface_variant(&format!(
+            "taskbar = {{ edge = \"{edge}\", widgets = [\"button:menu\", \"window-list\"] }}"
+        )),
         marker.display()
     );
     let menus = "[menu.root]\nitems = [{ label = \"Nothing\", command = \"raise\" }]\n\
@@ -849,7 +876,10 @@ fn start_with_bindings(is_shown: bool, bindings: &str) -> (HeadlessVaht, TestCli
     } else {
         "[\"window-list\"]"
     };
-    let settings = format!("style = \"test\"\n[taskbar]\nwidgets = {widgets}\n");
+    let settings = format!(
+        "style = \"test\"\n{}",
+        interface_variant(&format!("taskbar.widgets = {widgets}"))
+    );
     let menus = "[menu.root]\nitems = [{ label = \"Nothing\", command = \"raise\" }]\n\
                  [menu.workspace]\nitems = []\n[menu.window]\nitems = []\n";
     let vaht = HeadlessVaht::start_with_config(
@@ -1040,7 +1070,10 @@ fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
         &[
             (
                 "settings.toml",
-                "style = \"test\"\n[taskbar]\nedge = \"top\"\n",
+                &format!(
+                    "style = \"test\"\n{}",
+                    interface_variant("taskbar.edge = \"top\"")
+                ),
             ),
             ("styles/test.toml", &style),
             ("menus.toml", menus),
@@ -1067,7 +1100,7 @@ fn a_button_made_by_the_edits_the_window_sends_opens_its_menu() {
                     serde_json::json!({ "label": "Menu", "clicks": { "Left": "root-menu" } }),
                 ),
                 edit(
-                    "taskbar.widgets",
+                    "interface_variants.mine.taskbar.widgets",
                     serde_json::json!(["button:menu", "window-list"]),
                 ),
             ],

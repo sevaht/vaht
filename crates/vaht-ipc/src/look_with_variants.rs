@@ -2,7 +2,7 @@
 
 use crate::{
     DialogTheme, Look, ResolvedStyleVariant, Scope, Scoped as _, ScopedChoice, StyleVariantName,
-    StyleVariants, WorkspaceNumber,
+    StyleVariants, VariantFamily as _, WorkspaceNumber,
 };
 
 /// A look, and the style variants it may name.

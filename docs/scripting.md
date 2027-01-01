@@ -348,6 +348,8 @@ vaht config set 'style_variants.classic."red tint".style_options.palette' crimso
 vaht run set-style --output DP-2 --style-variant "red tint" classic
 vaht run set-style --output DP-2 --match-wider
 vaht style rename-variant classic "red tint" crimson
+vaht style absorb-parent classic crimson
+vaht style remove-variant --use-parent classic crimson
 vaht style export classic > mine.toml
 vaht style put mine mine.toml
 vaht config set style mine
@@ -356,11 +358,32 @@ vaht style preview frame.png mine --option palette=blue --size 480x300
 
 `preview` saves a picture of a window's frame in a style, clear where the
 window's content goes. Style files are written at once, unlike the configuration;
-so is a style variant renamed or removed.
+so is a style variant renamed or removed, or one that absorbs its parent.
 
 A style variant is a style with choices of its options, under a name. Variants
 are what every output, one output, a workspace or a profile shows; each style as
-it comes is one too. One with a parent says only what differs from it.
+it comes is one too. One with a parent says only what differs from it, until it
+absorbs it: it then says itself all it had from it, and has the parent's parent.
+
+## Interface
+
+```sh
+vaht config set interface_variants.compact.taskbar.edge top
+vaht config set interface_variants.tv.parent compact
+vaht config set interface_variants.tv.windows.frame.handle true
+vaht config set interface.variant compact
+vaht config set interface.outputs.HDMI-A-1.variant tv
+vaht config unset interface.outputs.HDMI-A-1
+vaht config save
+vaht interface rename-variant compact small
+vaht interface absorb-parent tv
+vaht interface remove-variant --use-parent small
+```
+
+An interface variant is a choice of what frames, the taskbar and menus show,
+under a name. `built-in`, how vaht comes, is the one every output shows until
+told otherwise. Renaming, removing and absorbing a parent write the files at
+once, so save or revert what is changed first.
 
 ## Without the command
 

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use vaht_test_support::{HeadlessVaht, TestClient, solid_xcursor};
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, interface_variant};
 
 /// Where the tests put the pointer.
 const POINTER: (u32, u32) = (400, 300);
@@ -83,7 +83,11 @@ fn the_pointer_shows_resize_arrows_over_the_handle_and_each_grip() {
         Path::new(EXECUTABLE),
         &[(
             "settings.toml",
-            b"[windows.frame]\nhandle = true\n[placement]\nstrategy = \"cascade\"\n",
+            format!(
+                "{}[placement]\nstrategy = \"cascade\"\n",
+                interface_variant("windows.frame.handle = true")
+            )
+            .as_bytes(),
         )],
         &files,
     );

@@ -17,7 +17,7 @@ use vaht_test_support::{
     WINDOW_COLOR, WINDOW_SIZE, keys, solid_png, wait_for_file,
 };
 
-use crate::common::{EXECUTABLE, request, run};
+use crate::common::{EXECUTABLE, interface_variant, request, run};
 
 /// Two outputs of different sizes, side by side.
 const OUTPUTS: &str = "800x600,640x480";
@@ -1486,7 +1486,16 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
     assert!(!settings.contains("#ff0000"), "{settings}");
 }
 
-/// Returns the interface settings `vaht` has now, and the settings' own
+/// Returns settings with which every output shows an interface variant that says
+/// `said`, beside one called `raised`, whose taskbar is along the top.
+fn with_raised_and(said: &str) -> String {
+    format!(
+        "{}[interface_variants.raised]\ntaskbar.edge = \"top\"\n",
+        interface_variant(said)
+    )
+}
+
+/// Returns which interface variants `vaht` shows now, and the settings' own
 /// beneath the profile in use's.
 fn interfaces(vaht: &HeadlessVaht) -> (serde_json::Value, serde_json::Value) {
     let reply = request(vaht, &Request::Profiles {});
@@ -1498,29 +1507,32 @@ fn interfaces(vaht: &HeadlessVaht) -> (serde_json::Value, serde_json::Value) {
     else {
         panic!("not profiles: {reply:?}");
     };
-    (current_interface.to_value(), general_interface.to_value())
+    let [current, general] = [current_interface, general_interface]
+        .map(|interface| serde_json::to_value(interface).expect("the interface is plain data"));
+    (current, general)
 }
 
 #[test]
-fn a_profiles_interface_settings_replace_the_settings_while_it_is_in_use_and_are_never_saved() {
+fn a_profiles_interface_variants_replace_the_settings_while_it_is_in_use_and_are_never_saved() {
     let profile = "[[profile]]\nname = \"tv\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
-                   interface = { taskbar = { edge = \"top\" } }\n";
-    let (vaht, _client) = start_with("[menus]\nicons = false\n", profile);
-    let own = serde_json::json!({ "menus": { "icons": false } });
+                   interface = { variant = \"raised\" }\n";
+    let (vaht, _client) = start_with(&with_raised_and("taskbar.rows = 2"), profile);
+    let own = serde_json::json!({ "variant": "mine" });
     assert_eq!(interfaces(&vaht), (own.clone(), own.clone()));
     let apply = Request::ApplyProfile {
         name: "tv".to_owned(),
         revert_after_seconds: Some(600),
     };
     assert_eq!(request(&vaht, &apply), Reply::Done {});
-    run(&vaht, &["set-setting", "blur.enabled", "false"]);
+    let on_output = "interface.outputs.HEADLESS-1.variant";
+    run(&vaht, &["set-setting", on_output, "built-in"]);
     assert_eq!(
         interfaces(&vaht),
         (
             serde_json::json!({
-                "taskbar": { "edge": "top" },
-                "blur": { "enabled": false },
+                "variant": "raised",
+                "outputs": { "HEADLESS-1": { "variant": "built-in" } },
             }),
             own.clone()
         ),
@@ -1529,7 +1541,10 @@ fn a_profiles_interface_settings_replace_the_settings_while_it_is_in_use_and_are
     run(&vaht, &["save-settings"]);
     let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
         .expect("settings.toml is there");
-    assert!(!saved.contains("top") && !saved.contains("blur"), "{saved}");
+    assert!(
+        saved.contains("variant = \"mine\"") && !saved.contains("built-in"),
+        "{saved}"
+    );
     assert_eq!(request(&vaht, &Request::RevertOutputs {}), Reply::Done {});
     assert_eq!(
         interfaces(&vaht),
@@ -1539,43 +1554,35 @@ fn a_profiles_interface_settings_replace_the_settings_while_it_is_in_use_and_are
 }
 
 #[test]
-fn a_change_back_to_what_the_profile_in_use_says_leaves_its_interface_settings_as_saved() {
+fn a_change_back_to_what_the_profile_in_use_says_leaves_its_interface_as_saved() {
     let profile = "[[profile]]\nname = \"tv\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
-                   interface = { taskbar = { edge = \"top\" } }\n";
-    let (vaht, _client) = start_with("", profile);
+                   interface = { variant = \"raised\" }\n";
+    let (vaht, _client) = start_with(&with_raised_and("taskbar.rows = 2"), profile);
     let apply = Request::ApplyProfile {
         name: "tv".to_owned(),
         revert_after_seconds: Some(600),
     };
     assert_eq!(request(&vaht, &apply), Reply::Done {});
-    let carried = serde_json::json!({ "taskbar": { "edge": "top" } });
-    // Changed and back: what the profile says, and what it leaves to vaht.
-    for (key, changed, back) in [
-        ("taskbar.edge", "bottom", "top"),
-        ("taskbar.auto_hide", "true", "false"),
-    ] {
-        run(&vaht, &["set-setting", key, changed]);
-        assert_ne!(interfaces(&vaht).0, carried, "{key} changed");
-        run(&vaht, &["set-setting", key, back]);
-        assert_eq!(
-            interfaces(&vaht).0,
-            carried,
-            "{key} back: as the profile says"
-        );
+    let carried = serde_json::json!({ "variant": "raised" });
+    for changed in ["mine", "built-in"] {
+        run(&vaht, &["set-setting", "interface.variant", changed]);
+        assert_ne!(interfaces(&vaht).0, carried, "changed to {changed}");
+        run(&vaht, &["set-setting", "interface.variant", "raised"]);
+        assert_eq!(interfaces(&vaht).0, carried, "as the profile says again");
     }
 }
 
 #[test]
-fn interface_settings_saved_into_a_profile_are_written_to_it() {
+fn interface_variants_saved_into_a_profile_are_written_to_it() {
     let profile = "[[profile]]\nname = \"tv\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n";
-    let (vaht, _client) = start_with("", profile);
+    let (vaht, _client) = start_with(&with_raised_and("taskbar.rows = 2"), profile);
     let mut fields = described_profiles(&vaht)[0].fields.clone();
     assert_eq!(fields.interface, None);
     fields.interface = Some(Box::new(
-        serde_json::from_value(serde_json::json!({ "taskbar": { "auto_hide": true } }))
-            .expect("interface settings"),
+        serde_json::from_value(serde_json::json!({ "variant": "raised" }))
+            .expect("the test's JSON has the type's shape"),
     ));
     let save = Request::EditProfiles {
         edit: ProfileEdit::Save {

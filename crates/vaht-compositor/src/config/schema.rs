@@ -265,7 +265,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::taskbar_edge(&["taskbar", "edge"], "top".into())]
+    #[case::taskbar_edge(&["interface_variants", "mine", "taskbar", "edge"], "top".into())]
     #[case::allow_list(
         &["xwayland", "input_emulation", "allow"],
         vec!["program".to_owned()].into()
@@ -280,7 +280,10 @@ mod tests {
 
     #[test]
     fn a_misspelled_setting_is_not_accepted() {
-        assert!(!is_accepted(&["taskbar", "edg"], "top".into()));
+        assert!(!is_accepted(
+            &["interface_variants", "mine", "taskbar", "edg"],
+            "top".into()
+        ));
         assert!(!is_accepted(
             &["xwayland", "input_emulation", "alow"],
             vec!["program".to_owned()].into()

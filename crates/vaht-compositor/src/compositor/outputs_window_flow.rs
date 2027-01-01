@@ -8,14 +8,12 @@ use std::time::Duration;
 use smithay::output::Output;
 use smithay::utils::Point;
 use vaht_ipc::{
-    InterfaceSettings, Look, OutputChange, ProfileDescription, ProfileEdit, ProfileFields,
-    ProfileLayout, Wallpapers,
+    Interface, Look, OutputChange, ProfileDescription, ProfileEdit, ProfileFields, ProfileLayout,
+    Wallpapers,
 };
 
 use crate::Compositor;
-use crate::config::{
-    OutputIdentity, ProfileList, SettingOverrides, SmithayTransform, profile_table, schema,
-};
+use crate::config::{OutputIdentity, ProfileList, SmithayTransform, profile_table, schema};
 use crate::config_state::ConfigState;
 use crate::event_source::Timer;
 use crate::output_management::HeadRequest;
@@ -326,42 +324,21 @@ impl Compositor {
             })
     }
 
-    /// Returns the interface settings set now: by `settings.toml`, a change
-    /// in place, or the profile in use.
-    pub(crate) fn current_interface(&self) -> InterfaceSettings {
-        self.interface_of(SettingOverrides::apply_to)
-    }
-
-    /// Returns the interface settings the settings say, without those of the
+    /// Returns which interface variant shows where by the settings, without the
     /// profile in use.
     ///
     /// It is the file with the changes made in place.
-    pub(crate) fn general_interface(&self) -> InterfaceSettings {
-        self.interface_of(SettingOverrides::apply_changes_to)
-    }
-
-    /// Returns the interface settings of `settings.toml` once `lay` has laid
-    /// the changes over it.
-    ///
-    /// It is none, said in the log, when the file cannot be read.
-    fn interface_of(
-        &self,
-        lay: impl FnOnce(&SettingOverrides, &mut toml::Table) -> Result<(), String>,
-    ) -> InterfaceSettings {
-        let Ok(mut table) = self.config_state.source.settings_table() else {
-            return InterfaceSettings::default();
-        };
-        if let Err(message) = lay(&self.config_state.changes.settings, &mut table) {
-            tracing::warn!(message, "the interface settings cannot be read");
-            return InterfaceSettings::default();
+    pub(crate) fn general_interface(&self) -> Interface {
+        if !self.config_state.changes.settings.lays_interface() {
+            return self.config.settings.interface.clone();
         }
-        serde_json::to_value(&table).map_or_else(
-            |error| {
-                tracing::warn!(%error, "the interface settings cannot be read");
-                InterfaceSettings::default()
-            },
-            |settings| InterfaceSettings::of(&settings),
-        )
+        self.general_part(&[Interface::KEY], "interface")
+            .and_then(|mut table| table.remove(Interface::KEY))
+            .map_or_else(|| Ok(Interface::default()), toml::Value::try_into)
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "the settings' own interface cannot be read");
+                Interface::default()
+            })
     }
 
     /// Returns the settings' own `keys`, beneath what the profile in use lays

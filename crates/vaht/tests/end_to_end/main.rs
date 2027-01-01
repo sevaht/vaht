@@ -25,6 +25,7 @@ mod cursor;
 mod headless;
 mod idle;
 mod input_method;
+mod interface_variants;
 mod ipc;
 mod layers;
 mod lock;

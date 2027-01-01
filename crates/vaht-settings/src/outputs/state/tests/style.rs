@@ -1,8 +1,9 @@
 //! The Style tab: the style variant each output shows, the one edited, and
 //! where a change goes.
 
-use vaht_ipc::{DialogTheme, StyleOptionChoice, StyleOptionKind, StyleVariantEdit};
+use vaht_ipc::{DialogTheme, StyleOptionChoice, StyleOptionKind, StyleVariantEdit, UsesOfRemoved};
 use vaht_settings_model::outputs::style_variant_changes::StyleVariantChange;
+use vaht_settings_model::outputs::variants::VariantUses;
 
 use super::*;
 
@@ -75,6 +76,11 @@ fn assigned(state: &State, scope: &Scope) -> Option<StyleVariantName> {
     }
 }
 
+/// Returns the variant edited.
+fn edited(state: &State) -> StyleVariantName {
+    state.edited_variant()
+}
+
 /// Returns the variant `name` of the style `dark`.
 fn dark(name: &str) -> StyleVariantName {
     StyleVariantName::named("dark", name)
@@ -135,7 +141,9 @@ fn a_variant_is_assigned_to_the_default_and_to_an_output_until_it_is_the_same_ag
         ]
     );
     link.sent.borrow_mut().clear();
-    act(&mut state, |state| state.assign_variant(&own, None));
+    act(&mut state, |state| {
+        state.assign_variant::<StyleVariantName>(&own, None);
+    });
     assert_eq!(
         edits_sent(&link),
         [ConfigEdit::Unset {
@@ -154,9 +162,9 @@ fn the_theme_of_vahts_windows_is_the_variants_from_those_installed() {
         ["Match system", "Adwaita", "HighContrast", "Orchis"]
     );
     act(&mut state, |state| {
-        state.change_variant(StyleVariantChange::DialogTheme(Some(DialogTheme::Named(
-            "Orchis".into(),
-        ))));
+        state.change_variant::<StyleVariantName>(StyleVariantChange::DialogTheme(Some(
+            DialogTheme::Named("Orchis".into()),
+        )));
     });
     let written = "style_variants.dark.night.dialog_theme";
     assert_eq!(edits_sent(&link), [set(written, json!("Orchis"))]);
@@ -222,14 +230,14 @@ fn an_option_is_the_parents_until_another_is_chosen_and_after_a_reset() {
     };
     assert_eq!(read[0].option.chosen, "large", "that of night");
     assert!(!read[0].is_own);
-    assert!(!state.can_reset_variant());
+    assert!(!state.can_reset_style_variant());
     choose(&mut state, "size", None);
     assert_eq!(edits_sent(&link), [], "it is so already");
     // The style's default is not the parent's choice.
     choose(&mut state, "size", Some("small"));
     let size = "style_variants.dark.dusk.style_options.size";
     assert_eq!(edits_sent(&link), [set(size, json!("small"))]);
-    assert!(state.can_reset_variant());
+    assert!(state.can_reset_style_variant());
     // A reset and the parent's own choice come to the same.
     for choice in [None, Some("large")] {
         choose(&mut state, "size", Some("small"));
@@ -261,7 +269,7 @@ fn changing_a_style_as_it_comes_asks_for_the_name_of_a_new_variant_with_the_chan
     // The output shows Default's, so the new one is every output's.
     assert_eq!(assigned(&state, &everywhere()), Some(tinted.clone()));
     assert_eq!(assigned(&state, &on_output("HDMI-A-1")), None);
-    assert_eq!(state.edited_variant(), tinted);
+    assert_eq!(edited(&state), tinted);
     assert!(state.unsaved_list().contains("style variants"));
     let StyleOptions::Read(read) = state.style_options() else {
         panic!("the options are read");
@@ -274,7 +282,10 @@ fn changing_a_style_as_it_comes_asks_for_the_name_of_a_new_variant_with_the_chan
     choose(&mut state, "size", Some("large"));
     give_name(&mut state, "spare");
     assert_eq!(assigned(&state, &everywhere()), Some(tinted));
-    assert_eq!(state.uses_of_edited().sentence(), "Not used anywhere.");
+    assert_eq!(
+        state.uses_of_edited::<StyleVariantName>().sentence(),
+        "Not used anywhere."
+    );
 }
 
 #[test]
@@ -283,14 +294,14 @@ fn a_new_variants_parent_is_what_its_output_showed_and_it_is_shown_there() {
     let (mut state, _link) = window_reading(with_variants(&look), []);
     let own = on_output("HDMI-A-1");
     act(&mut state, |state| {
-        state.choose_variant(&own, &VariantChoice::New);
+        state.choose_variant::<StyleVariantName>(&own, &VariantChoice::New);
     });
     give_name(&mut state, " crimson ");
     assert_eq!(assigned(&state, &own), Some(dark("crimson")));
-    assert_eq!(state.edited_variant(), dark("crimson"));
+    assert_eq!(edited(&state), dark("crimson"));
     assert_eq!(state.parent_of_edited(), Some(dark("night")));
     let parents: Vec<String> = state
-        .parents_offered()
+        .parents_offered::<StyleVariantName>()
         .into_iter()
         .map(|offered| offered.title)
         .collect();
@@ -315,17 +326,17 @@ fn the_variant_edited_is_the_selected_outputs_until_another_is_chosen() {
         "outputs": { "HDMI-A-1": { "style": "dark", "style_variant": "night" } },
     });
     let (mut state, _link) = window_reading(with_variants(&look), []);
-    assert_eq!(state.edited_variant(), dark("night"));
+    assert_eq!(edited(&state), dark("night"));
     assert_eq!(
-        state.uses_of_edited().sentence(),
+        state.uses_of_edited::<StyleVariantName>().sentence(),
         "Used by HDMI-A-1. Parent of dusk (dark)."
     );
     act(&mut state, |state| state.edit_variant(dark("dusk")));
-    assert_eq!(state.edited_variant(), dark("dusk"));
+    assert_eq!(edited(&state), dark("dusk"));
     act(&mut state, |state| state.select_output("DP-2"));
-    assert_eq!(state.edited_variant(), StyleVariantName::built_in("dark"));
+    assert_eq!(edited(&state), StyleVariantName::built_in("dark"));
     act(&mut state, |state| state.select_output("HDMI-A-1"));
-    assert_eq!(state.edited_variant(), dark("night"), "not dusk again");
+    assert_eq!(edited(&state), dark("night"), "not dusk again");
 }
 
 #[test]
@@ -336,13 +347,15 @@ fn editing_what_a_line_shows_selects_its_output() {
     });
     let (mut state, link) = window_reading(with_variants(&look), []);
     act(&mut state, |state| {
-        state.edit_variant_of(&on_output("DP-2"));
+        state.edit_variant_of::<StyleVariantName>(&on_output("DP-2"));
     });
     assert_eq!(state.output(), Some("DP-2"));
-    assert_eq!(state.edited_variant(), dark("night"));
-    act(&mut state, |state| state.edit_variant_of(&everywhere()));
+    assert_eq!(edited(&state), dark("night"));
+    act(&mut state, |state| {
+        state.edit_variant_of::<StyleVariantName>(&everywhere());
+    });
     assert_eq!(state.output(), Some("DP-2"), "the Default is no output");
-    assert_eq!(state.edited_variant(), StyleVariantName::built_in("light"));
+    assert_eq!(edited(&state), StyleVariantName::built_in("light"));
     assert_eq!(edits_sent(&link), []);
 }
 
@@ -382,7 +395,7 @@ fn each_style_is_offered_with_its_variants_and_an_output_can_be_as_the_default()
     );
     let titles = |scope: &Scope| -> Vec<String> {
         state
-            .variants_offered(scope)
+            .variants_offered::<StyleVariantName>(scope)
             .into_iter()
             .map(|offered| offered.title)
             .collect()
@@ -409,14 +422,14 @@ fn a_variant_that_is_not_there_is_offered_as_the_choice_and_shows_the_style_as_i
         with_variants(&json!({ "style": "dark", "style_variant": "gone" })),
         [],
     );
-    let offered = state.variants_offered(&everywhere());
+    let offered = state.variants_offered::<StyleVariantName>(&everywhere());
     let [.., last, new] = offered.as_slice() else {
         panic!("variants are offered: {offered:?}");
     };
     assert_eq!(new.value, VariantChoice::New);
     assert_eq!(last.value, state.variant_choice(&everywhere()));
     assert_eq!(last.title, "gone (dark), which is not there");
-    assert_eq!(state.edited_variant(), StyleVariantName::built_in("dark"));
+    assert_eq!(edited(&state), StyleVariantName::built_in("dark"));
 }
 
 #[test]
@@ -425,20 +438,20 @@ fn a_variant_is_renamed_and_deleted_once_nothing_waits_to_be_saved() {
     let mut told = with_variants(&look);
     told.settings.style_variants.is_unsaved = true;
     let (state, _link) = window_reading(told, []);
-    assert!(!state.can_edit_style_variants());
+    assert!(!state.can_rewrite_variants());
     assert_eq!(state.unsaved_list(), "style variants");
     assert_eq!(state.save_label(), "Save style variants");
 
     let (mut state, link) = window_reading(with_variants(&look), []);
-    assert!(state.can_edit_style_variants());
+    assert!(state.can_rewrite_variants());
     act(&mut state, |state| {
-        state.start_rename_style_variant();
+        state.start_rename_variant::<StyleVariantName>();
     });
     assert_eq!(state.naming().map(Naming::name), Some("night"));
     act(&mut state, |state| state.type_name("evening"));
     act(&mut state, Outputs::finish_naming);
     act(&mut state, |state| {
-        state.delete_style_variant(dark("night"));
+        state.delete_variant(&dark("night"), &VariantUses::default());
     });
     assert_eq!(
         *link.sent.borrow(),
@@ -451,9 +464,81 @@ fn a_variant_is_renamed_and_deleted_once_nothing_waits_to_be_saved() {
             Command::EditStyleVariant(StyleVariantEdit::Remove {
                 style: "dark".to_owned(),
                 name: "night".to_owned(),
+                uses: UsesOfRemoved::Refuse,
             }),
         ]
     );
+}
+
+#[test]
+fn a_variant_in_use_is_deleted_with_its_uses_given_its_parent() {
+    let look = json!({ "style": "dark", "style_variant": "night" });
+    let (mut state, link) = window_reading(with_variants(&look), []);
+    let uses = state.uses_of_edited::<StyleVariantName>();
+    assert_eq!(uses.sentence(), "Used by Default. Parent of dusk (dark).");
+    assert_eq!(
+        uses.once_removed("dark"),
+        "Default will show its parent, dark. dusk (dark) will stay the same, keeping what came \
+         from it."
+    );
+    act(&mut state, |state| {
+        state.delete_variant(&dark("night"), &uses);
+    });
+    assert_eq!(
+        *link.sent.borrow(),
+        [Command::EditStyleVariant(StyleVariantEdit::Remove {
+            style: "dark".to_owned(),
+            name: "night".to_owned(),
+            uses: UsesOfRemoved::UseParent,
+        })]
+    );
+}
+
+#[test]
+fn a_new_variant_of_the_one_edited_is_made_without_being_shown() {
+    let look = json!({ "style": "dark", "style_variant": "night" });
+    let (mut state, _link) = window_reading(with_variants(&look), []);
+    act(
+        &mut state,
+        Outputs::start_child_of_edited::<StyleVariantName>,
+    );
+    give_name(&mut state, "spare");
+    assert_eq!(edited(&state), dark("spare"));
+    assert_eq!(state.parent_of_edited(), Some(dark("night")));
+    assert_eq!(
+        state.uses_of_edited::<StyleVariantName>().sentence(),
+        "Not used anywhere."
+    );
+    assert_eq!(assigned(&state, &everywhere()), Some(dark("night")));
+}
+
+#[test]
+fn absorbing_the_parent_names_what_becomes_the_variants_own() {
+    let look = json!({ "style": "dark", "style_variant": "dusk" });
+    let (mut state, link) = window_reading(with_variants(&look), [dark_options()]);
+    let asked = state
+        .absorbing_asked::<StyleVariantName>()
+        .expect("its parent is not the style as it comes");
+    assert_eq!(asked.headline, "Have dusk absorb its parent, night?");
+    assert!(
+        asked
+            .consequence
+            .contains("What it has from night becomes its own: Size."),
+        "{}",
+        asked.consequence
+    );
+    assert!(asked.consequence.contains("Its parent is then dark"));
+    act(&mut state, Outputs::absorb_parent::<StyleVariantName>);
+    assert_eq!(
+        edits_sent(&link),
+        [set(
+            "style_variants.dark.dusk",
+            json!({ "style_options": { "size": "large" } })
+        )]
+    );
+    assert_eq!(state.unsaved_list(), "style variants", "Revert undoes it");
+    act(&mut state, |state| state.edit_variant(dark("night")));
+    assert_eq!(state.absorbing_asked::<StyleVariantName>(), None);
 }
 
 #[test]
@@ -465,7 +550,7 @@ fn why_a_variant_is_not_deleted_is_said_though_the_sinks_cannot_be_read_either()
     let (mut state, link) = window_reading(without_sinks(), []);
     assert_eq!(state.problem(), Some("no sound server"));
     act(&mut state, |state| {
-        state.delete_style_variant(dark("night"));
+        state.delete_variant(&dark("night"), &VariantUses::default());
     });
     link.tell(Update::Refused("it is in use".to_owned()));
     link.tell(Update::Reading(Box::new(without_sinks())));

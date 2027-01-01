@@ -13,12 +13,11 @@ use std::time::Instant;
 use serde_json::Value;
 use vaht_audio::Sink;
 use vaht_ipc::{
-    Background, Color, ConfigEdit, ProfileEdit, Scoped as _, StyleVariantName, WallpaperChoice,
-    WorkspaceDescription, WorkspaceNumber,
+    Background, Color, ConfigEdit, InterfaceVariantName, InterfaceVariants, ProfileEdit,
+    Scoped as _, StyleVariantName, WallpaperChoice, WorkspaceDescription, WorkspaceNumber,
 };
 use vaht_settings_model::Form;
 use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
-use vaht_settings_model::outputs::style_variant_changes::NewStyleVariant;
 use vaht_settings_model::outputs::{
     ArrangedOutput, Arrangement, CycleStep, NewSettings, OutputsWindow, Saving, Unsaved,
 };
@@ -32,16 +31,18 @@ mod frames;
 mod interface;
 mod profile;
 mod style;
+mod variants;
 mod wallpaper;
 
 pub(crate) use buttons::{ButtonAsked, ButtonEditing, ButtonRow, MenuOpener};
 pub(crate) use columns::Target;
 pub(crate) use frames::FramePicture;
 pub(crate) use frames::FramePlace;
-pub(crate) use interface::InterfaceRow;
+pub(crate) use interface::{InterfaceRow, ShownInterface};
 pub(crate) use profile::PatternFinds;
-use style::ChosenVariant;
-pub(crate) use style::{StyleOptions, VariantChoice};
+pub(crate) use style::{DIALOG_THEME_TITLE, StyleOptions};
+use variants::ChosenVariant;
+pub(crate) use variants::{Asked, TabVariant, VariantChoice, VariantNaming};
 use wallpaper::ChosenWallpaper;
 pub(crate) use wallpaper::WallpaperSource;
 
@@ -56,7 +57,7 @@ pub(crate) enum Tab {
     Style,
     /// The wallpapers.
     Wallpaper,
-    /// The interface settings.
+    /// The interface variants.
     Interface,
     /// What the profile says besides its layout.
     Profile,
@@ -95,18 +96,18 @@ impl Tab {
     }
 }
 
-/// A name being typed, for a profile or for a style variant.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A name being typed, for a profile or for a variant.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Naming {
     /// For a new profile: of the outputs shown with their settings, or with
     /// default ones.
     New(String, NewSettings),
     /// For the selected one.
     Rename(String),
-    /// For a new style variant.
-    NewStyleVariant(NewStyleVariant, String),
-    /// For this style variant.
-    RenameStyleVariant(StyleVariantName, String),
+    /// For a style variant.
+    StyleVariant(VariantNaming<StyleVariantName>, String),
+    /// For an interface variant.
+    InterfaceVariant(VariantNaming<InterfaceVariantName>, String),
 }
 
 impl Naming {
@@ -115,8 +116,8 @@ impl Naming {
         match self {
             Self::New(name, _)
             | Self::Rename(name)
-            | Self::NewStyleVariant(_, name)
-            | Self::RenameStyleVariant(_, name) => name,
+            | Self::StyleVariant(_, name)
+            | Self::InterfaceVariant(_, name) => name,
         }
     }
 
@@ -125,8 +126,8 @@ impl Naming {
         match self {
             Self::New(name, _)
             | Self::Rename(name)
-            | Self::NewStyleVariant(_, name)
-            | Self::RenameStyleVariant(_, name) => name,
+            | Self::StyleVariant(_, name)
+            | Self::InterfaceVariant(_, name) => name,
         }
     }
 }
@@ -214,7 +215,9 @@ pub(crate) struct Outputs<L: Link> {
     /// The options of each style vaht has said.
     style_options: StyleOptionLists,
     /// The style variant chosen to edit, if one is.
-    chosen_variant: Option<ChosenVariant>,
+    chosen_style_variant: Option<ChosenVariant<StyleVariantName>>,
+    /// The interface variant chosen to edit, if one is.
+    chosen_interface_variant: Option<ChosenVariant<InterfaceVariantName>>,
     /// The wallpaper chosen to edit, if one is.
     chosen_wallpaper: Option<ChosenWallpaper>,
     /// The workspaces, whose wallpapers can be chosen.
@@ -231,9 +234,9 @@ pub(crate) struct Outputs<L: Link> {
     naming: Option<Naming>,
     /// Where closing the window with changes not saved is.
     closing: Closing,
-    /// The settings as vaht describes them, which the Interface tab draws
-    /// its controls from; none until vaht has said.
-    form: Option<Form>,
+    /// An interface variant as vaht describes one, which the Interface tab
+    /// draws its controls from; none until vaht has said.
+    interface_form: Option<Form>,
     /// The settings' schema, as vaht said it.
     schema: Option<Value>,
     /// The taskbar buttons of the user's own, as the settings say them.
@@ -269,7 +272,8 @@ impl<L: Link> Outputs<L> {
             sinks: Vec::new(),
             styles: Vec::new(),
             style_options: StyleOptionLists::default(),
-            chosen_variant: None,
+            chosen_style_variant: None,
+            chosen_interface_variant: None,
             chosen_wallpaper: None,
             workspaces: Vec::new(),
             directory: PathBuf::new(),
@@ -278,7 +282,7 @@ impl<L: Link> Outputs<L> {
             frames: Frames::default(),
             naming: None,
             closing: Closing::Not,
-            form: None,
+            interface_form: None,
             schema: None,
             buttons: BTreeMap::new(),
             built_in_buttons: BTreeMap::new(),
@@ -406,8 +410,8 @@ impl<L: Link> Outputs<L> {
         self.follow_selection();
     }
 
-    /// Builds the settings form from the schema, offering as widgets only the
-    /// taskbar buttons there are.
+    /// Builds the form of an interface variant from the schema, offering as
+    /// widgets only the taskbar buttons there are.
     fn build_form(&mut self) {
         let Some(schema) = &self.schema else {
             return;
@@ -415,9 +419,11 @@ impl<L: Link> Outputs<L> {
         let mut schema = schema.clone();
         let names: Vec<&str> = self.buttons.keys().map(String::as_str).collect();
         vaht_settings_model::outputs::taskbar_buttons::offer_buttons(&mut schema, &names);
-        match Form::from_schema(&schema) {
-            Ok(form) => self.form = Some(form),
-            Err(error) => self.problem = Some(format!("the settings cannot be shown: {error}")),
+        match Form::of_item(&schema, InterfaceVariants::KEY) {
+            Ok(form) => self.interface_form = Some(form),
+            Err(error) => {
+                self.problem = Some(format!("the interface settings cannot be shown: {error}"));
+            }
         }
     }
 
@@ -463,11 +469,12 @@ impl<L: Link> Outputs<L> {
         self.tab = tab;
     }
 
-    /// Selects the output on `connector`, and edits the style variant and the
-    /// wallpaper it shows.
+    /// Selects the output on `connector`, and edits the variants and the wallpaper
+    /// it shows.
     pub(crate) fn select_output(&mut self, connector: &str) {
         self.output = Some(connector.to_owned());
-        self.chosen_variant = None;
+        self.chosen_style_variant = None;
+        self.chosen_interface_variant = None;
         self.chosen_wallpaper = None;
     }
 
@@ -478,10 +485,10 @@ impl<L: Link> Outputs<L> {
 
     /// Returns the workspace whose wallpapers the picture shows.
     ///
-    /// On the Style and Wallpaper tabs the one they are for (none:
-    /// as on a workspace without its own), else the one in view.
+    /// On the tabs with a list of outputs the one it is for (none: as on a
+    /// workspace without its own), else the one in view.
     fn pictured_workspace(&self) -> Option<WorkspaceNumber> {
-        if matches!(self.tab, Tab::Style | Tab::Wallpaper) {
+        if matches!(self.tab, Tab::Style | Tab::Wallpaper | Tab::Interface) {
             return self.scoped_workspace;
         }
         self.workspaces
@@ -503,7 +510,7 @@ impl<L: Link> Outputs<L> {
         let has_own = |name: &str| match self.tab {
             Tab::Style => look.is_own_on(name, workspace),
             Tab::Wallpaper => shown.is_own_on(name, workspace),
-            Tab::Interface => interface.has_own_on(name, workspace),
+            Tab::Interface => interface.is_own_on(name, workspace),
             Tab::Layout | Tab::Profile => false,
         };
         self.model
@@ -618,19 +625,15 @@ impl<L: Link> Outputs<L> {
         }
     }
 
-    /// Returns whether the name typed can be given: no other profile, or style
+    /// Returns whether the name typed can be given: no other profile, or
     /// variant, has it, and a new profile has the outputs as they are.
     pub(crate) fn can_name(&self) -> bool {
         match &self.naming {
             None => false,
             Some(Naming::New(name, _)) => self.model.is_free_name(name) && !self.is_pending(),
             Some(Naming::Rename(name)) => self.model.is_free_name(name),
-            Some(Naming::NewStyleVariant(new, name)) => {
-                self.can_name_style_variant(&new.parent.style, name)
-            }
-            Some(Naming::RenameStyleVariant(variant, name)) => {
-                self.can_name_style_variant(&variant.style, name)
-            }
+            Some(Naming::StyleVariant(naming, name)) => self.can_name_variant(naming, name),
+            Some(Naming::InterfaceVariant(naming, name)) => self.can_name_variant(naming, name),
         }
     }
 
@@ -642,12 +645,12 @@ impl<L: Link> Outputs<L> {
         let edit = match self.naming.take() {
             Some(Naming::New(name, settings)) => self.model.save_new(&name, settings),
             Some(Naming::Rename(name)) => self.model.rename(&name),
-            Some(Naming::NewStyleVariant(new, name)) => {
-                self.add_style_variant(&new, name.trim());
+            Some(Naming::StyleVariant(naming, name)) => {
+                self.name_variant(naming, &name);
                 None
             }
-            Some(Naming::RenameStyleVariant(variant, name)) => {
-                self.rename_style_variant(variant, name.trim());
+            Some(Naming::InterfaceVariant(naming, name)) => {
+                self.name_variant(naming, &name);
                 None
             }
             None => None,
@@ -736,21 +739,29 @@ impl<L: Link> Outputs<L> {
     }
 
     /// Returns what the Save button says it writes: the selected profile, the
-    /// defaults and the style variants, those of them that are changed.
+    /// defaults and the variants, those of them that are changed.
     pub(crate) fn save_label(&self) -> String {
         let saving = self.model.save();
-        let settings = match (saving.settings.defaults, saving.settings.style_variants) {
-            (true, true) => Some("defaults and style variants"),
-            (true, false) => Some("defaults"),
-            (false, true) => Some("style variants"),
-            (false, false) => None,
-        };
-        match (self.model.selected_profile(), settings) {
-            (Some(profile), Some(settings)) if saving.profile => {
-                format!("Save to \"{}\" and {settings}", profile.name)
+        let settings: Vec<&str> = [
+            (saving.settings.defaults, "defaults"),
+            (saving.settings.style_variants, "style variants"),
+            (saving.settings.interface_variants, "interface variants"),
+        ]
+        .into_iter()
+        .filter_map(|(is_changed, what)| is_changed.then_some(what))
+        .collect();
+        let profile = self
+            .model
+            .selected_profile()
+            .filter(|_| saving.profile || settings.is_empty())
+            .map(|profile| format!("to \"{}\"", profile.name));
+        let written: Vec<&str> = profile.as_deref().into_iter().chain(settings).collect();
+        match written.as_slice() {
+            [] => "Save defaults".to_owned(),
+            [all @ .., last] if !all.is_empty() => {
+                format!("Save {} and {last}", all.join(", "))
             }
-            (Some(profile), None) => format!("Save to \"{}\"", profile.name),
-            (_, settings) => format!("Save {}", settings.unwrap_or("defaults")),
+            [only, ..] => format!("Save {only}"),
         }
     }
 
@@ -777,7 +788,7 @@ impl<L: Link> Outputs<L> {
             Some("Saves the profile as shown; the outputs stay as they are")
         };
         let settings = saving.settings.has_any().then_some(
-            "Writes what is changed of the defaults and the style variants, which shows already, \
+            "Writes what is changed of the defaults and the variants, which shows already, \
              into settings.toml",
         );
         let said: Vec<&str> = profile.into_iter().chain(settings).collect();
@@ -801,6 +812,7 @@ impl<L: Link> Outputs<L> {
                 Unsaved::StyleVariants => "style variants",
                 Unsaved::Wallpaper => "wallpaper",
                 Unsaved::Interface => "interface",
+                Unsaved::InterfaceVariants => "interface variants",
                 Unsaved::Outline => "outline",
             })
             .collect::<Vec<_>>()

@@ -6,6 +6,7 @@ mod bindings;
 #[cfg(test)]
 mod completeness;
 mod config;
+mod interface;
 mod menus;
 mod nested;
 mod outputs;
@@ -23,6 +24,7 @@ use vaht_ipc::WindowMatch;
 pub use self::bindings::BindingsCommand;
 pub use self::config::{ConfigCommand, ConfigFileArgument};
 use self::config::{parse_config_path, value_of};
+pub use self::interface::InterfaceCommand;
 pub use self::menus::{MenuActionArgument, MenusCommand};
 pub use self::nested::NestedArguments;
 pub use self::outputs::{OutputOptions, OutputsCommand, ProfilesCommand, Trial};
@@ -263,6 +265,17 @@ pub enum LiveCommand {
         #[command(subcommand)]
         command: StyleCommand,
     },
+    /// Interface variants: what the taskbar, frames and menus show, under a
+    /// name.
+    ///
+    /// `vaht config set interface.outputs.DP-1.variant compact` shows the
+    /// variant `compact` on an output, and `vaht config set
+    /// interface_variants.compact.taskbar.edge top` changes it, or makes it.
+    Interface {
+        /// What to do.
+        #[command(subcommand)]
+        command: InterfaceCommand,
+    },
     /// Keys and mouse buttons, as the running vaht binds them.
     Bindings {
         /// What to do.
@@ -456,6 +469,7 @@ impl LiveCommand {
             },
             Self::Complete { line } => vaht_ipc::Request::Complete { line: line.clone() },
             Self::Style { command } => return command.to_request(),
+            Self::Interface { command } => command.to_request(),
             Self::Bindings { command } => command.to_request(),
             Self::Rules { command } => command.to_request(),
             Self::Menus { command } => command.to_request(),

@@ -1,6 +1,6 @@
 //! The Output settings window.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use vaht_ipc::{ConfigEdit, ConfigFile, ConfigPath, Reply, Request};
 use vaht_test_support::keys;
 
@@ -49,7 +49,7 @@ fn closing_with_settings_not_saved_asks_and_saves_them_before_it_closes() {
         .request(&Request::ConfigEdit {
             file: ConfigFile::Settings,
             edits: vec![ConfigEdit::Set {
-                path: ConfigPath::parse("taskbar.auto_hide")
+                path: ConfigPath::parse("outputs_picture.outline_selected")
                     .expect("the test's key is well-formed"),
                 value: json!(true),
             }],
@@ -68,7 +68,7 @@ fn closing_with_settings_not_saved_asks_and_saves_them_before_it_closes() {
     assert!(window.wait_for_exit().success());
     let file = desktop.vaht.config_directory().join("settings.toml");
     let saved = std::fs::read_to_string(&file).expect("settings.toml was written");
-    assert!(saved.contains("auto_hide = true"), "{saved}");
+    assert!(saved.contains("outline_selected = true"), "{saved}");
 }
 
 #[test]
@@ -152,7 +152,10 @@ fn a_new_profile_is_named_from_the_profiles_menu_by_the_keyboard() {
 
 #[test]
 fn a_switch_turned_on_the_interface_tab_stays_as_turned() {
-    let desktop = Desktop::start();
+    let desktop = Desktop::start_with_config(&[(
+        "settings.toml",
+        "interface.variant = \"mine\"\n[interface_variants.mine]\n",
+    )]);
     let mut changes = Changes::follow(&desktop);
     let window = desktop.open("vaht-outputs", &[]);
     desktop.wait_for_first_window();
@@ -162,29 +165,38 @@ fn a_switch_turned_on_the_interface_tab_stays_as_turned() {
         keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
     }
     window.wait_for_said("the Interface tab is shown");
-    for setting in ["windows.frame.handle", "windows.frame.icon"] {
-        window.tab_to(&mut keyboard, &format!("vaht-interface-Default-{setting}"));
-        let was_on = is_on(&desktop, setting);
-        for turned_on in [!was_on, was_on, !was_on] {
+    for (setting, built_in) in [
+        ("windows.frame.handle", false),
+        ("windows.frame.icon", true),
+    ] {
+        window.tab_to(&mut keyboard, &format!("vaht-interface-{setting}"));
+        // Turned to what the built-in variant has, it is left to that.
+        for turned in [Some(!built_in), None, Some(!built_in)] {
             keyboard.type_chord(&[keys::SPACE]);
             changes.wait_until(&format!("{setting} was turned"), || {
-                is_on(&desktop, setting) == turned_on
+                said_by_mine(&desktop, setting) == turned
             });
         }
     }
 }
 
-/// Returns whether `setting`, a switch, is on in `desktop`'s vaht.
-fn is_on(desktop: &Desktop, setting: &str) -> bool {
+/// Returns what the interface variant `mine` of `desktop`'s vaht says itself of
+/// `setting`, a switch; none where it leaves it to the built-in one.
+fn said_by_mine(desktop: &Desktop, setting: &str) -> Option<bool> {
     let reply = desktop
         .ipc()
         .request(&Request::ConfigRead {
             file: ConfigFile::Settings,
-            path: Some(ConfigPath::parse(setting).expect("the test's key is well-formed")),
+            path: Some(
+                ConfigPath::parse("interface_variants.mine")
+                    .expect("the test's key is well-formed"),
+            ),
         })
         .expect("vaht says its settings");
     let Reply::ConfigRead { value, .. } = reply else {
         panic!("vaht answered {reply:?}");
     };
-    value == json!(true)
+    value
+        .pointer(&format!("/{}", setting.replace('.', "/")))
+        .and_then(Value::as_bool)
 }

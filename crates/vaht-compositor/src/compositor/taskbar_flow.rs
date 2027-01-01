@@ -6,7 +6,7 @@ use std::time::Instant;
 use jiff::ZonedDateTime;
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
-use vaht_ipc::WorkspaceNumber;
+use vaht_ipc::{Scoped as _, WorkspaceNumber};
 
 use super::Compositor;
 use crate::config::{
@@ -40,7 +40,7 @@ impl Compositor {
     /// give its taskbar and frames other sizes.
     pub(crate) fn workspace_areas(&self) -> WorkspaceAreas {
         let mut named = self.config.looks.workspaces_named();
-        named.extend(self.config.settings.interface_workspaces());
+        named.extend(self.config.settings.interface.workspaces_with_own());
         let others = named.into_iter().map(|number| {
             let workspace = Workspace::numbered(number.get());
             (workspace, self.output_areas_on(Some(number)))

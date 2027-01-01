@@ -130,6 +130,7 @@ use crate::xwayland::{XwaylandLifecycle, XwaylandServer};
 mod pointer_constraints;
 mod popup_flow;
 
+mod variant_flow;
 mod x11;
 pub(crate) use x11::Modality;
 
@@ -150,7 +151,6 @@ mod output_flow;
 mod outputs_window_flow;
 /// The files looks are made of, asked for and changed by clients.
 mod style_files_flow;
-mod style_variant_flow;
 
 mod keyboard_flow;
 

@@ -1,16 +1,14 @@
-//! What changing a style variant writes, and making a new one.
-//!
-//! A variant is in `settings.toml`, and what shows it in the settings or in an
-//! output profile, so a new one's two parts are edited apart
-//! ([`NewStyleVariantEdits`]).
+//! What changing a style variant writes, and its style's options as it has
+//! them.
 
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, DialogTheme, LookWithVariants, ResolvedStyleVariant, Scope,
-    StyleOptionChoice, StyleVariant, StyleVariantName, StyleVariants,
+    ConfigEdit, ConfigPath, DialogTheme, Look, LookWithVariants, ProfileFields,
+    ResolvedStyleVariant, Scope, StyleOptionChoice, StyleVariantName, StyleVariants,
+    VariantFamily as _,
 };
 
-use super::edit_value;
-use super::look_changes;
+use super::variants::Variant;
+use super::{OutputsWindow, Part, edit_value, look_changes};
 
 /// A change to a style variant, which the person made.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,45 +22,19 @@ pub enum StyleVariantChange {
         /// The choice; none to have the parent's.
         choice: Option<String>,
     },
+    /// It says itself all it has from its parent, whose parent then is its own.
+    AbsorbParent,
     /// It says nothing itself: all is as its parent has it.
     Reset,
     /// vaht's own windows are drawn in this GTK theme; none for the parent's.
     DialogTheme(Option<DialogTheme>),
 }
 
-/// The edits that make a style variant and have a scope show it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NewStyleVariantEdits {
-    /// Of the variant, in `settings.toml`.
-    pub variant: Vec<ConfigEdit>,
-    /// Of the look that is to show it; none if nothing is.
-    pub look: Vec<ConfigEdit>,
-}
-
-/// Returns `variants` with `edits` made, as `settings.toml` would have them.
-///
-/// # Errors
-///
-/// Returns what is wrong if an edit is not of a variant or leaves one
-/// unreadable.
-pub fn apply(variants: &StyleVariants, edits: &[ConfigEdit]) -> Result<StyleVariants, String> {
-    edit_value::apply(variants, edits, |parts| {
-        parts
-            .split_first()
-            .and_then(|(first, within)| (first == StyleVariants::KEY).then_some(within))
-    })
-}
-
 /// Returns the edits that make `change` to the variant `name` of `now`.
 ///
 /// None for a built-in one, which cannot be changed. A theme that is the
 /// parent's is left to it.
-///
-/// # Panics
-///
-/// Never: every choice is a word JSON holds.
-#[must_use]
-pub fn edits(
+fn edits(
     now: &StyleVariants,
     name: &StyleVariantName,
     change: &StyleVariantChange,
@@ -87,6 +59,12 @@ pub fn edits(
         )
         .into_iter()
         .collect(),
+        StyleVariantChange::AbsorbParent => now
+            .without_parent(name)
+            .map(|variant| serde_json::to_value(variant).expect("a variant is tables of words"))
+            .and_then(|variant| said(&[], Some(variant)))
+            .into_iter()
+            .collect(),
         StyleVariantChange::Reset => {
             let own = now.get(name).cloned().unwrap_or_default();
             let options = (!own.style_options.is_empty()).then(|| said(&["style_options"], None));
@@ -111,72 +89,139 @@ pub fn edits(
     }
 }
 
-/// Returns why no variant of `style` can be made with the name `name`; none if
-/// one can.
+/// What a style variant has from its parent that the parent says itself.
+///
+/// It takes that on when it absorbs the parent.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Absorbed {
+    /// The names of the options.
+    pub options: Vec<String>,
+    /// Whether the GTK theme of vaht's own windows is too.
+    pub has_dialog_theme: bool,
+}
+
+/// Returns what the variant `name` takes on when it absorbs its parent.
 #[must_use]
-pub fn name_problem(now: &StyleVariants, style: &str, name: &str) -> Option<String> {
-    let variant = StyleVariantName::named(style, name);
-    StyleVariants::check_name(name)
-        .map_err(|error| error.to_string())
-        .and_then(|()| {
-            if now.contains(&variant) {
-                Err(format!("there is a style variant {variant} already"))
-            } else {
-                Ok(())
-            }
-        })
-        .err()
-}
-
-/// A style variant to make.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NewStyleVariant {
-    /// Its parent.
-    pub parent: StyleVariantName,
-    /// What it has otherwise, if anything yet.
-    pub change: Option<StyleVariantChange>,
-    /// The scope that is to show it, if one is.
-    pub scope: Option<Scope>,
-}
-
-impl NewStyleVariant {
-    /// Returns the edits that make it, called `name`; none if no variant can
-    /// have the name.
-    ///
-    /// # Panics
-    ///
-    /// Never: a variant is tables of words.
-    #[must_use]
-    pub fn edits(&self, now: &LookWithVariants, name: &str) -> Option<NewStyleVariantEdits> {
-        let style = &self.parent.style;
-        if name_problem(&now.variants, style, name).is_some() {
-            return None;
-        }
-        let variant = StyleVariantName::named(style, name);
-        let bare = StyleVariant {
-            parent: self.parent.style_variant.clone(),
-            ..StyleVariant::default()
-        };
-        let made = ConfigEdit::Set {
-            path: StyleVariants::key_of(&variant, &[])?,
-            value: serde_json::to_value(bare).expect("a variant is tables of words"),
-        };
-        let with_it = apply(&now.variants, std::slice::from_ref(&made)).ok()?;
-        let changed = self
-            .change
-            .as_ref()
-            .map(|change| edits(&with_it, &variant, change))
-            .unwrap_or_default();
-        let look = self
-            .scope
-            .as_ref()
-            .map(|scope| look_changes::assigning(&now.look, scope, Some(&variant)))
-            .unwrap_or_default();
-        Some(NewStyleVariantEdits {
-            variant: std::iter::once(made).chain(changed).collect(),
-            look,
-        })
+pub fn absorbed(variants: &StyleVariants, name: &StyleVariantName) -> Absorbed {
+    let parent = variants
+        .parent_of(name)
+        .and_then(|parent| variants.get(&parent));
+    let (Some(said), Some(parent)) = (variants.get(name), parent) else {
+        return Absorbed::default();
+    };
+    Absorbed {
+        options: parent
+            .style_options
+            .keys()
+            .filter(|option| !said.style_options.contains_key(*option))
+            .cloned()
+            .collect(),
+        has_dialog_theme: parent.dialog_theme.is_some() && said.dialog_theme.is_none(),
     }
+}
+
+impl Variant for StyleVariantName {
+    type Change = StyleVariantChange;
+    type Family = StyleVariants;
+    type Choices = Look;
+    type Shown = LookWithVariants;
+
+    const KIND: &str = "style variant";
+    const PART: Part = Part::Style;
+
+    fn shown_in(window: &OutputsWindow) -> LookWithVariants {
+        window.shown_look_with_variants()
+    }
+
+    fn edit_shown(
+        window: &mut OutputsWindow,
+        edits: Vec<ConfigEdit>,
+    ) -> Result<Vec<ConfigEdit>, String> {
+        window.edit_look(edits)
+    }
+
+    fn scopes_in_settings(&self, window: &OutputsWindow) -> Vec<Scope> {
+        scopes_assigned(&window.settings_now().general_look, self)
+    }
+
+    fn scopes_in_profile(&self, fields: &ProfileFields) -> Vec<Scope> {
+        fields
+            .look
+            .as_ref()
+            .map(|look| scopes_assigned(look, self))
+            .unwrap_or_default()
+    }
+
+    fn scopes_in(&self, shown: &LookWithVariants) -> Vec<Scope> {
+        shown.scopes_assigned(self)
+    }
+
+    fn choices(shown: &LookWithVariants) -> &Look {
+        &shown.look
+    }
+
+    fn family(shown: &LookWithVariants) -> &StyleVariants {
+        &shown.variants
+    }
+
+    fn shown_at(shown: &LookWithVariants, scope: &Scope) -> Self {
+        shown.variant_of(scope)
+    }
+
+    fn assigned_to(shown: &LookWithVariants, scope: &Scope) -> Option<Self> {
+        shown.assigned_to(scope)
+    }
+
+    fn assigning(
+        shown: &LookWithVariants,
+        scope: &Scope,
+        variant: Option<&Self>,
+    ) -> Vec<ConfigEdit> {
+        look_changes::assigning(&shown.look, scope, variant)
+    }
+
+    fn given_name(&self) -> Option<&str> {
+        self.style_variant.as_deref()
+    }
+
+    fn beside(&self, name: &str) -> Self {
+        Self::named(&self.style, name)
+    }
+
+    fn key(&self, rest: &[&str]) -> Option<ConfigPath> {
+        StyleVariants::key_of(self, rest)
+    }
+
+    fn unusable_name(&self) -> Option<String> {
+        vaht_ipc::check_variant_name(self.style_variant.as_deref()?)
+            .err()
+            .map(|error| error.to_string())
+    }
+
+    fn apply(family: &StyleVariants, edits: &[ConfigEdit]) -> Result<StyleVariants, String> {
+        edit_value::apply_at(family, edits, StyleVariants::KEY)
+    }
+
+    fn edits(&self, family: &StyleVariants, change: &StyleVariantChange) -> Vec<ConfigEdit> {
+        edits(family, self, change)
+    }
+
+    fn having_parent(parent: Self) -> StyleVariantChange {
+        StyleVariantChange::Parent(parent)
+    }
+
+    fn absorbing_parent() -> StyleVariantChange {
+        StyleVariantChange::AbsorbParent
+    }
+}
+
+/// Returns the scopes `look` assigns `name` to.
+fn scopes_assigned(look: &Look, name: &StyleVariantName) -> Vec<Scope> {
+    LookWithVariants {
+        look: look.clone(),
+        ..LookWithVariants::default()
+    }
+    .scopes_assigned(name)
 }
 
 /// An option of a style as a variant of it has it.
@@ -243,6 +288,9 @@ mod tests {
     use vaht_ipc::StyleOptionKind;
 
     use super::*;
+    use crate::outputs::variants::{
+        NewVariant, NewVariantEdits, name_problem, parent_once_absorbed,
+    };
 
     /// Returns the variant `name` of the style `classic`.
     fn named(name: &str) -> StyleVariantName {
@@ -265,10 +313,11 @@ mod tests {
     }
 
     /// Returns `now` with `edits` made.
-    fn changed(now: &LookWithVariants, edits: &NewStyleVariantEdits) -> LookWithVariants {
+    fn changed(now: &LookWithVariants, edits: &NewVariantEdits) -> LookWithVariants {
         LookWithVariants {
-            look: look_changes::apply(&now.look, &edits.look).expect("the edits are of the look"),
-            variants: apply(&now.variants, &edits.variant).expect("the edits are of variants"),
+            look: look_changes::apply(&now.look, &edits.shown).expect("the edits are of the look"),
+            variants: StyleVariantName::apply(&now.variants, &edits.variant)
+                .expect("the edits are of variants"),
         }
     }
 
@@ -296,7 +345,7 @@ mod tests {
     ) {
         let before = now();
         let dp2 = Scope::output("DP-2");
-        let new = NewStyleVariant {
+        let new = NewVariant {
             parent: parent.clone(),
             change: font.map(|font| StyleVariantChange::Option {
                 name: "font".to_owned(),
@@ -321,9 +370,9 @@ mod tests {
     #[case::empty("", false)]
     fn a_name_is_free_in_a_style(#[case] name: &str, #[case] is_free: bool) {
         let now = now();
-        let problem = name_problem(&now.variants, "classic", name);
+        let problem = name_problem(&now.variants, &named(name));
         assert_eq!(problem.is_none(), is_free, "{problem:?}");
-        let new = NewStyleVariant {
+        let new = NewVariant {
             parent: StyleVariantName::default(),
             change: None,
             scope: None,
@@ -336,7 +385,7 @@ mod tests {
         let now = now();
         let made = |name: &str, change: &StyleVariantChange| {
             let edits = edits(&now.variants, &named(name), change);
-            apply(&now.variants, &edits).expect("the edits are of variants")
+            StyleVariantName::apply(&now.variants, &edits).expect("the edits are of variants")
         };
         let plain = made(
             "crimson",
@@ -354,6 +403,38 @@ mod tests {
     }
 
     #[test]
+    fn a_variant_that_absorbs_its_parent_looks_the_same_and_has_that_ones_parent() {
+        let variants: StyleVariants = serde_json::from_value(json!({ "classic": {
+            "main": { "style_options": { "gap": "small" } },
+            "themed": {
+                "parent": "main",
+                "dialog_theme": "Orchis",
+                "style_options": { "size": "large", "font": "Serif" },
+            },
+            "crimson": { "parent": "themed", "style_options": { "font": "Sans" } },
+        } }))
+        .expect("the test's JSON has the type's shape");
+        let crimson = named("crimson");
+        assert_eq!(
+            absorbed(&variants, &crimson),
+            Absorbed {
+                options: vec!["size".to_owned()],
+                has_dialog_theme: true,
+            },
+            "not the gap, which still comes from main"
+        );
+        assert_eq!(
+            parent_once_absorbed(&variants, &crimson),
+            Some(named("main"))
+        );
+        let edits = edits(&variants, &crimson, &StyleVariantChange::AbsorbParent);
+        let after = StyleVariantName::apply(&variants, &edits).expect("the edits are of variants");
+        assert_eq!(after.resolved(&crimson), variants.resolved(&crimson));
+        assert_eq!(after.parent_of(&crimson), Some(named("main")));
+        assert_eq!(parent_once_absorbed(&variants, &named("main")), None);
+    }
+
+    #[test]
     fn a_reset_takes_out_what_the_variant_says_and_leaves_its_parent() {
         let variants: StyleVariants = serde_json::from_value(json!({ "classic": {
             "main": {},
@@ -367,7 +448,8 @@ mod tests {
             "it says nothing"
         );
         let reset = edits(&variants, &themed, &StyleVariantChange::Reset);
-        let after = apply(&variants, &reset).expect("the edits are of variants");
+        let after: StyleVariants =
+            StyleVariantName::apply(&variants, &reset).expect("the edits are of variants");
         assert_eq!(after.parent_of(&themed), Some(named("main")));
         assert_eq!(after.resolved(&themed).dialog_theme, DialogTheme::default());
     }

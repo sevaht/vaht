@@ -10,7 +10,7 @@ use vaht_test_support::{
     wait_for_file,
 };
 
-use crate::common::{EXECUTABLE, run};
+use crate::common::{EXECUTABLE, interface_variant, run};
 
 /// Where the menu is opened: right-clicked on the desktop.
 const OPENED_AT: (u32, u32) = (300, 300);
@@ -333,7 +333,7 @@ fn window_list_icon_spot(settings: &str) -> [u8; 3] {
 fn the_window_list_shows_each_window_s_icon() {
     assert_eq!(window_list_icon_spot(""), [0x00, 0xff, 0x00]);
     assert_ne!(
-        window_list_icon_spot("[menus]\nwindow_icons = false\n"),
+        window_list_icon_spot(&interface_variant("menus.window_icons = false")),
         [0x00, 0xff, 0x00]
     );
 }
@@ -507,7 +507,7 @@ fn an_item_running_a_program_shows_its_icon_in_the_margin_and_the_text_stays_put
 
 #[test]
 fn inferring_icons_can_be_turned_off() {
-    let (_vaht, mut client) = start_with_icons("[menus]\ninfer_icons = false\n");
+    let (_vaht, mut client) = start_with_icons(&interface_variant("menus.infer_icons = false"));
     client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
     let opened = client.screenshot();
     assert_eq!(at(&opened, item_point(0)), MENU_BODY, "not inferred");
@@ -647,7 +647,7 @@ fn an_applications_directory_made_after_vaht_started_is_watched() {
 
 #[test]
 fn menus_can_show_no_icons_at_all() {
-    let (_vaht, mut client) = start_with_icons("[menus]\nicons = false\n");
+    let (_vaht, mut client) = start_with_icons(&interface_variant("menus.icons = false"));
     client.click(OPENED_AT.0, OPENED_AT.1, BUTTON_RIGHT);
     let opened = client.screenshot();
     for index in 0..3 {

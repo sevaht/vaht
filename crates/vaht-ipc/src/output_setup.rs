@@ -8,7 +8,7 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ConfigEdit, InterfaceSettings, Look, ModeDescription, Wallpapers};
+use crate::{ConfigEdit, Interface, Look, ModeDescription, Wallpapers};
 
 /// How an output is turned, clockwise, and whether it is mirrored first.
 ///
@@ -345,12 +345,10 @@ pub struct ProfileFields {
     /// without it, as the settings say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wallpaper: Option<Box<Wallpapers>>,
-    /// The interface settings while it is in use.
-    ///
-    /// They take the place of all of the settings'; without it, the settings
-    /// say.
+    /// Which interface variant shows where while it is in use, in place of all
+    /// the settings say of it; without it, as the settings say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub interface: Option<Box<InterfaceSettings>>,
+    pub interface: Option<Box<Interface>>,
 }
 
 /// One change to the profiles in `outputs.toml`.

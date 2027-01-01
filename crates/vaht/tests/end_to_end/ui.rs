@@ -12,7 +12,7 @@ use vaht_test_support::{
     TestClient, WINDOW_COLOR, WINDOW_SIZE, keys,
 };
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, interface_variant};
 
 /// The built-in style's border color, the focused accent (`grey55`).
 const BORDER_COLOR: [u8; 3] = [140, 140, 140];
@@ -342,7 +342,7 @@ fn the_titlebar_shows_the_windows_icon_left_of_its_title() {
 #[test]
 fn a_titlebar_without_icons_shows_none() {
     assert_ne!(
-        titlebar_left_with_an_icon("[windows.frame]\nicon = false\n"),
+        titlebar_left_with_an_icon(&interface_variant("windows.frame.icon = false")),
         ICON_COLOR
     );
 }
@@ -608,8 +608,10 @@ texture = { solid = \"#00ff00\" }
         &[
             (
                 "settings.toml",
-                "style = \"test\"\n[windows.frame]\nhandle = true\n[placement]\n\
-                 strategy = \"cascade\"\n",
+                &format!(
+                    "style = \"test\"\n{}[placement]\nstrategy = \"cascade\"\n",
+                    interface_variant("windows.frame.handle = true")
+                ),
             ),
             ("styles/test.toml", style),
         ],
@@ -650,9 +652,6 @@ texture = { solid = \"#00ff00\" }
     );
 }
 
-/// Settings that show the handle, which the built-in ones leave out.
-const SHOWN_HANDLE: &str = "[windows.frame]\nhandle = true\n";
-
 /// A grip: at one end of the handle.
 #[derive(Debug, Clone, Copy)]
 enum Grip {
@@ -665,7 +664,8 @@ enum Grip {
 /// Drags `grip` of a window `across` and `down`, and checks that the
 /// window resized from that bottom corner.
 fn check_grip_drag(grip: Grip, across: i32, down: i32) {
-    let mut window = OneWindow::open_with_settings(SHOWN_HANDLE);
+    let mut window =
+        OneWindow::open_with_settings(&interface_variant("windows.frame.handle = true"));
     let content = window.content;
     // The handle's row, a few pixels inside the grip.
     let handle_row = content.bottom + 2;

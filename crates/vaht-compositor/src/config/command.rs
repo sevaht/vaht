@@ -741,8 +741,8 @@ mod tests {
         "{ set-environment = { name = \"GDK_SCALE\", value = \"2\" } }"
     )]
     #[case::set_setting(
-        "\"set-setting taskbar.auto_hide true\"",
-        "{ set-setting = { key = \"taskbar.auto_hide\", value = true } }"
+        "\"set-setting taskbar.reserve_space true\"",
+        "{ set-setting = { key = \"taskbar.reserve_space\", value = true } }"
     )]
     fn the_string_and_table_forms_agree(#[case] string: &str, #[case] table: &str) {
         assert!(command(string).is_ok(), "{string}");

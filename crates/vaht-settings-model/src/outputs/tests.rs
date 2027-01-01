@@ -879,20 +879,23 @@ fn what_a_profile_in_use_leaves_to_vaht_is_not_a_change() {
     assert_eq!(outputs.unsaved(), []);
 }
 
-/// Returns interface settings putting the taskbar on `edge`.
-fn taskbar_on(edge: &str) -> vaht_ipc::InterfaceSettings {
-    vaht_ipc::InterfaceSettings::of(&serde_json::json!({ "taskbar": { "edge": edge } }))
+/// Returns that every output shows the interface variant `name`.
+fn interface_showing(name: &str) -> vaht_ipc::Interface {
+    vaht_ipc::Interface {
+        variant: Some(vaht_ipc::InterfaceVariantName::named(name)),
+        ..vaht_ipc::Interface::default()
+    }
 }
 
 #[test]
-fn the_profile_in_use_saves_the_interface_settings_it_shows_and_reverting_drops_them() {
+fn the_profile_in_use_saves_the_interface_variants_it_shows_and_reverting_drops_them() {
     let mut outputs = window();
     let mut office = profile("office", true, &[]);
-    office.fields.interface = Some(Box::new(taskbar_on("top")));
+    office.fields.interface = Some(Box::new(interface_showing("top")));
     outputs.read_profiles(vec![office]);
     outputs.read_settings(SettingsNow {
-        current_interface: taskbar_on("bottom"),
-        general_interface: taskbar_on("top"),
+        current_interface: interface_showing("plain"),
+        general_interface: interface_showing("top"),
         ..SettingsNow::default()
     });
     assert_eq!(
@@ -901,14 +904,17 @@ fn the_profile_in_use_saves_the_interface_settings_it_shows_and_reverting_drops_
     );
     assert_eq!(
         outputs.shown_interface(),
-        taskbar_on("bottom"),
+        interface_showing("plain"),
         "as vaht says"
     );
     assert_eq!(outputs.unsaved(), [Unsaved::Interface]);
     let Some(ProfileEdit::Save { fields, .. }) = outputs.save().edit else {
         panic!("a save");
     };
-    assert_eq!(fields.interface.as_deref(), Some(&taskbar_on("bottom")));
+    assert_eq!(
+        fields.interface.as_deref(),
+        Some(&interface_showing("plain"))
+    );
     assert!(outputs.revert().settings, "vaht drops the change");
 }
 
@@ -916,26 +922,25 @@ fn the_profile_in_use_saves_the_interface_settings_it_shows_and_reverting_drops_
 fn a_profile_not_in_use_keeps_its_interface_changes_and_starts_with_those_shown() {
     let mut outputs = window();
     outputs.read_settings(SettingsNow {
-        general_interface: taskbar_on("top"),
+        general_interface: interface_showing("top"),
         ..SettingsNow::default()
     });
     outputs.select("single");
-    let edge = |edge: &str| {
-        vec![ConfigEdit::Set {
-            path: vaht_ipc::ConfigPath::parse("taskbar.edge")
-                .expect("the test's key is well-formed"),
-            value: serde_json::json!(edge),
-        }]
+    let edits = |name: &str| {
+        vec![vaht_ipc::Interface::assigning(
+            &vaht_ipc::Scope::default(),
+            Some(&vaht_ipc::InterfaceVariantName::named(name)),
+        )]
     };
     assert_eq!(
-        outputs.edit_interface(edge("bottom")),
-        Ok(edge("bottom")),
+        outputs.edit_interface(edits("plain")),
+        Ok(edits("plain")),
         "for vaht: the settings' own"
     );
     outputs.set_carried(Part::Interface, Carry::AsShown);
-    assert_eq!(outputs.shown_interface(), taskbar_on("top"));
-    assert_eq!(outputs.edit_interface(edge("bottom")), Ok(Vec::new()));
-    assert_eq!(outputs.shown_interface(), taskbar_on("bottom"));
+    assert_eq!(outputs.shown_interface(), interface_showing("top"));
+    assert_eq!(outputs.edit_interface(edits("plain")), Ok(Vec::new()));
+    assert_eq!(outputs.shown_interface(), interface_showing("plain"));
     assert_eq!(outputs.unsaved(), [Unsaved::Interface]);
     outputs.set_carried(Part::Interface, Carry::None);
     assert_eq!(outputs.unsaved(), []);

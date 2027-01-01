@@ -7,6 +7,7 @@ use vaht_ipc::{
     StyleVariantEdit,
 };
 
+use super::interface::uses_of_removed;
 use super::{parse_config_path, value_of};
 
 /// What `vaht style` does.
@@ -122,11 +123,28 @@ pub enum StyleCommand {
         /// Its new name.
         to: String,
     },
-    /// Removes a style variant, unless something uses it: `vaht style
-    /// remove-variant classic "red tint"`.
+    /// Removes a style variant: `vaht style remove-variant classic "red tint"`.
     ///
-    /// It is written at once, so save or revert what is changed first.
+    /// One in use is not removed, and what uses it is said, without
+    /// `--use-parent`. It is written at once, so save or revert what is changed first.
     RemoveVariant {
+        /// The style it is of.
+        style: String,
+        /// The variant.
+        name: String,
+        /// Parts it from all that uses it first: outputs, workspaces and output
+        /// profiles show its parent, and the variants whose parent it is keep
+        /// all they had from it as their own.
+        #[arg(long)]
+        use_parent: bool,
+    },
+    /// Has a style variant absorb its parent: `vaht style absorb-parent classic
+    /// "red tint"`.
+    ///
+    /// It stays the same: what it has from its parent becomes its own, and its
+    /// parent is then its parent's. Later changes to the old parent no longer
+    /// reach it. It is written at once, so save or revert what is changed first.
+    AbsorbParent {
         /// The style it is of.
         style: String,
         /// The variant.
@@ -194,8 +212,19 @@ impl StyleCommand {
                     to: to.clone(),
                 },
             },
-            Self::RemoveVariant { style, name } => Request::EditStyleVariant {
+            Self::RemoveVariant {
+                style,
+                name,
+                use_parent,
+            } => Request::EditStyleVariant {
                 edit: StyleVariantEdit::Remove {
+                    style: style.clone(),
+                    name: name.clone(),
+                    uses: uses_of_removed(*use_parent),
+                },
+            },
+            Self::AbsorbParent { style, name } => Request::EditStyleVariant {
+                edit: StyleVariantEdit::AbsorbParent {
                     style: style.clone(),
                     name: name.clone(),
                 },

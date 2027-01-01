@@ -5,17 +5,16 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use gtk::{gdk, gio, glib};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use vaht_audio::{Backend as _, Pactl, Sink, SinkWatch};
 use vaht_ipc::{
     ClientError, ConfigEdit, ConfigFile, ConfigPath, Event, EventKind, FramePreviewRequest,
-    OutputChange, OutputDescription, ProfileDescription, ProfileEdit, Reply, Request,
-    StyleOptionChoice, StyleVariantEdit, StyleVariants, WallpaperChoice, WallpaperPreview,
-    WorkspaceDescription,
+    InterfaceVariantEdit, InterfaceVariants, OutputChange, OutputDescription, ProfileDescription,
+    ProfileEdit, Reply, Request, StyleOptionChoice, StyleVariantEdit, StyleVariants,
+    WallpaperChoice, WallpaperPreview, WorkspaceDescription,
 };
-use vaht_settings_model::outputs::{
-    OutlineNow, REVERT_AFTER_SECONDS, SettingsNow, StyleVariantsNow,
-};
+use vaht_settings_model::outputs::{OutlineNow, REVERT_AFTER_SECONDS, SettingsNow, VariantsNow};
 
 use super::state::FramePicture;
 use super::thumbnails::Pixels;
@@ -40,10 +39,12 @@ pub enum Command {
     Edit(Box<ProfileEdit>),
     /// Rename or remove a style variant.
     EditStyleVariant(StyleVariantEdit),
+    /// Rename or remove an interface variant.
+    EditInterfaceVariant(InterfaceVariantEdit),
     /// Make the sink of this name the one that sounds.
     UseSink(String),
-    /// Change the settings in place: the look, the wallpapers or the
-    /// interface settings.
+    /// Change the settings in place: the look, the wallpapers, the interface or
+    /// the variants.
     EditSettings(Vec<ConfigEdit>),
     /// Find out the options of the style of this name.
     StyleOptions(String),
@@ -229,6 +230,7 @@ impl Service for OutputsService {
             Command::Revert => Some(Request::RevertOutputs {}),
             Command::Edit(edit) => Some(Request::EditProfiles { edit: *edit }),
             Command::EditStyleVariant(edit) => Some(Request::EditStyleVariant { edit }),
+            Command::EditInterfaceVariant(edit) => Some(Request::EditInterfaceVariant { edit }),
             Command::UseSink(name) => {
                 return off_the_main_loop(move || Pactl.set_default_sink(&name))
                     .await
@@ -462,14 +464,18 @@ async fn read(connection: &Connection) -> Result<Update, String> {
             general_look: *general_look,
             current_wallpaper: *current_wallpaper,
             general_wallpaper: *general_wallpaper,
-            style_variants: StyleVariantsNow {
-                all: style_variants_at(&value),
+            style_variants: VariantsNow {
+                all: variants_at(&value, StyleVariants::KEY),
                 is_unsaved: changed.iter().any(ConfigPath::is_of_style_variant),
             },
             is_look_unsaved: changed.iter().any(ConfigPath::is_of_look),
             is_wallpaper_unsaved: changed.iter().any(ConfigPath::is_of_wallpaper),
             current_interface: *current_interface,
             general_interface: *general_interface,
+            interface_variants: VariantsNow {
+                all: variants_at(&value, InterfaceVariants::KEY),
+                is_unsaved: changed.iter().any(ConfigPath::is_of_interface_variant),
+            },
             is_interface_unsaved: changed.iter().any(ConfigPath::is_of_interface),
             outline: OutlineNow {
                 is_on: value
@@ -491,16 +497,16 @@ async fn read(connection: &Connection) -> Result<Update, String> {
     })))
 }
 
-/// Returns the style variants `settings` have; none, said in the log, if they
+/// Returns the variants `settings` have at `key`; none, said in the log, if they
 /// cannot be read.
-fn style_variants_at(settings: &Value) -> StyleVariants {
+fn variants_at<Variants: Default + DeserializeOwned>(settings: &Value, key: &str) -> Variants {
     settings
-        .get(StyleVariants::KEY)
+        .get(key)
         .cloned()
-        .map_or_else(|| Ok(StyleVariants::default()), serde_json::from_value)
+        .map_or_else(|| Ok(Variants::default()), serde_json::from_value)
         .unwrap_or_else(|error| {
-            tracing::warn!(%error, "the style variants cannot be read");
-            StyleVariants::default()
+            tracing::warn!(%error, key, "the variants cannot be read");
+            Variants::default()
         })
 }
 

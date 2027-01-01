@@ -10,12 +10,12 @@ use std::rc::Weak;
 
 use gtk::gio;
 use gtk::prelude::*;
-use vaht_settings_model::outputs::{CycleStep, NewSettings};
+use vaht_settings_model::outputs::{CycleStep, NewSettings, Part};
 
 use super::{OutputsWindow, changed};
 use crate::appearance::SPACING_PIXELS;
 use crate::outputs::link::VahtLink;
-use crate::outputs::state::{Naming, Outputs};
+use crate::outputs::state::{Naming, Outputs, TabVariant, VariantNaming};
 use crate::widgets::{self, Choice, ChoiceList, column, labeled_by, row};
 
 /// How wide the field a name is typed in is, in characters.
@@ -239,15 +239,49 @@ pub(super) enum Place {
     /// In the bar along the bottom: a new profile of the outputs shown with
     /// their settings.
     Bottom,
-    /// Under the Style tab's list of outputs: a new style variant for one.
-    VariantList,
-    /// Where the Style tab edits a style variant: another name for it, or a new
-    /// one's that a change makes.
-    VariantEditor,
+    /// Under the list of outputs of this part's tab: a new variant for one.
+    VariantList(Part),
+    /// Where this part's tab edits a variant: another name for it, or a new one's
+    /// that a change makes.
+    VariantEditor(Part),
 }
 
-/// The row a name is typed into, a profile's or a style variant's, with the buttons that give it or
-/// put it away.
+impl Place {
+    /// Returns where the name of `naming` is typed.
+    fn of_variant<Name: TabVariant>(naming: &VariantNaming<Name>) -> Self {
+        match naming {
+            VariantNaming::New(new) if new.change.is_none() && new.scope.is_some() => {
+                Self::VariantList(Name::PART)
+            }
+            VariantNaming::New(_) | VariantNaming::Rename(_) => Self::VariantEditor(Name::PART),
+        }
+    }
+}
+
+/// Returns what the name of `naming` is for, and what the button that gives it
+/// says.
+fn variant_words<Name: TabVariant>(
+    state: &Outputs<VahtLink>,
+    naming: &VariantNaming<Name>,
+) -> (String, &'static str) {
+    let new = match naming {
+        VariantNaming::New(new) => new,
+        VariantNaming::Rename(_) => return ("New name".to_owned(), "OK"),
+    };
+    let parent = new.parent.title(state);
+    let words = match &new.scope {
+        _ if new.change.is_some() => format!("Name of a new variant of {parent} with this change"),
+        Some(scope) => format!(
+            "Name of a new variant of {parent} for {}",
+            state.listed_title(scope)
+        ),
+        None => format!("Name of a new variant of {parent}"),
+    };
+    (words, "Make")
+}
+
+/// The row a name is typed into, a profile's or a variant's, with the buttons
+/// that give it or put it away.
 #[derive(Debug)]
 pub(super) struct NamingRow {
     /// What holds it.
@@ -322,10 +356,8 @@ impl NamingRow {
             let place = match naming {
                 Naming::New(_, NewSettings::Shown) => Place::Bottom,
                 Naming::New(_, NewSettings::Default) | Naming::Rename(_) => Place::Top,
-                Naming::NewStyleVariant(new, _) if new.change.is_none() => Place::VariantList,
-                Naming::NewStyleVariant(..) | Naming::RenameStyleVariant(..) => {
-                    Place::VariantEditor
-                }
+                Naming::StyleVariant(naming, _) => Place::of_variant(naming),
+                Naming::InterfaceVariant(naming, _) => Place::of_variant(naming),
             };
             place == self.place
         });
@@ -336,21 +368,9 @@ impl NamingRow {
         };
         let (words, give) = match naming {
             Naming::New(..) => ("Name of the new profile".to_owned(), "Save"),
-            Naming::NewStyleVariant(new, _) => {
-                let parent = state.variant_titles().of(&new.parent);
-                let words = match &new.scope {
-                    _ if new.change.is_some() => {
-                        format!("Name of a new variant of {parent} with this change")
-                    }
-                    Some(scope) => format!(
-                        "Name of a new variant of {parent} for {}",
-                        state.listed_title(scope)
-                    ),
-                    None => format!("Name of a new variant of {parent}"),
-                };
-                (words, "Make")
-            }
-            Naming::Rename(_) | Naming::RenameStyleVariant(..) => ("New name".to_owned(), "OK"),
+            Naming::Rename(_) => ("New name".to_owned(), "OK"),
+            Naming::StyleVariant(naming, _) => variant_words(state, naming),
+            Naming::InterfaceVariant(naming, _) => variant_words(state, naming),
         };
         self.words.set_label(&words);
         self.give.set_label(give);

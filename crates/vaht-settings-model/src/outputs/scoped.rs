@@ -61,49 +61,6 @@ impl ListedScopes {
     }
 }
 
-/// The scopes of the two columns.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScopeColumns {
-    /// Every output's, on the workspace chosen or every one.
-    pub default: Scope,
-    /// The selected output's, on the same workspaces; none with no output
-    /// selected.
-    pub output: Option<Scope>,
-}
-
-impl ScopeColumns {
-    /// Returns the columns for the output `output` (none selected) on
-    /// `workspace` (none: every workspace).
-    #[must_use]
-    pub fn of(output: Option<&str>, workspace: Option<WorkspaceNumber>) -> Self {
-        Self {
-            default: Scope {
-                output: None,
-                workspace,
-            },
-            output: output.map(|connector| Scope {
-                output: Some(connector.to_owned()),
-                workspace,
-            }),
-        }
-    }
-
-    /// Returns each column's scope, the Default first.
-    pub fn scopes(&self) -> impl Iterator<Item = &Scope> {
-        std::iter::once(&self.default).chain(&self.output)
-    }
-
-    /// Returns those of `scopes` the columns do not show, besides every
-    /// output's on every workspace.
-    #[must_use]
-    pub fn others(&self, scopes: impl IntoIterator<Item = Scope>) -> Vec<Scope> {
-        scopes
-            .into_iter()
-            .filter(|scope| !scope.is_everywhere() && self.scopes().all(|shown| shown != scope))
-            .collect()
-    }
-}
-
 /// Returns what `scope` is called: `Default`, `Default on workspace 2`,
 /// `DP-2`, `DP-2 on workspace 2`.
 #[must_use]

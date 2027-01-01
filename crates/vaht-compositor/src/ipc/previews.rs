@@ -145,10 +145,12 @@ impl Compositor {
         let (_, style) = self.style_asked_for(asked.style, asked.style_options, output)?;
         let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
         let settings = &self.config.settings;
-        let interface = output.map_or_else(Default::default, |connector| {
-            settings.interface_id(connector, Some(workspace))
-        });
-        let shown = settings.frames_shown().get(interface).frame.clone();
+        let shown = output
+            .map_or_else(
+                || settings.common_frame(),
+                |connector| settings.frame_on(connector, Some(workspace)),
+            )
+            .frame;
         let frame = PreviewedFrame {
             title: &asked.title,
             size: (width.cast_signed(), height.cast_signed()).into(),

@@ -5,10 +5,8 @@
 
 use std::fmt;
 
-use vaht_ipc::interface::InterfaceKey;
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, InterfaceSettings, Look, Scope, StyleVariantName, StyleVariants,
-    Wallpapers,
+    ConfigEdit, ConfigPath, Interface, Look, Scope, StyleVariantName, StyleVariants, Wallpapers,
 };
 
 use super::{Settings, schema};
@@ -68,32 +66,21 @@ impl SettingChange {
         self.key.is_of_wallpaper()
     }
 
-    /// Returns whether the change is of an interface setting.
+    /// Returns whether the change is of which interface variant shows where.
     pub(crate) fn is_of_interface(&self) -> bool {
         self.key.is_of_interface()
     }
 
-    /// Returns the changes that make the settings say `interface` and nothing
-    /// else of the interface settings.
-    ///
-    /// Each it says set, every other put back to its default, and the
-    /// `interface` table its narrower scopes', or none.
-    pub(crate) fn of_whole_interface(interface: &InterfaceSettings) -> Vec<Self> {
-        /// The table of the narrower scopes' interface settings.
-        const SCOPED: InterfaceKey = &[vaht_ipc::interface::SCOPED_TABLE];
-        let settings = interface.to_settings_value();
-        vaht_ipc::interface::KEYS
-            .iter()
-            .chain(std::iter::once(&SCOPED))
-            .map(|&key| {
-                let said = key.iter().try_fold(&settings, |node, part| node.get(part));
-                let key = ConfigPath::of_static(key);
-                match said.and_then(|value| toml::Value::try_from(value).ok()) {
-                    Some(value) => Self::set(key, &value),
-                    None => Self::unset(key),
-                }
-            })
-            .collect()
+    /// Returns whether the change is of an interface variant.
+    pub(crate) fn is_of_interface_variant(&self) -> bool {
+        self.key.is_of_interface_variant()
+    }
+
+    /// Returns the change that makes the settings say `interface` and nothing
+    /// else of which interface variant shows where.
+    pub(crate) fn of_whole_interface(interface: &Interface) -> Self {
+        let value = toml::Value::try_from(interface).expect("they are tables of names");
+        Self::new(&[Interface::KEY], &value)
     }
 
     /// Returns the change that makes the settings say `wallpapers` and
@@ -128,11 +115,6 @@ impl SettingChange {
             ),
             change(&["outputs"], table(toml::Value::try_from(&look.outputs))),
         ]
-    }
-
-    /// Returns whether the change is of `key`, its parts.
-    pub(crate) fn is_of(&self, key: &[&str]) -> bool {
-        self.key.parts().iter().eq(key.iter())
     }
 
     /// Returns the change taking `scope`'s own choice away; none for every
@@ -251,7 +233,7 @@ impl SettingChange {
     }
 
     /// Returns the value, if the change gives one.
-    pub(super) fn value(&self) -> Option<toml::Value> {
+    pub(crate) fn value(&self) -> Option<toml::Value> {
         let written = self.value.as_ref()?;
         Some(
             toml::from_str::<toml::Table>(&format!("value = {written}"))

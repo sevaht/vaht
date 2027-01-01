@@ -141,14 +141,12 @@ impl<L: Link> Outputs<L> {
         let fields = self.model.fields();
         match part {
             Part::Style => {
-                let titles = self.variant_titles();
+                let titles = self.style_variant_titles();
                 let look = fields.look.as_ref();
                 look.map(|look| summary::look_lines(look, titles))
             }
             Part::Wallpaper => fields.wallpaper.as_deref().map(summary::wallpaper_lines),
-            Part::Interface => fields.interface.as_deref().map(|settings| {
-                summary::interface_lines(settings, |key| self.interface_title(key))
-            }),
+            Part::Interface => fields.interface.as_deref().map(summary::interface_lines),
         }
     }
 

@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
 use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
-use vaht_settings_model::outputs::scoped::{ListedScopes, ScopeColumns};
+use vaht_settings_model::outputs::scoped::ListedScopes;
 use vaht_settings_model::outputs::{ArrangedOutput, ChangeTarget, Part};
 
 use super::Outputs;
@@ -28,7 +28,7 @@ pub(crate) enum Target {
     Shared(String),
 }
 
-/// A workspace the columns can be for.
+/// A workspace a tab's list can be for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WorkspaceChoice {
     /// It; none for every one.
@@ -87,8 +87,10 @@ impl<L: Link> Outputs<L> {
     /// Returns the selected output's scope on the workspace chosen, or every
     /// output's with none selected.
     pub(super) fn selected_scope(&self) -> Scope {
-        let columns = self.columns();
-        columns.output.unwrap_or(columns.default)
+        Scope {
+            output: self.output.clone(),
+            workspace: self.scoped_workspace,
+        }
     }
 
     /// Selects the output of `scope`, if it is of one that is pictured.
@@ -100,18 +102,12 @@ impl<L: Link> Outputs<L> {
         }
     }
 
-    /// Returns the scopes of the two columns: every output's and the selected
-    /// one's, on the workspace chosen.
-    pub(crate) fn columns(&self) -> ScopeColumns {
-        ScopeColumns::of(self.output.as_deref(), self.scoped_workspace)
-    }
-
-    /// Returns the workspace the columns are for; none for every one.
+    /// Returns the workspace the lists are for; none for every one.
     pub(crate) const fn scoped_workspace(&self) -> Option<WorkspaceNumber> {
         self.scoped_workspace
     }
 
-    /// Returns the workspaces the columns can be for, every one first; those
+    /// Returns the workspaces the lists can be for, every one first; those
     /// in `with_own` are marked as having choices of their own.
     pub(crate) fn workspace_choices(
         &self,
@@ -153,12 +149,12 @@ impl<L: Link> Outputs<L> {
         .collect()
     }
 
-    /// Has the columns be for `workspace`; none for every one.
+    /// Has the lists be for `workspace`; none for every one.
     pub(crate) const fn choose_workspace(&mut self, workspace: Option<WorkspaceNumber>) {
         self.scoped_workspace = workspace;
     }
 
-    /// Shows `scope` in the columns: its output selected, and its workspace
+    /// Shows `scope` in the lists: its output selected, and its workspace
     /// chosen.
     pub(crate) fn show_scope(&mut self, scope: &Scope) {
         if let Some(output) = &scope.output {

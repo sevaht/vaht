@@ -32,7 +32,7 @@ pub(crate) struct TaskbarSettings {
     ///
     /// `"auto"` is one row and another whenever the window list reaches its
     /// `row_limit` (and fewer again when it no longer does), up to `max_rows`.
-    #[schemars(extend("x-vaht-group" = "Taskbar"))]
+    #[serde(skip)]
     pub(crate) rows: TaskbarRows,
     /// The most rows an `"auto"` taskbar grows to.
     #[schemars(
@@ -68,7 +68,7 @@ pub(crate) struct TaskbarSettings {
     #[schemars(title = "Windows listed", extend("x-vaht-group" = "Taskbar"))]
     pub(crate) windows: WindowListScope,
     /// The output edge it runs along.
-    #[schemars(extend("x-vaht-group" = "Position"))]
+    #[serde(skip)]
     pub(crate) edge: TaskbarEdge,
     /// How much of the edge it spans.
     #[schemars(extend("x-vaht-group" = "Position"))]
@@ -81,13 +81,13 @@ pub(crate) struct TaskbarSettings {
     #[schemars(extend("x-vaht-group" = "Position"))]
     pub(crate) reserve_space: bool,
     /// Whether it hides until the pointer touches its edge.
-    #[schemars(extend("x-vaht-group" = "Hiding"))]
+    #[serde(skip)]
     pub(crate) auto_hide: bool,
     /// How long after the pointer leaves it an auto-hiding taskbar hides.
     #[schemars(extend("x-vaht-group" = "Hiding"))]
     pub(crate) auto_hide_delay_milliseconds: u64,
     /// What it shows, left to right.
-    #[schemars(extend("x-vaht-group" = "Contents"))]
+    #[serde(skip)]
     pub(crate) widgets: Vec<TaskbarWidget>,
     /// Buttons of your own, each named in `widgets` as `button:<name>`.
     ///
@@ -100,6 +100,7 @@ pub(crate) struct TaskbarSettings {
     /// Whether tooltips appear, and after what delay.
     pub(crate) tooltips: TooltipSettings,
     /// How the clock's text is formatted.
+    #[serde(skip)]
     pub(crate) clock: ClockSettings,
     /// Which tray items are pinned to each end, and the activation grace period.
     pub(crate) tray: TraySettings,
@@ -883,10 +884,33 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::config::Settings;
 
     /// Parses a `[taskbar]` table.
     fn taskbar(text: &str) -> Result<TaskbarSettings, String> {
         toml::from_str(text).map_err(|error| error.message().to_owned())
+    }
+
+    /// Returns the taskbar of an interface variant that says `text`, with
+    /// `max_rows` at `max_rows`.
+    fn variant_taskbar(text: &str, max_rows: u32) -> Result<TaskbarSettings, String> {
+        let said: toml::Table = toml::from_str(text).expect("the test's TOML is well-formed");
+        let settings = toml::Table::from_iter([
+            (
+                "interface".to_owned(),
+                toml::toml! { variant = "mine" }.into(),
+            ),
+            (
+                "interface_variants".to_owned(),
+                toml::toml! { mine = { taskbar = said } }.into(),
+            ),
+            (
+                "taskbar".to_owned(),
+                toml::toml! { max_rows = max_rows }.into(),
+            ),
+        ]);
+        Settings::from_table(settings)
+            .map(|settings| settings.taskbar_on("DP-1", None).into_owned())
     }
 
     #[rstest]
@@ -929,7 +953,7 @@ mod tests {
     #[case::seconds("%H:%M:%S", true)]
     #[case::day("%a %d %b", false)]
     fn a_clock_knows_whether_it_shows_seconds(#[case] format: &str, #[case] seconds: bool) {
-        let parsed = taskbar(&format!("[clock]\nformat = \"{format}\"\n"))
+        let parsed = variant_taskbar(&format!("clock.format = \"{format}\"\n"), 2)
             .expect("the test's input is well-formed");
         assert_eq!(parsed.clock.format.shows_seconds(), seconds);
     }
@@ -945,13 +969,17 @@ mod tests {
     }
 
     #[rstest]
-    #[case::auto_up_to_two_by_default("", (1, 2))]
-    #[case::fixed("rows = 2\n", (2, 2))]
-    #[case::one("rows = 1\n", (1, 1))]
-    #[case::auto_to_five("rows = \"auto\"\nmax_rows = 5\n", (1, 5))]
-    fn rows_are_fixed_or_grow_up_to_a_limit(#[case] text: &str, #[case] range: (u32, u32)) {
+    #[case::auto_by_default("", 2, (1, 2))]
+    #[case::fixed("rows = 2\n", 3, (2, 2))]
+    #[case::one("rows = 1\n", 2, (1, 1))]
+    #[case::auto_to_five("rows = \"auto\"\n", 5, (1, 5))]
+    fn rows_are_fixed_or_grow_up_to_a_limit(
+        #[case] text: &str,
+        #[case] max_rows: u32,
+        #[case] range: (u32, u32),
+    ) {
         assert_eq!(
-            taskbar(text)
+            variant_taskbar(text, max_rows)
                 .expect("the test's input is well-formed")
                 .row_range(),
             range
@@ -1030,13 +1058,18 @@ mod tests {
 
     #[rstest]
     #[case::unknown_widget("widgets = [\"pager\"]\n", "no taskbar widget")]
-    #[case::bad_format("[clock]\nformat = \"%k:%\"\n", "not valid")]
+    #[case::bad_format("clock.format = \"%k:%\"\n", "not valid")]
     #[case::no_rows("rows = 0\n", "at least 1")]
     #[case::bad_rows("rows = \"many\"\n", "not `many`")]
-    #[case::no_max_rows("rows = \"auto\"\nmax_rows = 0\n", "nonzero")]
-    fn mistakes_are_explained(#[case] text: &str, #[case] expected: &str) {
-        let error = taskbar(text).expect_err(text);
+    fn a_mistake_in_a_variant_is_explained(#[case] text: &str, #[case] expected: &str) {
+        let error = variant_taskbar(text, 2).expect_err(text);
         assert!(error.contains(expected), "{error}");
+    }
+
+    #[test]
+    fn a_taskbar_has_at_least_one_row() {
+        let error = taskbar("max_rows = 0\n").expect_err("no rows");
+        assert!(error.contains("nonzero"), "{error}");
     }
 }
 

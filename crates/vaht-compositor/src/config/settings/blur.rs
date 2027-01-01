@@ -21,6 +21,7 @@
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct BlurSettings {
     /// Whether programs may have what is behind them blurred.
+    #[serde(skip)]
     pub(crate) enabled: bool,
     /// How many times the background is halved and grown back.
     pub(crate) passes: BlurPasses,

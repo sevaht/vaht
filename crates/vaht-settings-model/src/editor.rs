@@ -116,7 +116,7 @@ impl SettingsEditor {
     /// among the settings.
     ///
     /// The style (for each output and workspace) and its variants, the
-    /// wallpapers, and the interface settings.
+    /// wallpapers, and the interface variants with which shows where.
     #[must_use]
     pub fn is_chosen_elsewhere(setting: &Setting) -> bool {
         let path = &setting.path;
@@ -124,6 +124,7 @@ impl SettingsEditor {
             || path.is_of_style_variant()
             || path.is_of_wallpaper()
             || path.is_of_interface()
+            || path.is_of_interface_variant()
     }
 
     /// Returns whether `setting` is shown: it is not chosen elsewhere, and

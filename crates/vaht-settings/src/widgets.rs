@@ -84,13 +84,35 @@ pub(crate) fn strong(words: &str) -> gtk::Label {
     label
 }
 
+/// The room above a [`group`]'s heading, in pixels.
+const GROUP_PIXELS: i32 = SPACING_PIXELS * 2;
+
+/// Returns the heading of a group of settings, called `title`, with room above
+/// it.
+pub(crate) fn group(title: &str) -> gtk::Label {
+    let heading = strong(title);
+    heading.set_margin_top(GROUP_PIXELS);
+    heading
+}
+
 /// How much room there is above a [`section`]'s line, and below it, in pixels.
 const SECTION_PIXELS: i32 = SPACING_PIXELS * 4;
+
+/// GTK's class of a section's title.
+const SECTION_TITLE_CLASS: &str = "title-4";
 
 /// Returns what begins a section of a tab, called `title`: a line across with
 /// room around it, then the title.
 pub(crate) fn section(title: &str) -> gtk::Box {
     section_titled(&label(title))
+}
+
+/// Returns the title of a tab's first section, called `title`: as large as
+/// those a [`section`] begins with, without the line that parts it from others.
+pub(crate) fn first_section(title: &str) -> gtk::Label {
+    let heading = label(title);
+    heading.add_css_class(SECTION_TITLE_CLASS);
+    heading
 }
 
 /// Returns what begins a section of a tab, as [`section`], whose title is
@@ -101,7 +123,7 @@ pub(crate) fn section_titled(title: &gtk::Label) -> gtk::Box {
     line.set_margin_top(SECTION_PIXELS);
     line.set_margin_bottom(SECTION_PIXELS);
     section.append(&line);
-    title.add_css_class("title-4");
+    title.add_css_class(SECTION_TITLE_CLASS);
     section.append(title);
     section
 }

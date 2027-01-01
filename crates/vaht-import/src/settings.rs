@@ -2,7 +2,8 @@
 //!
 //! Each resource vaht has a setting for becomes that setting, written only
 //! when it differs from vaht's default: the built-in `settings.toml` is read
-//! for the defaults, so they are written down in one place. Every other
+//! for the defaults, so they are written down in one place. What is an interface
+//! setting goes into one interface variant, `fluxbox` (02 §10.3). Every other
 //! resource is reported: dropped (tabs, the slit, X11 tuning) or not in vaht
 //! yet.
 
@@ -10,6 +11,7 @@ mod toolbar_button;
 
 use toml_edit::{Array, DocumentMut, Item, Table, Value};
 use vaht_compositor::Config;
+use vaht_ipc::{Interface, InterfaceVariants, interface};
 
 use crate::command::{FluxboxCommand, Untranslated};
 use crate::outputs::OutputResources;
@@ -41,6 +43,22 @@ const DROPPED: [(&str, &str); 14] = [
         "styles cannot set the wallpaper, so overlays are not needed",
     ),
 ];
+
+/// The interface variant that says what Fluxbox's frames, toolbar and menus
+/// show.
+const INTERFACE_VARIANT: &str = "fluxbox";
+
+/// Returns `value` as plain data, which the interface settings are compared as;
+/// none if it is no word, number, flag or list of them.
+fn plain_data(value: &Value) -> Option<serde_json::Value> {
+    match value {
+        Value::String(text) => Some(text.value().as_str().into()),
+        Value::Integer(number) => Some((*number.value()).into()),
+        Value::Boolean(flag) => Some((*flag.value()).into()),
+        Value::Array(items) => items.iter().map(plain_data).collect(),
+        Value::Float(_) | Value::Datetime(_) | Value::InlineTable(_) => None,
+    }
+}
 
 /// The parts of a frame Fluxbox's `defaultDeco` keeps, which vaht can draw.
 ///
@@ -1009,7 +1027,19 @@ impl InitFile {
 
     /// Sets the setting at `path` (sections, then the key) to `value`,
     /// unless that is vaht's default anyway.
+    ///
+    /// An interface setting is one of an interface variant, which every output
+    /// then shows.
     fn set(&mut self, path: &[&str], value: Value) {
+        if interface::setting_of(path).is_some() {
+            let built_in = Config::built_in_interface();
+            if built_in.get(path) != plain_data(&value).as_ref() {
+                self.set_anyway(&[Interface::KEY, "variant"], Value::from(INTERFACE_VARIANT));
+                let variant = [&[InterfaceVariants::KEY, INTERFACE_VARIANT], path].concat();
+                self.set_anyway(&variant, value);
+            }
+            return;
+        }
         let Some((key, sections)) = path.split_last() else {
             return;
         };
@@ -1020,9 +1050,16 @@ impl InitFile {
             })
             .and_then(|table| table.get(key))
             .and_then(Item::as_value);
-        if default.is_some_and(|default| Self::same(default, &value)) {
-            return;
+        if !default.is_some_and(|default| Self::same(default, &value)) {
+            self.set_anyway(path, value);
         }
+    }
+
+    /// Sets the setting at `path`, as [`Self::set`], whatever vaht's default is.
+    fn set_anyway(&mut self, path: &[&str], value: Value) {
+        let Some((key, sections)) = path.split_last() else {
+            return;
+        };
         let mut table = self.document.as_table_mut();
         for section in sections {
             table = table
@@ -1128,8 +1165,9 @@ mod tests {
             .settings;
         assert_eq!(
             document.to_string(),
-            "[windows.frame.titlebar_buttons]\nleft = [\"menu\", \"stick\"]\n\
-             right = [\"close\"]\n"
+            "[interface]\nvariant = \"fluxbox\"\n\n\
+             [interface_variants.fluxbox.windows.frame.titlebar_buttons]\n\
+             left = [\"menu\", \"stick\"]\nright = [\"close\"]\n"
         );
         assert_eq!(report.notes().len(), 1, "LHalf has no button in vaht");
     }
@@ -1152,7 +1190,8 @@ session.screen0.toolbar.widthPercent:\t80
             .settings;
         assert_eq!(
             document.to_string(),
-            "[windows.frame.titlebar_buttons]\n\
+            "[interface]\nvariant = \"fluxbox\"\n\n\
+             [interface_variants.fluxbox.windows.frame.titlebar_buttons]\n\
              right = [\"shade\", \"minimize\", \"maximize\", \"close\"]\n\n\
              [taskbar]\nwidth_percent = 80\n"
         );
@@ -1183,7 +1222,11 @@ session.screen0.toolbar.widthPercent:\t80
     #[case::tabs_outside("session.screen0.tabs.intitlebar:\tfalse\n")]
     fn tabs_without_icons_or_outside_the_titlebar_leave_it_without(#[case] init: &str) {
         let (settings, _) = converted_iconbar(init);
-        assert_eq!(settings, "[windows.frame]\nicon = false\n");
+        assert_eq!(
+            settings,
+            "[interface]\nvariant = \"fluxbox\"\n\n\
+             [interface_variants.fluxbox.windows.frame]\nicon = false\n"
+        );
     }
 
     #[test]
@@ -1246,7 +1289,8 @@ session.screen0.toolbar.widthPercent:\t80
             .settings;
         assert_eq!(
             document.to_string(),
-            "[windows.snapping]\nlayout_picker = false\n"
+            "[interface]\nvariant = \"fluxbox\"\n\n\
+             [interface_variants.fluxbox.windows.snapping]\nlayout_picker = false\n"
         );
     }
 
@@ -1371,7 +1415,9 @@ session.screen0.toolbar.widthPercent:\t80
             (String::new(), 0),
             "everything but the handle: vaht's default"
         );
-        let shown = "[windows.frame]\nhandle = true\n".to_owned();
+        let shown = "[interface]\nvariant = \"fluxbox\"\n\n\
+                     [interface_variants.fluxbox.windows.frame]\nhandle = true\n"
+            .to_owned();
         assert_eq!(convert("NORMAL"), (shown.clone(), 0));
         assert_eq!(convert("1023"), (shown, 0), "all ten bits, in decimal");
         assert_eq!(convert("TINY"), (String::new(), 0));
@@ -1434,10 +1480,12 @@ session.screen0.toolbar.widthPercent:\t80
         );
         assert_eq!(
             settings,
-            "[taskbar]\nwidgets = [\"button:menu\", \"window-list\"]\n\n\
-             [taskbar.buttons.menu]\nlabel = \"Menu\"\n\n\
+            "[taskbar.buttons.menu]\nlabel = \"Menu\"\n\n\
              [taskbar.buttons.menu.clicks]\nLeft = \"root-menu\"\n\
-             Middle = \"workspace-menu\"\nScrollUp = \"workspace next\"\n",
+             Middle = \"workspace-menu\"\nScrollUp = \"workspace next\"\n\n\
+             [interface]\nvariant = \"fluxbox\"\n\n\
+             [interface_variants.fluxbox.taskbar]\n\
+             widgets = [\"button:menu\", \"window-list\"]\n",
             "two colons together skip no mouse button; a space between does"
         );
         assert_eq!(notes, Vec::<String>::new());
@@ -1449,7 +1497,11 @@ session.screen0.toolbar.widthPercent:\t80
             "session.screen0.toolbar.tools:\tbutton.menu, iconbar\n\
              session.screen0.toolbar.button.menu.commands:\tRootMenu\n",
         );
-        assert_eq!(settings, "[taskbar]\nwidgets = [\"window-list\"]\n");
+        assert_eq!(
+            settings,
+            "[interface]\nvariant = \"fluxbox\"\n\n\
+             [interface_variants.fluxbox.taskbar]\nwidgets = [\"window-list\"]\n"
+        );
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].contains("has no label"), "{notes:?}");
     }
@@ -1485,9 +1537,11 @@ session.screen0.systray.pinRight:\t
             .settings;
         assert_eq!(
             document.to_string(),
-            "[taskbar]\nedge = \"top\"\nalign = \"left\"\nreserve_space = false\n\
+            "[interface]\nvariant = \"fluxbox\"\n\n\
+             [interface_variants.fluxbox.taskbar]\nedge = \"top\"\n\
              widgets = [\"workspace-previous\", \"window-list\", \"tray\", \"clock\"]\n\n\
-             [taskbar.clock]\nformat = \"%H:%M:%S\"\n\n\
+             [interface_variants.fluxbox.taskbar.clock]\nformat = \"%H:%M:%S\"\n\n\
+             [taskbar]\nalign = \"left\"\nreserve_space = false\n\n\
              [taskbar.window_list]\nshow = { workspace = \"current\", minimized = false }\n\
              icons = false\n\n\
              [taskbar.tray]\npin_left = [\"nm-applet\", \"Discord\"]\n"

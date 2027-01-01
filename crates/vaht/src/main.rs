@@ -110,6 +110,7 @@ fn run_live(command: &LiveCommand, format: OutputFormat) -> ExitCode {
         | LiveCommand::Run { .. }
         | LiveCommand::Complete { .. }
         | LiveCommand::Style { .. }
+        | LiveCommand::Interface { .. }
         | LiveCommand::Bindings { .. }
         | LiveCommand::Rules { .. }
         | LiveCommand::Menus { .. }

@@ -18,6 +18,7 @@ mod content;
 mod interface;
 mod model;
 mod pipe;
+mod scopes;
 mod styles;
 
 use std::collections::BTreeMap;
@@ -28,9 +29,11 @@ use smithay::utils::{Logical, Point, Scale, Size};
 use vaht_ui::{Panel, Style, Typesetter};
 
 pub(crate) use self::content::{MenuContent, MenuGeometry};
+pub(crate) use self::interface::InterfaceLists;
 pub(crate) use self::model::{MenuBuilder, MenuChoice, MenuItem, MenuModel, OutputChoices};
 pub(crate) use self::pipe::{PipeRead, parse_printed};
-pub(crate) use self::styles::{NarrowerStyles, StyleLister, StyleLists};
+pub(crate) use self::scopes::MenuPlace;
+pub(crate) use self::styles::StyleLister;
 use crate::Compositor;
 use crate::config::{Looks, MenuRequest, MenuSearch};
 use crate::event_loop_handles::EventLoopHandles;
@@ -1416,7 +1419,7 @@ mod tests {
         };
         let manager = WindowManager::new(&config.settings, OutputAreas::new(output, Vec::new()));
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
-            .with_styles(StyleLists {
+            .with_styles(styles::StyleLists {
                 styles: StyleChoices {
                     variants: ["dark", "light"].map(StyleVariantName::built_in).to_vec(),
                     assigned: Some(StyleVariantName::built_in(current)),
@@ -1430,7 +1433,7 @@ mod tests {
                     },
                     ..StyleChoices::default()
                 },
-                ..StyleLists::default()
+                ..styles::StyleLists::default()
             });
         let definition: MenuDefinition =
             toml::from_str("items = [{ generate = \"styles\" }]").expect("a menu");

@@ -130,3 +130,9 @@ pub(crate) fn refused(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
     assert!(!output.status.success(), "{arguments:?}: {output:?}");
     String::from_utf8(output.stderr).expect("a command's output is UTF-8")
 }
+
+/// Returns settings with which every output shows an interface variant that says
+/// `said`, such as `taskbar.edge = "top"`.
+pub(crate) fn interface_variant(said: &str) -> String {
+    format!("[interface]\nvariant = \"mine\"\n[interface_variants.mine]\n{said}\n")
+}

@@ -8,7 +8,7 @@ use vaht_test_support::{
     HeadlessVaht, TestClient, WINDOW_COLOR, WINDOW_SIZE, halves_png, keys, solid_png,
 };
 
-use crate::common::{EXECUTABLE, run};
+use crate::common::{EXECUTABLE, interface_variant, run};
 
 /// The wallpaper's color.
 const SKY: [u8; 3] = [0x30, 0xa0, 0x50];
@@ -177,8 +177,10 @@ fn a_workspace_with_its_own_image_shows_it_while_shown() {
 fn a_translucent_taskbar_shows_the_wallpaper_through() {
     let taskbar_at = |alpha: u8| -> [u8; 3] {
         let style = format!("[taskbar]\ntexture = {{ solid = \"#000000\" }}\nalpha = {alpha}\n");
-        let settings = "style = \"see-through\"\n[wallpaper]\nimage = \"sky.png\"\nfit = \"tile\"\n\
-                        [taskbar]\nwidgets = []\n";
+        let settings = format!(
+            "style = \"see-through\"\n[wallpaper]\nimage = \"sky.png\"\nfit = \"tile\"\n{}",
+            interface_variant("taskbar.widgets = []")
+        );
         let vaht = HeadlessVaht::start_with_files(
             Path::new(EXECUTABLE),
             &[

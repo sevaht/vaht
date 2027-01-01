@@ -100,8 +100,8 @@ pub struct ButtonDraft {
     pub icon: String,
     /// What each mouse button and the wheel do.
     pub clicks: Vec<ClickDraft>,
-    /// Whether it is among the taskbar's widgets, for every output that does
-    /// not list its own.
+    /// Whether it is among the taskbar's widgets in the interface variant
+    /// edited.
     pub is_shown: bool,
     /// Whether vaht describes a button of this name itself, which the
     /// settings' own replaces.
@@ -213,8 +213,8 @@ impl ButtonDraft {
     /// Returns the edits that make the button what the fields say, among the
     /// buttons `existing`.
     ///
-    /// `widgets` is what the default widgets list is now, and the second part
-    /// of the answer the list it is to be, if that is a change.
+    /// `widgets` is what the variant edited lists now, and the answer says what
+    /// it is to list, if that is a change.
     ///
     /// # Errors
     ///
@@ -248,14 +248,16 @@ impl ButtonDraft {
         });
         let old_widget = self.original.as_deref().map(Self::widget_of);
         let widget = Self::widget_of(name);
-        let mut new = widgets.to_vec();
-        if let Some(old) = &old_widget {
-            new.retain(|item| item != old);
-        }
-        new.retain(|item| *item != widget);
+        let is_this = |item: &String| *item == widget || Some(item) == old_widget.as_ref();
+        // First unless it has a place: a button put on the taskbar leads it.
+        let place = widgets.iter().position(is_this).unwrap_or_default();
+        let mut new: Vec<String> = widgets
+            .iter()
+            .filter(|item| !is_this(item))
+            .cloned()
+            .collect();
         if self.is_shown {
-            // First: a button put on the taskbar leads it.
-            new.insert(0, widget);
+            new.insert(place.min(new.len()), widget);
         }
         Ok(ButtonEdits {
             settings,
@@ -298,6 +300,25 @@ impl ButtonDraft {
                 path: Self::path(name)?,
             }],
             widgets: (new.len() != widgets.len()).then_some(new),
+        })
+    }
+
+    /// Returns `widgets`, which a variant not edited lists, once the button
+    /// `name` is called `renamed`, or is gone; none if they do not list it.
+    #[must_use]
+    pub fn relisted(widgets: &[String], name: &str, renamed: Option<&str>) -> Option<Vec<String>> {
+        let widget = Self::widget_of(name);
+        widgets.contains(&widget).then(|| {
+            widgets
+                .iter()
+                .filter_map(|item| {
+                    if *item == widget {
+                        renamed.map(Self::widget_of)
+                    } else {
+                        Some(item.clone())
+                    }
+                })
+                .collect()
         })
     }
 
@@ -476,11 +497,11 @@ mod tests {
     }
 
     #[test]
-    fn a_button_left_as_it_is_changes_no_widgets() {
+    fn a_button_left_as_it_is_keeps_its_place_among_the_widgets() {
         let mut draft = ButtonDraft::of("menu", &menu_button());
         draft.is_shown = true;
         let existing = BTreeMap::from([("menu".to_owned(), menu_button())]);
-        let listed = ["button:menu", "clock"].map(str::to_owned).to_vec();
+        let listed = ["clock", "button:menu"].map(str::to_owned).to_vec();
         assert_eq!(
             draft
                 .edits(&existing, &listed)
@@ -497,6 +518,20 @@ mod tests {
             ButtonDraft::removal("menu", &listed).expect("the test lists the button it removes");
         assert_eq!(edits.widgets, Some(vec!["clock".to_owned()]));
         assert!(matches!(&edits.settings[..], [ConfigEdit::Unset { .. }]));
+    }
+
+    #[test]
+    fn other_lists_of_a_button_have_its_new_name_in_its_place_or_lose_it() {
+        let listed = ["clock", "button:menu"].map(str::to_owned);
+        assert_eq!(
+            ButtonDraft::relisted(&listed, "menu", Some("start")),
+            Some(["clock", "button:start"].map(str::to_owned).to_vec())
+        );
+        assert_eq!(
+            ButtonDraft::relisted(&listed, "menu", None),
+            Some(vec!["clock".to_owned()])
+        );
+        assert_eq!(ButtonDraft::relisted(&listed, "games", None), None);
     }
 
     #[test]

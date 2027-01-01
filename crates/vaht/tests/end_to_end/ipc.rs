@@ -630,7 +630,7 @@ fn the_schema_describes_each_setting_with_its_range_and_documentation() {
         "{passes}"
     );
     assert!(
-        schema["$defs"]["BlurSettings"]["properties"]["enabled"]["description"]
+        schema["$defs"]["BlurPart"]["properties"]["enabled"]["description"]
             .as_str()
             .is_some_and(|text| text.contains("blur")),
         "the documentation is the doc comment's"
@@ -680,25 +680,22 @@ fn what_the_settings_say_now_is_read_with_what_is_changed_in_place() {
 }
 
 #[test]
-fn a_table_changed_and_changed_back_as_the_outputs_window_does_is_no_change() {
-    // A file that leaves the buttons out: back means back to vaht's own.
+fn a_table_changed_and_changed_back_as_a_window_does_is_no_change() {
+    // A file that leaves snapping out: back means back to vaht's own.
     let vaht = HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", "")]);
     let Reply::ConfigRead { defaults, .. } = config(&vaht, &["get"]) else {
         panic!("not a reading");
     };
-    let buttons = defaults["windows"]["frame"]["titlebar_buttons"].clone();
-    let mut moved = buttons.clone();
-    moved["right"]
-        .as_array_mut()
-        .expect("a list of buttons")
-        .reverse();
+    let snapping = defaults["windows"]["snapping"].clone();
+    let mut farther = snapping.clone();
+    farther["zone_distance"] = serde_json::json!(77);
     let set = |value: &serde_json::Value| {
         let reply = request(
             &vaht,
             &Request::ConfigEdit {
                 file: ConfigFile::Settings,
                 edits: vec![ConfigEdit::Set {
-                    path: ConfigPath::parse("windows.frame.titlebar_buttons")
+                    path: ConfigPath::parse("windows.snapping")
                         .expect("the test's key is well-formed"),
                     value: value.clone(),
                 }],
@@ -710,8 +707,8 @@ fn a_table_changed_and_changed_back_as_the_outputs_window_does_is_no_change() {
         };
         changed
     };
-    assert_eq!(set(&moved).len(), 1, "a button moved");
-    assert!(set(&buttons).is_empty(), "moved back");
+    assert_eq!(set(&farther).len(), 1, "one key of it differs");
+    assert!(set(&snapping).is_empty(), "changed back");
 }
 
 #[test]

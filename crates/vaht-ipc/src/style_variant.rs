@@ -13,7 +13,8 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ConfigPath, DialogTheme, LookChoice};
+use crate::variant_family::unused_variant_name;
+use crate::{ConfigPath, DialogTheme, LookChoice, UsesOfRemoved, VariantFamily, VariantProblem};
 
 /// What a style variant says itself.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
@@ -149,46 +150,6 @@ pub struct ResolvedStyleVariant {
     pub dialog_theme: DialogTheme,
 }
 
-/// What is wrong with a style variant's parent.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum StyleVariantProblem {
-    /// There is no such variant.
-    #[error("the parent of {variant} is {parent}, and there is no such style variant")]
-    MissingParent {
-        /// The variant.
-        variant: StyleVariantName,
-        /// What it names.
-        parent: StyleVariantName,
-    },
-    /// It is its own parent, by way of others or not.
-    #[error("{variant} is its own parent, or its parent's")]
-    Loop {
-        /// The variant.
-        variant: StyleVariantName,
-    },
-}
-
-impl StyleVariantProblem {
-    /// Returns the variant whose parent is wrong.
-    #[must_use]
-    pub const fn variant(&self) -> &StyleVariantName {
-        match self {
-            Self::MissingParent { variant, .. } | Self::Loop { variant } => variant,
-        }
-    }
-}
-
-/// Why a style variant cannot have a name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum StyleVariantNameError {
-    /// It is empty, or begins or ends with a space.
-    #[error("a style variant's name cannot be empty, nor begin or end with a space")]
-    Blank,
-    /// It has a character no setting's key can be written with.
-    #[error("a style variant's name cannot have a quotation mark, a backslash or a line break")]
-    Unwritable,
-}
-
 /// Every style variant there is, by style, then by name.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
@@ -212,13 +173,6 @@ impl StyleVariants {
         self.0.get(&name.style)?.get(name.style_variant.as_ref()?)
     }
 
-    /// Returns whether there is a variant `name`; each style has its built-in
-    /// one.
-    #[must_use]
-    pub fn contains(&self, name: &StyleVariantName) -> bool {
-        name.is_built_in() || self.get(name).is_some()
-    }
-
     /// Returns the variants of `style`, by name, without the built-in one.
     pub fn of_style(&self, style: &str) -> impl Iterator<Item = StyleVariantName> {
         self.0
@@ -237,37 +191,29 @@ impl StyleVariants {
         })
     }
 
-    /// Returns the parent of the variant `name`; none for a built-in one, and
-    /// where there is no such variant.
-    #[must_use]
-    pub fn parent_of(&self, name: &StyleVariantName) -> Option<StyleVariantName> {
-        Some(StyleVariantName {
-            style: name.style.clone(),
-            style_variant: self.get(name)?.parent.clone(),
-        })
-    }
-
-    /// Returns the variants whose parent is `name`.
-    #[must_use]
-    pub fn children_of(&self, name: &StyleVariantName) -> Vec<StyleVariantName> {
-        self.of_style(&name.style)
-            .filter(|variant| self.parent_of(variant).as_ref() == Some(name))
-            .collect()
-    }
-
-    /// Returns `name`, its parent, that one's parent and so on.
+    /// Returns what the variant `child` is to say itself to have all it has now
+    /// once its parent is removed, and that one's parent is its own.
     ///
-    /// It ends with the built-in variant, or before one there is none of or one
-    /// already named.
+    /// None for one that has no parent but the built-in one.
     #[must_use]
-    pub fn lineage(&self, name: &StyleVariantName) -> Vec<StyleVariantName> {
-        let mut lineage = Vec::new();
-        let mut next = Some(name.clone());
-        while let Some(name) = next.filter(|name| self.contains(name) && !lineage.contains(name)) {
-            next = self.parent_of(&name);
-            lineage.push(name);
-        }
-        lineage
+    pub fn without_parent(&self, child: &StyleVariantName) -> Option<StyleVariant> {
+        let said = self.get(child)?;
+        let removed = self.parent_of(child)?;
+        let taken_on = self.get(&removed)?;
+        let mut style_options = taken_on.style_options.clone();
+        style_options.extend(said.style_options.clone());
+        Some(StyleVariant {
+            // One that is the parent of its own parent is left with none.
+            parent: taken_on.parent.clone().filter(|parent| {
+                let parent = StyleVariantName::named(&child.style, parent);
+                parent != *child && parent != removed && self.contains(&parent)
+            }),
+            style_options,
+            dialog_theme: said
+                .dialog_theme
+                .clone()
+                .or_else(|| taken_on.dialog_theme.clone()),
+        })
     }
 
     /// Returns all the variant `name` has; what the style comes with, if there
@@ -292,46 +238,22 @@ impl StyleVariants {
         resolved
     }
 
-    /// Returns what can be the parent of the variant `name`: its style's
-    /// built-in variant, then each other that does not have it from `name`.
-    pub fn parents_for(&self, name: &StyleVariantName) -> impl Iterator<Item = StyleVariantName> {
-        std::iter::once(StyleVariantName::built_in(&name.style)).chain(
-            self.of_style(&name.style)
-                .filter(move |other| !self.lineage(other).contains(name)),
-        )
-    }
-
     /// Returns what is wrong with the variants' parents.
     #[must_use]
-    pub fn problems(&self) -> Vec<StyleVariantProblem> {
+    pub fn problems(&self) -> Vec<VariantProblem<StyleVariantName>> {
         self.iter()
-            .filter_map(|(variant, _)| {
-                let parent = self.parent_of(&variant)?;
-                if !self.contains(&parent) {
-                    return Some(StyleVariantProblem::MissingParent { variant, parent });
-                }
-                self.lineage(&parent)
-                    .contains(&variant)
-                    .then_some(StyleVariantProblem::Loop { variant })
-            })
+            .filter_map(|(variant, _)| self.problem_of(&variant))
             .collect()
     }
 
     /// Returns a name no variant of `style` has: `wanted`, or that and a
     /// number.
-    ///
-    /// # Panics
-    ///
-    /// Never: one more name is tried than there are variants.
     #[must_use]
     pub fn unused_name(&self, style: &str, wanted: &str) -> StyleVariantName {
-        std::iter::once(wanted.to_owned())
-            .chain(
-                (2..=self.of_style(style).count() + 1).map(|number| format!("{wanted} {number}")),
-            )
-            .map(|name| StyleVariantName::named(style, &name))
-            .find(|name| !self.contains(name))
-            .expect("one more name is tried than there are variants")
+        let name = unused_variant_name(wanted, |name| {
+            !self.contains(&StyleVariantName::named(style, name))
+        });
+        StyleVariantName::named(style, &name)
     }
 
     /// Returns the key of the setting `rest` of the variant `name`, or without
@@ -353,22 +275,28 @@ impl StyleVariants {
                 .collect(),
         )
     }
+}
 
-    /// Checks that a variant can be called `name`.
-    ///
-    /// # Errors
-    ///
-    /// Returns why it cannot.
-    pub fn check_name(name: &str) -> Result<(), StyleVariantNameError> {
-        if name.is_empty() || name.trim() != name {
-            return Err(StyleVariantNameError::Blank);
-        }
-        if name
-            .contains(|character: char| matches!(character, '"' | '\\') || character.is_control())
-        {
-            return Err(StyleVariantNameError::Unwritable);
-        }
-        Ok(())
+impl VariantFamily for StyleVariants {
+    type Name = StyleVariantName;
+
+    fn contains(&self, name: &StyleVariantName) -> bool {
+        name.is_built_in() || self.get(name).is_some()
+    }
+
+    fn parent_of(&self, name: &StyleVariantName) -> Option<StyleVariantName> {
+        Some(StyleVariantName {
+            style: name.style.clone(),
+            style_variant: self.get(name)?.parent.clone(),
+        })
+    }
+
+    fn built_in_for(&self, name: &StyleVariantName) -> StyleVariantName {
+        StyleVariantName::built_in(&name.style)
+    }
+
+    fn named_beside(&self, name: &StyleVariantName) -> Vec<StyleVariantName> {
+        self.of_style(&name.style).collect()
     }
 }
 
@@ -386,12 +314,23 @@ pub enum StyleVariantEdit {
         /// Its new name.
         to: String,
     },
-    /// Removes it, if nothing shows it and it is no other's parent.
+    /// Has it say itself all it has from its parent, whose parent then is its
+    /// own: it looks the same, and no longer follows that one.
+    AbsorbParent {
+        /// Its style.
+        style: String,
+        /// Its name.
+        name: String,
+    },
+    /// Removes it.
     Remove {
         /// Its style.
         style: String,
         /// Its name.
         name: String,
+        /// What becomes of all that uses it.
+        #[serde(default)]
+        uses: UsesOfRemoved,
     },
 }
 
@@ -400,6 +339,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::{VariantNameError, check_variant_name};
 
     #[test]
     fn a_variant_is_found_by_its_style_and_name_and_named_with_both() {
@@ -479,12 +419,40 @@ mod tests {
     }
 
     #[test]
+    fn a_variant_has_all_it_had_once_its_parent_is_removed() {
+        let mut variants: StyleVariants = serde_json::from_value(serde_json::json!({
+            "classic": {
+                "main": { "style_options": { "font": "Serif" } },
+                "red": {
+                    "parent": "main",
+                    "dialog_theme": "Orchis",
+                    "style_options": { "palette": "crimson", "size": "large" },
+                },
+                "tall": { "parent": "red", "style_options": { "size": "huge" } },
+            },
+        }))
+        .expect("the test's JSON has the type's shape");
+        let named = |name| StyleVariantName::named("classic", name);
+        let tall = named("tall");
+        let before = variants.resolved(&tall);
+        let without = variants.without_parent(&tall).expect("its parent is red");
+        assert_eq!(without.parent.as_deref(), Some("main"));
+        assert!(
+            !without.style_options.contains_key("font"),
+            "main still says it"
+        );
+        let of_style = variants.0.get_mut("classic").expect("the style's variants");
+        of_style.remove("red");
+        of_style.insert("tall".to_owned(), without);
+        assert_eq!(variants.resolved(&tall), before);
+        assert_eq!(variants.without_parent(&named("main")), None);
+    }
+
+    #[test]
     fn the_parent_of_a_variant_can_be_any_but_itself_and_its_descendants() {
         let family = family();
         let offered = |name: &str| -> Vec<StyleVariantName> {
-            family
-                .parents_for(&StyleVariantName::named("classic", name))
-                .collect()
+            family.parents_for(&StyleVariantName::named("classic", name))
         };
         let built_in = StyleVariantName::built_in("classic");
         assert_eq!(offered("main"), std::slice::from_ref(&built_in));
@@ -517,7 +485,7 @@ mod tests {
             [
                 "classic (a) is its own parent, or its parent's",
                 "classic (b) is its own parent, or its parent's",
-                "the parent of classic (c) is classic (gone), and there is no such style variant",
+                "the parent of classic (c) is classic (gone), and there is no such variant",
             ]
         );
         let options_of = |name: &str| {
@@ -551,14 +519,14 @@ mod tests {
 
     #[rstest]
     #[case::words("red tint", Ok(()))]
-    #[case::nothing("", Err(StyleVariantNameError::Blank))]
-    #[case::a_space_after("red ", Err(StyleVariantNameError::Blank))]
-    #[case::a_quotation_mark("the \"red\" one", Err(StyleVariantNameError::Unwritable))]
-    #[case::a_line_break("red\ntint", Err(StyleVariantNameError::Unwritable))]
+    #[case::nothing("", Err(VariantNameError::Blank))]
+    #[case::a_space_after("red ", Err(VariantNameError::Blank))]
+    #[case::a_quotation_mark("the \"red\" one", Err(VariantNameError::Unwritable))]
+    #[case::a_line_break("red\ntint", Err(VariantNameError::Unwritable))]
     fn a_name_is_one_a_key_can_be_written_with(
         #[case] name: &str,
-        #[case] expected: Result<(), StyleVariantNameError>,
+        #[case] expected: Result<(), VariantNameError>,
     ) {
-        assert_eq!(StyleVariants::check_name(name), expected);
+        assert_eq!(check_variant_name(name), expected);
     }
 }

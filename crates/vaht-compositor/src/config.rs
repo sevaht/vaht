@@ -45,7 +45,7 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use vaht_ipc::{ResolvedStyleVariant, StyleVariantName, StyleVariantProblem};
+use vaht_ipc::{InterfaceVariantName, ResolvedStyleVariant, StyleVariantName, VariantProblem};
 use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
@@ -268,6 +268,13 @@ impl Config {
         if let Some(problem) = look.variants.problems().into_iter().next() {
             return Err(problem.into());
         }
+        let interface = settings.interface_with_variants();
+        if let Some((_, variant)) = interface.missing_variants().into_iter().next() {
+            return Err(ConfigError::MissingInterfaceVariant { variant });
+        }
+        if let Some(problem) = interface.variants.problems().into_iter().next() {
+            return Err(problem.into());
+        }
         let looks = Looks::read(look, |_, variant| Self::strict_style(directory, variant))?;
         let config = Self {
             bindings: if changes.bindings.is_empty() {
@@ -442,13 +449,7 @@ impl Config {
     fn check_taskbar_buttons(&self) -> Result<(), ConfigError> {
         let buttons = &self.settings.taskbar.buttons;
         let refused = |message| Err(ConfigError::BadTaskbarButton { message });
-        let listed = self
-            .settings
-            .taskbar
-            .widgets
-            .iter()
-            .chain(self.settings.interface.taskbar_widgets());
-        for widget in listed {
+        for widget in self.settings.listed_taskbar_widgets() {
             if let TaskbarWidget::Button(name) = widget
                 && !buttons.contains_key(name.as_str())
             {
@@ -518,6 +519,13 @@ impl Config {
             outputs: OutputSettings::default(),
             looks: Looks::of_one(Style::built_in()),
         }
+    }
+
+    /// Returns every interface setting as the built-in interface variant has
+    /// it.
+    #[must_use]
+    pub fn built_in_interface() -> vaht_ipc::InterfaceSettings {
+        settings::built_in_interface()
     }
 }
 
@@ -627,7 +635,18 @@ pub enum ConfigError {
 
     /// A style variant has a parent it cannot have.
     #[error(transparent)]
-    StyleVariant(#[from] StyleVariantProblem),
+    StyleVariant(#[from] VariantProblem<StyleVariantName>),
+
+    /// The settings name an interface variant there is none of.
+    #[error("there is no interface variant {variant}")]
+    MissingInterfaceVariant {
+        /// What is named.
+        variant: InterfaceVariantName,
+    },
+
+    /// An interface variant has a name or a parent it cannot have.
+    #[error(transparent)]
+    InterfaceVariant(#[from] VariantProblem<InterfaceVariantName>),
 
     /// The settings name a style by something other than a plain
     /// name.
@@ -765,7 +784,7 @@ mod tests {
 
     #[rstest]
     #[case::undescribed(
-        "widgets = [\"button:menu\"]\n",
+        "[interface_variants.mine.taskbar]\nwidgets = [\"button:menu\"]\n",
         "`button:menu` names no [taskbar.buttons.menu]"
     )]
     #[case::faceless(
@@ -776,14 +795,11 @@ mod tests {
         "[taskbar.buttons.menu]\nlabel = \"Menu\"\nclicks = { Left = \"custom-menu games\" }\n",
         "[taskbar.buttons.menu]: `custom-menu games` names no menu in menus.toml"
     )]
-    fn a_taskbar_button_that_cannot_work_is_reported(#[case] taskbar: &str, #[case] wrong: &str) {
+    fn a_taskbar_button_that_cannot_work_is_reported(#[case] settings: &str, #[case] wrong: &str) {
         let directory =
             tempfile::tempdir().expect("the system's temporary directory takes new directories");
-        std::fs::write(
-            directory.path().join("settings.toml"),
-            format!("[taskbar]\n{taskbar}"),
-        )
-        .expect("a test's temporary directory takes files");
+        std::fs::write(directory.path().join("settings.toml"), settings)
+            .expect("a test's temporary directory takes files");
         let error = Config::load(directory.path()).expect_err("refused");
         assert_eq!(error.to_string(), format!("settings.toml: {wrong}"));
         // A running vaht keeps the rest of the settings, and says so.

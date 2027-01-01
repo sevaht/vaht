@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use smithay::output::Output;
 use smithay::utils::{Logical, Point};
-use vaht_ipc::{MenuAction, Scope, Scoped as _, WorkspaceNumber};
+use vaht_ipc::{MenuAction, WorkspaceNumber};
 use vaht_ui::style::MenuMetrics;
 
 use super::Compositor;
@@ -13,8 +13,8 @@ use crate::config::{InferredIcon, MenuEntry, MenuGenerator, MenuRequest, Menus};
 use crate::event_loop_handles::EventLoopHandles;
 use crate::execution::ExecutionContext;
 use crate::menu::{
-    MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuSnapshot, NarrowerStyles,
-    OutputChoices, PipeRead, StyleLister, StyleLists, parse_printed,
+    InterfaceLists, MenuBuilder, MenuChoice, MenuItem, MenuModel, MenuOutput, MenuPlace,
+    MenuSnapshot, OutputChoices, PipeRead, StyleLister, parse_printed,
 };
 use crate::not_done::NotDone;
 use crate::taskbar::UserButton;
@@ -206,57 +206,18 @@ impl Compositor {
         }
     }
 
-    /// Returns what the style lists of a menu at `at` show.
-    ///
-    /// The `styles` list is every output's, with the lists of the output there
-    /// and of the workspace shown within it; the options alone are of the look
-    /// in effect there.
-    fn style_lists_at(&self, at: Point<f64, Logical>) -> StyleLists {
-        let connector = self
+    /// Returns where a menu at `at` is, for its lists of choices.
+    fn menu_place_at(&self, at: Point<f64, Logical>) -> MenuPlace {
+        let output = self
             .outputs
             .at(at)
-            .unwrap_or_else(|| self.outputs.primary())
-            .name();
-        let workspace = WorkspaceNumber::new(self.window_manager.current_workspace().number());
-        let look = self.config.settings.look_with_variants();
-        let is_output_offered =
-            look.look.outputs.contains_key(&connector) || self.outputs.others().next().is_some();
-        let is_workspace_offered = look.look.workspaces_with_own().contains(&workspace)
-            || self.window_manager.workspaces().count() > 1;
-        let mut lister = StyleLister::new(self.config_state.source.directory(), &self.config);
-        let mut list = |scope: Scope| lister.choices(&look, scope);
-        let on_output = Scope::output(&connector);
-        let on_workspace = Scope {
-            output: None,
-            workspace: Some(workspace),
-        };
-        let on_both = Scope {
-            workspace: Some(workspace),
-            ..on_output.clone()
-        };
-        let in_effect = list(look.look.shown_on(&connector, Some(workspace)).scope);
-        let mut styles = list(Scope::default());
-        let workspace_label = format!("Only this workspace ({workspace})");
-        if is_output_offered {
-            let mut output_styles = list(on_output);
-            if is_workspace_offered {
-                output_styles.narrower.push(NarrowerStyles {
-                    label: workspace_label.clone(),
-                    choices: list(on_both),
-                });
-            }
-            styles.narrower.push(NarrowerStyles {
-                label: format!("Only this output ({connector})"),
-                choices: output_styles,
-            });
+            .unwrap_or_else(|| self.outputs.primary());
+        MenuPlace {
+            connector: output.name(),
+            workspace: WorkspaceNumber::new(self.window_manager.current_workspace().number()),
+            has_other_outputs: self.outputs.others().next().is_some(),
+            has_other_workspaces: self.window_manager.workspaces().count() > 1,
         }
-        if is_workspace_offered {
-            styles.narrower.push(NarrowerStyles {
-                label: workspace_label,
-                choices: list(on_workspace),
-            });
-        }
-        StyleLists { styles, in_effect }
     }
 
     /// Runs `build` with a builder of menus about `window`, shown at `at`.
@@ -271,7 +232,11 @@ impl Compositor {
     ) -> T {
         let icons = self.window_icons_for_menus(at);
         let named_icons = self.named_icons_for_menus(extra_icons, at);
-        let styles = self.style_lists_at(at);
+        let place = self.menu_place_at(at);
+        let styles = StyleLister::new(self.config_state.source.directory(), &self.config)
+            .lists(&self.config.settings.look_with_variants(), &place);
+        let interface =
+            InterfaceLists::new(&self.config.settings.interface_with_variants(), &place);
         let builder = MenuBuilder::new(
             &self.config.menus,
             &self.config.settings,
@@ -280,6 +245,7 @@ impl Compositor {
         )
         .with_named_icons(named_icons)
         .with_styles(styles)
+        .with_interface(interface)
         .with_window_icons(icons)
         .with_outputs({
             let (profiles, unavailable) = self.outputs.profile_availability(&self.config.outputs);

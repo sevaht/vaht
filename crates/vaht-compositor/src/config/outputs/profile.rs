@@ -6,9 +6,7 @@
 //! applied by name or by cycling, or by itself when the outputs its
 //! `when_connected` lists are there; the hooks are told.
 
-use vaht_ipc::{
-    InterfaceSettings, Look, ProfileDescription, ProfileFields, ProfileOutput, Wallpapers,
-};
+use vaht_ipc::{Interface, Look, ProfileDescription, ProfileFields, ProfileOutput, Wallpapers};
 
 use super::{OutputEntry, OutputIdentity, OutputMatcher, OutputScale, OutputTransform};
 
@@ -45,11 +43,10 @@ pub(crate) struct OutputProfile {
     /// The wallpapers while it is in use, in place of the settings'.
     #[serde(default)]
     wallpaper: Option<Wallpapers>,
-    /// The interface settings while it is in use, in place of the settings'.
-    ///
-    /// Those it leaves out are at their defaults.
+    /// Which interface variant shows where while it is in use, in place of what
+    /// the settings say of it.
     #[serde(default)]
-    interface: Option<InterfaceSettings>,
+    interface: Option<Interface>,
 }
 
 /// `outputs.toml`'s `[hooks]`: commands run when outputs change, each
@@ -188,26 +185,10 @@ impl OutputProfile {
         self.wallpaper.as_ref()
     }
 
-    /// Returns the interface settings while it is in use, if it says.
-    pub(crate) const fn interface(&self) -> Option<&InterfaceSettings> {
+    /// Returns which interface variant shows where while it is in use, if it
+    /// says.
+    pub(crate) const fn interface(&self) -> Option<&Interface> {
         self.interface.as_ref()
-    }
-
-    /// Returns what is wrong with its interface settings, if anything.
-    ///
-    /// That is a key that is not an interface setting's, or a value the
-    /// setting cannot hold.
-    pub(crate) fn interface_problem(&self) -> Option<String> {
-        let interface = self.interface.as_ref()?;
-        if let Some(key) = interface.stray_key() {
-            return Some(format!("`{key}` is not an interface setting"));
-        }
-        let table = match toml::Value::try_from(interface.to_settings_value()) {
-            Ok(toml::Value::Table(table)) => table,
-            Ok(_) => return Some("it is not a table".to_owned()),
-            Err(error) => return Some(error.to_string()),
-        };
-        crate::config::Settings::from_table(table).err()
     }
 
     /// Returns whether it prefers any audio sink.
@@ -222,11 +203,7 @@ impl OutputProfile {
     /// Returns what vaht cannot apply of it.
     pub(crate) fn of_written(written: &toml_edit::Table) -> Result<Self, String> {
         let text = toml_edit::DocumentMut::from(written.clone()).to_string();
-        let profile: Self = toml::from_str(&text).map_err(|error| error.message().to_owned())?;
-        match profile.interface_problem() {
-            Some(problem) => Err(format!("interface: {problem}")),
-            None => Ok(profile),
-        }
+        toml::from_str(&text).map_err(|error| error.message().to_owned())
     }
 
     /// Returns its name.

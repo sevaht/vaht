@@ -71,6 +71,10 @@ const REQUESTS: &[(&str, Asked)] = &[
         "edit-style-variant",
         Asked::By(&["style", "remove-variant", "classic", "night"]),
     ),
+    (
+        "edit-interface-variant",
+        Asked::By(&["interface", "remove-variant", "compact"]),
+    ),
     ("style-options", Asked::By(&["style", "options"])),
     ("style", Asked::By(&["style", "show"])),
     (

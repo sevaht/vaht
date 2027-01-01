@@ -8,7 +8,7 @@ use vaht_test_support::{
     WINDOW_COLOR, WINDOW_SIZE, wait_for_file,
 };
 
-use crate::common::EXECUTABLE;
+use crate::common::{EXECUTABLE, interface_variant};
 
 /// Starts vaht with `settings` as its `settings.toml`, and a client.
 fn start(settings: &str) -> (HeadlessVaht, TestClient) {
@@ -80,10 +80,10 @@ fn row_placement_puts_windows_side_by_side_from_the_corner() {
 
 #[test]
 fn the_titlebar_has_the_buttons_settings_name() {
-    let (_vaht, mut client) = start(
-        "[placement]\nstrategy = \"center\"\n\
-         [windows.frame.titlebar_buttons]\nleft = [\"maximize\"]\nright = []\n",
-    );
+    let (_vaht, mut client) = start(&format!(
+        "[placement]\nstrategy = \"center\"\n{}",
+        interface_variant("windows.frame.titlebar_buttons = { left = [\"maximize\"], right = [] }")
+    ));
     client.open_windows(1);
     let content = client
         .screenshot()

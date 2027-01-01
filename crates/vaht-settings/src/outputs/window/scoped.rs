@@ -17,9 +17,6 @@ use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Outputs, Target};
 use crate::widgets::{self, Choice, ChoiceList, labeled_by, row};
 
-/// What the Default column says where the others have their check box.
-pub(super) const DEFAULT_SAYS: &str = "For every output without its own.";
-
 /// What the window calls a part, in the words its notes need.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PartWords {
@@ -55,10 +52,10 @@ impl PartWords {
             },
             Part::Interface => Self {
                 tab: "Interface",
-                plural: "interface settings",
-                single: "interface settings",
+                plural: "interface variants",
+                single: "interface variants",
                 pronoun: "them",
-                without: "the default interface settings are used",
+                without: "the outputs keep the default interface variants",
             },
         }
     }
@@ -187,7 +184,7 @@ impl WorkspaceRow {
 }
 
 /// The other scopes with choices of their own, each to click to show it in
-/// the columns.
+/// the list.
 #[derive(Debug)]
 pub(super) struct AlsoSet {
     /// What holds them.
@@ -247,11 +244,4 @@ impl AlsoSet {
         }
         self.shown.replace(others);
     }
-}
-
-/// Returns a grid of two columns side by side, each as wide as the other.
-pub(super) fn columns_grid() -> gtk::Grid {
-    let grid = widgets::grid();
-    grid.set_column_homogeneous(true);
-    grid
 }

@@ -29,6 +29,7 @@ mod scope;
 mod style_files;
 mod style_variant;
 mod targets;
+mod variant_family;
 mod wallpaper;
 mod workspace_number;
 
@@ -48,7 +49,11 @@ pub use descriptions::{
     WorkspaceDescription,
 };
 pub use dialog::DialogTheme;
-pub use interface::InterfaceSettings;
+pub use interface::{
+    ChildVariant, Interface, InterfaceChoice, InterfaceSettings, InterfaceVariant,
+    InterfaceVariantEdit, InterfaceVariantName, InterfaceVariants, InterfaceWithVariants,
+    OutputInterface,
+};
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};
 pub use look_with_variants::LookWithVariants;
@@ -67,10 +72,14 @@ pub use rules::RuleEdit;
 pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};
 pub use style_files::{NotAStyleFileName, StyleFileDescription, StyleFileEdit, StyleFileName};
 pub use style_variant::{
-    ResolvedStyleVariant, StyleVariant, StyleVariantEdit, StyleVariantName, StyleVariantNameError,
-    StyleVariantProblem, StyleVariantTitles, StyleVariants,
+    ResolvedStyleVariant, StyleVariant, StyleVariantEdit, StyleVariantName, StyleVariantTitles,
+    StyleVariants,
 };
 pub use targets::{Target, WaitUntil, WindowMatch};
+pub use variant_family::{
+    UsesOfRemoved, VariantFamily, VariantNameError, VariantProblem, check_variant_name,
+    unused_variant_name,
+};
 #[doc(inline)]
 pub use wallpaper::{
     Background, GradientDirection, OutputWallpaper, WallpaperChoice, WallpaperFit, Wallpapers,

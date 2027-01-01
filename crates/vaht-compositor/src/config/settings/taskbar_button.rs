@@ -190,13 +190,12 @@ mod tests {
     #[test]
     fn a_button_is_read_and_written_back_as_it_was_written() {
         let read = settings(
-            "[taskbar]\nwidgets = [\"button:menu\"]\n[taskbar.buttons.menu]\nlabel = \"Menu\"\n\
+            "[taskbar.buttons.menu]\nlabel = \"Menu\"\n\
              [taskbar.buttons.menu.clicks]\nleft = \"root-menu\"\nRight = [\"raise\", \"lower\"]\n",
         )
         .expect("the test's settings are well-formed");
         let written =
             toml::Value::try_from(&read.taskbar).expect("settings always convert to TOML");
-        assert_eq!(written["widgets"][0].as_str(), Some("button:menu"));
         assert_eq!(
             written["buttons"]["menu"]["clicks"]["Left"].as_str(),
             Some("root-menu")

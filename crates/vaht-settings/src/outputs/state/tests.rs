@@ -80,6 +80,7 @@ fn edits_sent(link: &FakeLink) -> Vec<ConfigEdit> {
             | Command::Revert
             | Command::Edit(_)
             | Command::EditStyleVariant(_)
+            | Command::EditInterfaceVariant(_)
             | Command::UseSink(_)
             | Command::Complete(_)
             | Command::SaveSettings

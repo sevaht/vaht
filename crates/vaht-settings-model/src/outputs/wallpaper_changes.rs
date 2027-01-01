@@ -67,10 +67,7 @@ pub fn edit(scope: &Scope, change: &Change) -> ConfigEdit {
 /// Returns what is wrong if an edit is not of the wallpapers or leaves them
 /// unreadable.
 pub fn apply(wallpapers: &Wallpapers, edits: &[ConfigEdit]) -> Result<Wallpapers, String> {
-    edit_value::apply(wallpapers, edits, |parts| match parts.split_first() {
-        Some((first, inner)) if first == Wallpapers::KEY => Some(inner),
-        Some(_) | None => None,
-    })
+    edit_value::apply_at(wallpapers, edits, Wallpapers::KEY)
 }
 
 /// Returns the edits that give `scope` a wallpaper of its own, a copy of

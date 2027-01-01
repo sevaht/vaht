@@ -1,42 +1,36 @@
 //! The taskbar buttons of the Interface tab: those of the user's own,
 //! added, changed and removed, with the menus they can open.
 
-use vaht_ipc::InterfaceSettings;
-
+use super::interface::{interface_reading, schema_of};
 use super::*;
 
 /// Returns the schema of the taskbar's widgets, which the buttons are
 /// listed among.
 fn schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "taskbar": {
-                "type": "object",
-                "title": "Taskbar",
-                "properties": {
-                    "widgets": {
-                        "title": "Widgets",
-                        "type": "array",
-                        "items": { "type": "string" },
-                        "default": ["workspace-name", "clock"],
-                    },
-                },
-            },
+    schema_of(&json!({
+        "widgets": {
+            "title": "Widgets",
+            "type": "array",
+            "items": { "type": "string" },
+            "default": ["workspace-name", "clock"],
         },
-    })
+    }))
 }
 
 /// Returns a window on the Interface tab of a vaht that has the button `menu`.
 ///
 /// It also has the menus root, window and games.
 fn window_with_a_button() -> (State, FakeLink) {
-    let mut read = reading(&json!({}));
-    let said = InterfaceSettings::of(&json!({
-        "taskbar": { "widgets": ["button:menu", "clock"] }
-    }));
-    read.settings.current_interface = said.clone();
-    read.settings.general_interface = said;
+    window_with_a_button_listed_by(
+        &json!({ "variant": "mine" }),
+        &json!({ "mine": { "taskbar": { "widgets": ["button:menu", "clock"] } } }),
+    )
+}
+
+/// Returns a window as [`window_with_a_button`], whose vaht shows `interface`,
+/// of the interface variants `variants`.
+fn window_with_a_button_listed_by(interface: &Value, variants: &Value) -> (State, FakeLink) {
+    let mut read = interface_reading(interface, variants);
     read.buttons = BTreeMap::from([(
         "menu".to_owned(),
         json!({ "label": "Menu", "clicks": { "Left": "root-menu" } }),
@@ -98,7 +92,7 @@ fn a_new_button_is_made_with_a_menu_for_a_click_and_put_on_the_taskbar() {
                 value: json!({ "label": "Games", "clicks": { "Left": "custom-menu games" } }),
             },
             ConfigEdit::Set {
-                path: path("taskbar.widgets"),
+                path: path("interface_variants.mine.taskbar.widgets"),
                 value: json!(["button:games", "button:menu", "clock"]),
             },
         ]
@@ -129,7 +123,7 @@ fn a_button_is_removed_and_taken_off_the_taskbar_with_it() {
                 path: path("taskbar.buttons.menu"),
             },
             ConfigEdit::Set {
-                path: path("taskbar.widgets"),
+                path: path("interface_variants.mine.taskbar.widgets"),
                 value: json!(["clock"]),
             },
         ]
@@ -202,10 +196,10 @@ fn a_reshaped_command_has_its_fields_made_anew_and_a_new_editing_too() {
 /// the settings say it if `changed`.
 fn window_with_the_built_in_button(changed: bool) -> (State, FakeLink) {
     let built_in = json!({ "label": "vaht", "clicks": { "Left": "root-menu" } });
-    let mut read = reading(&json!({}));
-    let said = InterfaceSettings::of(&json!({ "taskbar": { "widgets": ["clock"] } }));
-    read.settings.current_interface = said.clone();
-    read.settings.general_interface = said;
+    let mut read = interface_reading(
+        &json!({ "variant": "mine" }),
+        &json!({ "mine": { "taskbar": { "widgets": ["button:root-menu", "clock"] } } }),
+    );
     let mine = json!({ "icon": "start-here", "clicks": { "Left": "root-menu" } });
     read.buttons = BTreeMap::from([(
         "root-menu".to_owned(),
@@ -247,5 +241,81 @@ fn a_changed_button_vaht_describes_is_put_back_by_leaving_the_settings_own_out()
         [ConfigEdit::Unset {
             path: path("taskbar.buttons.root-menu"),
         }]
+    );
+}
+
+#[test]
+fn a_button_shown_on_the_built_in_variants_taskbar_asks_for_the_name_of_a_new_one() {
+    let (mut state, link) = window_with_a_button_listed_by(&json!({}), &json!({}));
+    act(&mut state, |state| state.open_button(Some("menu")));
+    act(&mut state, |state| {
+        state.edit_button(|draft| draft.is_shown = true);
+    });
+    act(&mut state, |state| state.act_on_button(ButtonAsked::Apply));
+    assert_eq!(
+        edits_sent(&link).len(),
+        1,
+        "the button's own, and no variant's yet"
+    );
+    act(&mut state, |state| state.type_name("mine"));
+    act(&mut state, Outputs::finish_naming);
+    assert_eq!(
+        edits_sent(&link).get(1..),
+        Some(
+            [
+                set("interface_variants.mine", json!({})),
+                set(
+                    "interface_variants.mine.taskbar.widgets",
+                    json!(["button:menu", "workspace-name", "clock"]),
+                ),
+                set("interface.variant", json!("mine")),
+            ]
+            .as_slice()
+        )
+    );
+}
+
+#[test]
+fn a_button_renamed_or_removed_is_so_in_every_variant_that_lists_it() {
+    let variants = json!({
+        "mine": { "taskbar": { "widgets": ["button:menu", "clock"] } },
+        "child": { "parent": "mine" },
+        "other": { "taskbar": { "widgets": ["clock", "button:menu"] } },
+        "without": { "taskbar": { "widgets": ["clock"] } },
+    });
+    let widgets_of = |variant: &str| format!("interface_variants.{variant}.taskbar.widgets");
+    let opened = |shown: &str| {
+        let (mut state, link) =
+            window_with_a_button_listed_by(&json!({ "variant": shown }), &variants);
+        act(&mut state, |state| state.open_button(Some("menu")));
+        (state, link)
+    };
+    let (mut state, link) = opened("mine");
+    act(&mut state, |state| {
+        state.edit_button(|draft| draft.name = "start".to_owned());
+    });
+    act(&mut state, |state| state.act_on_button(ButtonAsked::Apply));
+    assert_eq!(
+        edits_sent(&link).get(2..),
+        Some(
+            [
+                set(&widgets_of("other"), json!(["clock", "button:start"])),
+                set(&widgets_of("mine"), json!(["button:start", "clock"])),
+            ]
+            .as_slice()
+        )
+    );
+    let (mut state, link) = opened("child");
+    act(&mut state, |state| state.act_on_button(ButtonAsked::Remove));
+    assert_eq!(
+        edits_sent(&link).get(1..),
+        Some(
+            [
+                set(&widgets_of("mine"), json!(["clock"])),
+                set(&widgets_of("other"), json!(["clock"])),
+            ]
+            .as_slice()
+        ),
+        "the one edited has its parent's"
     );
 }

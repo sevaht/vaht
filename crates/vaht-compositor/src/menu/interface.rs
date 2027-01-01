@@ -1,28 +1,195 @@
-//! The `interface` list: the interface settings, each a checkbox or a choice.
+//! The `interface` list: the interface variants, and the settings of the one in
+//! effect where the menu is, each a checkbox or a choice.
 //!
 //! A person sets them once to suit themselves and keeps them whatever the
 //! style.
 //!
-//! Every item is one `set-setting` of one key, its mark read from the
-//! settings in effect, so the menu and the settings file never disagree. The
-//! keys are [`interface::KEYS`], shared with the Output settings window, from which
-//! "Reset All to Defaults" puts each back.
+//! Every setting's item is a change of its key in the variant, its mark read
+//! from the settings in effect, so the menu and the settings file never
+//! disagree. The keys are [`interface::KEYS`], shared with the Output settings
+//! window. The built-in variant cannot be changed: a choice makes one named
+//! `custom` and shows it in its place.
 
-use vaht_ipc::ConfigPath;
 use vaht_ipc::interface::{self, InterfaceKey as Key};
+use vaht_ipc::{
+    Interface, InterfaceVariantName, InterfaceVariants, InterfaceWithVariants, Scope, Scoped as _,
+    VariantFamily as _, WorkspaceNumber,
+};
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
+use super::scopes::{MenuPlace, OfferedScope};
 use crate::config::{
-    Action, ButtonName, Command, SettingChange, Settings, TaskbarButton, TaskbarEdge, TaskbarRows,
-    TaskbarWidget,
+    Action, ButtonName, Command, FrameShown, MenuSettings, SettingChange, Settings, TaskbarButton,
+    TaskbarEdge, TaskbarRows, TaskbarSettings, TaskbarWidget,
 };
 use crate::window_manager::{TitlebarArrangement, TitlebarButton, TitlebarButtons};
 
+/// What the `interface` list of a menu shows.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct InterfaceLists {
+    /// The variants every output can show, narrower scopes' within it.
+    choices: VariantChoices,
+    /// The variant in effect where the menu is, whose settings are listed.
+    in_effect: VariantInEffect,
+}
+
+/// Which interface variant one scope can show.
+#[derive(Debug, Clone, Default)]
+struct VariantChoices {
+    /// The variants there are, the built-in one first.
+    variants: Vec<InterfaceVariantName>,
+    /// The variant assigned to the scope itself; none where it shows the next
+    /// wider scope's.
+    assigned: Option<InterfaceVariantName>,
+    /// What to call showing what the next wider scope does; none for every
+    /// output, which has none wider.
+    wider_title: Option<&'static str>,
+    /// The scope.
+    scope: Scope,
+    /// The choices of narrower scopes, each with what its submenu is called.
+    narrower: Vec<(String, Self)>,
+}
+
+/// The interface variant in effect where a menu is.
+#[derive(Debug, Clone)]
+struct VariantInEffect {
+    /// The output and workspace; none in no place, where the built-in one is in
+    /// effect.
+    place: Option<(String, WorkspaceNumber)>,
+    /// The variant.
+    variant: InterfaceVariantName,
+    /// The variant a choice makes, and the scope it is then shown by, in place
+    /// of the built-in one.
+    made_instead: Option<(InterfaceVariantName, Scope)>,
+    /// What the variant's parent is called; none for the built-in one's.
+    parent_title: Option<String>,
+}
+
+impl Default for VariantInEffect {
+    /// In no place, with no variant but the built-in one.
+    fn default() -> Self {
+        Self {
+            place: None,
+            variant: InterfaceVariantName::default(),
+            made_instead: Some((
+                InterfaceVariantName::named(InterfaceLists::MADE_NAME),
+                Scope::default(),
+            )),
+            parent_title: None,
+        }
+    }
+}
+
+impl InterfaceLists {
+    /// What a variant is called that a menu makes, menus having nowhere to type
+    /// a name.
+    const MADE_NAME: &'static str = "custom";
+
+    /// Returns what a menu at `place` shows of `interface`.
+    pub(crate) fn new(interface: &InterfaceWithVariants, place: &MenuPlace) -> Self {
+        let shown = interface
+            .interface
+            .shown_on(&place.connector, Some(place.workspace));
+        let variant = shown.choice.variant.unwrap_or_default();
+        let made_instead = variant.is_built_in().then(|| {
+            let name = interface.variants.unused_name(Self::MADE_NAME);
+            (name, shown.scope)
+        });
+        let parent_title = interface
+            .variants
+            .parent_of(&variant)
+            .filter(|parent| !parent.is_built_in())
+            .map(|parent| parent.title().to_owned());
+        Self {
+            choices: VariantChoices::new(interface, place.offered(&interface.interface)),
+            in_effect: VariantInEffect {
+                place: Some((place.connector.clone(), place.workspace)),
+                variant,
+                made_instead,
+                parent_title,
+            },
+        }
+    }
+}
+
+impl VariantChoices {
+    /// Returns what `offered`, and each narrower scope in it, can show of
+    /// `interface`.
+    fn new(interface: &InterfaceWithVariants, offered: OfferedScope) -> Self {
+        Self {
+            variants: interface.variants.names().collect(),
+            assigned: interface.assigned_to(&offered.scope),
+            wider_title: interface.interface.wider_title(&offered.scope),
+            scope: offered.scope,
+            narrower: offered
+                .narrower
+                .into_iter()
+                .map(|(label, narrower)| (label, Self::new(interface, narrower)))
+                .collect(),
+        }
+    }
+
+    /// Returns the items: one for showing what a wider scope does, a submenu for
+    /// each narrower scope, then one for each variant, the one assigned checked.
+    fn items(&self) -> Vec<MenuItem> {
+        let mut items = Vec::new();
+        if let Some(title) = self.wider_title {
+            items.push(self.item(title, None));
+            items.push(MenuItem::Separator);
+        }
+        items.extend(
+            self.narrower
+                .iter()
+                .map(|(label, narrower)| MenuBuilder::submenu_of(label, narrower.items())),
+        );
+        if !self.narrower.is_empty() {
+            items.push(MenuItem::Separator);
+        }
+        items.extend(
+            self.variants
+                .iter()
+                .map(|variant| self.item(variant.title(), Some(variant))),
+        );
+        items
+    }
+
+    /// Returns the item `label` that has the scope show `variant`, or what the
+    /// next wider scope does.
+    fn item(&self, label: &str, variant: Option<&InterfaceVariantName>) -> MenuItem {
+        MenuItem::Choice {
+            label: label.to_owned(),
+            choice: MenuChoice::Run {
+                command: assigning(&self.scope, variant),
+                window: None,
+            },
+            mark: Some(self.assigned.as_ref() == variant),
+            icon: None,
+        }
+    }
+}
+
+/// Returns the command that has `scope` show `variant`, or without one what the
+/// next wider scope does.
+fn assigning(scope: &Scope, variant: Option<&InterfaceVariantName>) -> Command {
+    let change = SettingChange::of_edit(&Interface::assigning(scope, variant))
+        .expect("a variant's name is a setting's value");
+    Command::Run(match change.value() {
+        Some(_) => Action::SetSetting(change),
+        None => Action::UnsetSetting(change),
+    })
+}
+
 /// The interface list of a menu, made from the settings in effect.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct InterfaceList<'settings> {
-    /// The settings in effect, which the marks say.
-    settings: &'settings Settings,
+    /// What the list shows.
+    lists: &'settings InterfaceLists,
+    /// What frames show, and windows look like, where the menu is.
+    frame: FrameShown,
+    /// The taskbar there.
+    taskbar: TaskbarSettings,
+    /// The menus there.
+    menus: MenuSettings,
 }
 
 impl<'settings> InterfaceList<'settings> {
@@ -63,9 +230,19 @@ impl<'settings> InterfaceList<'settings> {
     /// The numbers of rows offered, besides automatic.
     const ROWS: [u32; 3] = [1, 2, 3];
 
-    /// Returns the list of the interface settings in `settings`.
-    pub(super) const fn new(settings: &'settings Settings) -> Self {
-        Self { settings }
+    /// Returns the list `lists` are of, with what `settings` have in effect
+    /// there.
+    pub(super) fn new(settings: &Settings, lists: &'settings InterfaceLists) -> Self {
+        let (connector, workspace) = match &lists.in_effect.place {
+            Some((connector, workspace)) => (connector.as_str(), Some(*workspace)),
+            None => ("", None),
+        };
+        Self {
+            lists,
+            frame: settings.frame_on(connector, workspace),
+            taskbar: settings.taskbar_on(connector, workspace).into_owned(),
+            menus: settings.menus_on(connector, workspace),
+        }
     }
 
     /// Returns whether choosing `command` keeps the menus open: an interface
@@ -73,7 +250,7 @@ impl<'settings> InterfaceList<'settings> {
     pub(super) fn keeps_menus_open(command: &Command) -> bool {
         match command {
             Command::Run(Action::SetSetting(change) | Action::UnsetSetting(change)) => {
-                interface::KEYS.iter().any(|key| change.is_of(key))
+                change.is_of_interface() || change.is_of_interface_variant()
             }
             Command::Sequence(commands) => {
                 !commands.is_empty() && commands.iter().all(Self::keeps_menus_open)
@@ -88,13 +265,14 @@ impl<'settings> InterfaceList<'settings> {
     }
 
     /// Returns the list's items.
-    pub(super) fn items(self) -> Vec<MenuItem> {
-        let settings = self.settings;
-        let frame = &settings.windows.frame;
-        vec![
+    pub(super) fn items(&self) -> Vec<MenuItem> {
+        let frame = &self.frame.frame;
+        let mut items = vec![
+            Self::submenu("Variant", self.lists.choices.items()),
+            MenuItem::Separator,
             self.titlebar_buttons(),
-            Self::checkbox("Resize Handle", interface::HANDLE, frame.handle),
-            Self::checkbox(
+            self.checkbox("Resize Handle", interface::HANDLE, frame.handle),
+            self.checkbox(
                 "Window Icon in Titlebar",
                 interface::TITLEBAR_ICON,
                 frame.icon,
@@ -102,15 +280,15 @@ impl<'settings> InterfaceList<'settings> {
             Self::submenu(
                 "Opacity",
                 vec![
-                    Self::opacities(
+                    self.opacities(
                         "Focused",
                         interface::FOCUSED_ALPHA,
-                        settings.windows.focused_alpha(),
+                        self.frame.alpha.focused,
                     ),
-                    Self::opacities(
+                    self.opacities(
                         "Unfocused",
                         interface::UNFOCUSED_ALPHA,
-                        settings.windows.unfocused_alpha(),
+                        self.frame.alpha.unfocused,
                     ),
                 ],
             ),
@@ -118,37 +296,39 @@ impl<'settings> InterfaceList<'settings> {
             Self::submenu(
                 "Menus",
                 vec![
-                    Self::checkbox("Icons", interface::MENU_ICONS, settings.menus.icons),
-                    Self::checkbox(
+                    self.checkbox("Icons", interface::MENU_ICONS, self.menus.icons),
+                    self.checkbox(
                         "Window Icons",
                         interface::WINDOW_ICONS,
-                        settings.menus.window_icons,
+                        self.menus.window_icons,
                     ),
-                    Self::checkbox(
+                    self.checkbox(
                         "Program Icons",
                         interface::INFERRED_ICONS,
-                        settings.menus.infer_icons,
+                        self.menus.infer_icons,
                     ),
                 ],
             ),
-            Self::checkbox(
+            self.checkbox(
                 "Snap Layout Picker",
                 interface::LAYOUT_PICKER,
-                settings.windows.snapping.layout_picker,
+                self.frame.layout_picker,
             ),
-            Self::checkbox("Blur", interface::BLUR, settings.blur.enabled),
-            MenuItem::Separator,
-            Self::reset(),
-        ]
+            self.checkbox("Blur", interface::BLUR, self.frame.blurs),
+        ];
+        if let Some(reset) = self.reset() {
+            items.extend([MenuItem::Separator, reset]);
+        }
+        items
     }
 
     /// Returns the submenu of the titlebar's arrangements, and of each button.
-    fn titlebar_buttons(self) -> MenuItem {
-        let buttons = &self.settings.windows.frame.titlebar_buttons;
+    fn titlebar_buttons(&self) -> MenuItem {
+        let buttons = &self.frame.frame.titlebar_buttons;
         let mut items: Vec<MenuItem> = TitlebarArrangement::ALL
             .iter()
             .map(|&arrangement| {
-                Self::choice(
+                self.choice(
                     arrangement.label(),
                     interface::TITLEBAR_BUTTONS,
                     &Self::buttons_value(&buttons.arranged(arrangement)),
@@ -164,7 +344,7 @@ impl<'settings> InterfaceList<'settings> {
             } else {
                 buttons.with(button)
             };
-            Self::choice(
+            self.choice(
                 label,
                 interface::TITLEBAR_BUTTONS,
                 &Self::buttons_value(&changed),
@@ -181,13 +361,13 @@ impl<'settings> InterfaceList<'settings> {
 
     /// Returns the submenu `title` of the opacities, the one that is
     /// `current` checked.
-    fn opacities(title: &str, key: Key, current: u8) -> MenuItem {
+    fn opacities(&self, title: &str, key: Key, current: u8) -> MenuItem {
         Self::submenu(
             title,
             Self::OPACITIES
                 .iter()
                 .map(|&(label, alpha)| {
-                    Self::choice(
+                    self.choice(
                         label,
                         key,
                         &toml::Value::from(i64::from(alpha)),
@@ -200,20 +380,20 @@ impl<'settings> InterfaceList<'settings> {
 
     /// Returns the taskbar's submenu: where it is, how tall, whether it
     /// hides, and what it shows.
-    fn taskbar(self) -> MenuItem {
-        let taskbar = &self.settings.taskbar;
+    fn taskbar(&self) -> MenuItem {
+        let taskbar = &self.taskbar;
         let edges = [
             ("Bottom", "bottom", TaskbarEdge::Bottom),
             ("Top", "top", TaskbarEdge::Top),
         ];
-        let mut rows = vec![Self::choice(
+        let mut rows = vec![self.choice(
             "Automatic",
             interface::TASKBAR_ROWS,
             &toml::Value::from("auto"),
             taskbar.rows == TaskbarRows::Auto,
         )];
         rows.extend(Self::ROWS.iter().map(|&count| {
-            Self::choice(
+            self.choice(
                 &count.to_string(),
                 interface::TASKBAR_ROWS,
                 &toml::Value::from(i64::from(count)),
@@ -227,7 +407,7 @@ impl<'settings> InterfaceList<'settings> {
                 edges
                     .iter()
                     .map(|&(label, name, edge)| {
-                        Self::choice(
+                        self.choice(
                             label,
                             interface::TASKBAR_EDGE,
                             &toml::Value::from(name),
@@ -237,13 +417,13 @@ impl<'settings> InterfaceList<'settings> {
                     .collect(),
             ),
             Self::submenu("Rows", rows),
-            Self::checkbox("Auto-hide", interface::TASKBAR_AUTO_HIDE, taskbar.auto_hide),
+            self.checkbox("Auto-hide", interface::TASKBAR_AUTO_HIDE, taskbar.auto_hide),
             Self::submenu(
                 "Clock Format",
                 Self::CLOCK_FORMATS
                     .iter()
                     .map(|&(label, format)| {
-                        Self::choice(
+                        self.choice(
                             label,
                             interface::CLOCK_FORMAT,
                             &toml::Value::from(format),
@@ -285,7 +465,7 @@ impl<'settings> InterfaceList<'settings> {
             } else {
                 widget.added_to(&taskbar.widgets)
             };
-            Self::choice(
+            self.choice(
                 &label,
                 interface::TASKBAR_WIDGETS,
                 &toml::Value::try_from(&changed).expect("widgets are TOML (tested)"),
@@ -295,38 +475,59 @@ impl<'settings> InterfaceList<'settings> {
         Self::submenu("Taskbar", items)
     }
 
-    /// Returns the item that puts every interface setting back to its default.
-    fn reset() -> MenuItem {
+    /// Returns the item that leaves every setting as the variant's parent has
+    /// it; none for the built-in variant, which cannot be changed.
+    fn reset(&self) -> Option<MenuItem> {
+        let in_effect = &self.lists.in_effect;
         let unsets = interface::KEYS
             .iter()
             .map(|key| {
-                Command::Run(Action::UnsetSetting(SettingChange::unset(
-                    ConfigPath::of_static(key),
-                )))
+                let path = InterfaceVariants::key_of(&in_effect.variant, key)?;
+                Some(Command::Run(Action::UnsetSetting(SettingChange::unset(
+                    path,
+                ))))
             })
-            .collect();
-        MenuItem::Choice {
-            label: "Reset All to Defaults".to_owned(),
+            .collect::<Option<Vec<_>>>()?;
+        Some(MenuItem::Choice {
+            label: in_effect.parent_title.as_ref().map_or_else(
+                || "Reset All to Defaults".to_owned(),
+                |parent| format!("Reset All to Those of {parent}"),
+            ),
             choice: MenuChoice::Run {
                 command: Command::Sequence(unsets),
                 window: None,
             },
             mark: None,
             icon: None,
-        }
+        })
     }
 
     /// Returns a checkbox that sets `key` to the other of true and false.
-    fn checkbox(label: &str, key: Key, is_on: bool) -> MenuItem {
-        Self::choice(label, key, &toml::Value::Boolean(!is_on), is_on)
+    fn checkbox(&self, label: &str, key: Key, is_on: bool) -> MenuItem {
+        self.choice(label, key, &toml::Value::Boolean(!is_on), is_on)
     }
 
     /// Returns an item that sets `key` to `value`, marked when `is_marked`.
-    fn choice(label: &str, key: Key, value: &toml::Value, is_marked: bool) -> MenuItem {
+    ///
+    /// With the built-in variant in effect, another is made that says so and
+    /// shown in its place.
+    fn choice(&self, label: &str, key: Key, value: &toml::Value, is_marked: bool) -> MenuItem {
+        let in_effect = &self.lists.in_effect;
+        let saying = |variant: &InterfaceVariantName| {
+            let path = InterfaceVariants::key_of(variant, key)
+                .expect("the variant is not built in, and the key has parts");
+            Command::Run(Action::SetSetting(SettingChange::set(path, value)))
+        };
+        let command = match &in_effect.made_instead {
+            None => saying(&in_effect.variant),
+            Some((made, scope)) => {
+                Command::Sequence(vec![saying(made), assigning(scope, Some(made))])
+            }
+        };
         MenuItem::Choice {
             label: label.to_owned(),
             choice: MenuChoice::Run {
-                command: Command::Run(Action::SetSetting(SettingChange::new(key, value))),
+                command,
                 window: None,
             },
             mark: Some(is_marked),
@@ -344,6 +545,36 @@ impl<'settings> InterfaceList<'settings> {
 mod tests {
     use super::*;
 
+    /// Returns the variant a setting is changed in in the tests.
+    fn mine() -> InterfaceVariantName {
+        InterfaceVariantName::named("mine")
+    }
+
+    /// Returns where the tests' menu is, outputs and workspaces being alone.
+    fn place() -> MenuPlace {
+        MenuPlace {
+            connector: "DP-1".to_owned(),
+            workspace: "1".parse().expect("the test's number is one"),
+            has_other_outputs: false,
+            has_other_workspaces: false,
+        }
+    }
+
+    /// Returns `settings` with the variant `mine`, which says `said`, in
+    /// effect everywhere.
+    fn with_mine(said: &str) -> Settings {
+        toml::from_str(&format!(
+            "interface = {{ variant = \"mine\" }}\ninterface_variants.mine = {{ {said} }}\n"
+        ))
+        .expect("the test's TOML is well-formed")
+    }
+
+    /// Returns the list's items with `settings`.
+    fn items_of(settings: &Settings) -> Vec<MenuItem> {
+        let lists = InterfaceLists::new(&settings.interface_with_variants(), &place());
+        InterfaceList::new(settings, &lists).items()
+    }
+
     /// Returns what `item` asks for when chosen, as `set-setting` takes it.
     fn asks_for(item: &MenuItem) -> String {
         let MenuItem::Choice {
@@ -357,7 +588,12 @@ mod tests {
         else {
             panic!("an item that sets a setting: {item:?}");
         };
-        change.to_string()
+        let prefix = format!("{}.{}.", InterfaceVariants::KEY, mine());
+        let asked = change.to_string();
+        asked
+            .strip_prefix(&prefix)
+            .unwrap_or_else(|| panic!("a setting of the variant: {asked}"))
+            .to_owned()
     }
 
     /// Returns the item titled `label` in `items`.
@@ -391,8 +627,8 @@ mod tests {
 
     #[test]
     fn the_list_has_the_interface_settings_in_order() {
-        let settings = Settings::default();
-        let items = InterfaceList::new(&settings).items();
+        let settings = with_mine("");
+        let items = items_of(&settings);
         let labels: Vec<&str> = items
             .iter()
             .map(|item| match item {
@@ -403,6 +639,8 @@ mod tests {
         assert_eq!(
             labels,
             [
+                "Variant",
+                "----",
                 "Titlebar Buttons",
                 "Resize Handle",
                 "Window Icon in Titlebar",
@@ -419,8 +657,8 @@ mod tests {
 
     #[test]
     fn a_checkbox_asks_for_the_other_state_of_its_own_setting() {
-        let settings = Settings::default();
-        let items = InterfaceList::new(&settings).items();
+        let settings = with_mine("");
+        let items = items_of(&settings);
         assert_eq!(mark(&items, "Resize Handle"), Some(false));
         assert_eq!(
             asks_for(find(&items, "Resize Handle")),
@@ -435,8 +673,8 @@ mod tests {
 
     #[test]
     fn vahts_own_button_is_listed_first_by_its_button_name() {
-        let settings = Settings::default();
-        let items = InterfaceList::new(&settings).items();
+        let settings = with_mine("");
+        let items = items_of(&settings);
         let widgets: Vec<&str> = submenu(&items, "Taskbar")
             .iter()
             .filter_map(|item| match item {
@@ -455,10 +693,11 @@ mod tests {
     #[test]
     fn a_button_of_the_users_is_listed_by_its_name_not_its_label() {
         let settings: Settings = toml::from_str(
-            "[taskbar.buttons.clock]\nlabel = \"Time\"\nclicks = { Left = \"exit\" }\n",
+            "interface = { variant = \"mine\" }\ninterface_variants.mine = {}\n\
+             [taskbar.buttons.clock]\nlabel = \"Time\"\nclicks = { Left = \"exit\" }\n",
         )
         .expect("the test's TOML is well-formed");
-        let items = InterfaceList::new(&settings).items();
+        let items = items_of(&settings);
         let taskbar = submenu(&items, "Taskbar");
         assert_eq!(mark(taskbar, "Button (clock)"), Some(false));
         assert_eq!(mark(taskbar, "Clock"), Some(true));
@@ -466,8 +705,8 @@ mod tests {
 
     #[test]
     fn the_titlebar_buttons_offer_the_arrangements_and_each_button() {
-        let settings = Settings::default();
-        let items = InterfaceList::new(&settings).items();
+        let settings = with_mine("");
+        let items = items_of(&settings);
         let buttons = submenu(&items, "Titlebar Buttons");
         assert_eq!(mark(buttons, "Buttons on the Right"), Some(true));
         assert_eq!(mark(buttons, "Buttons on the Left"), Some(false));
@@ -492,11 +731,8 @@ mod tests {
 
     #[test]
     fn the_opacity_in_effect_is_checked() {
-        let settings = Settings {
-            windows: toml::from_str("focused_alpha = 191").expect("the test's TOML is well-formed"),
-            ..Settings::default()
-        };
-        let items = InterfaceList::new(&settings).items();
+        let settings = with_mine("windows = { focused_alpha = 191 }");
+        let items = items_of(&settings);
         let focused = submenu(submenu(&items, "Opacity"), "Focused");
         assert_eq!(mark(focused, "75%"), Some(true));
         assert_eq!(mark(focused, "Opaque"), Some(false));
@@ -505,8 +741,8 @@ mod tests {
 
     #[test]
     fn the_taskbars_widgets_are_checkboxes_that_keep_their_order() {
-        let settings = Settings::default();
-        let items = InterfaceList::new(&settings).items();
+        let settings = with_mine("");
+        let items = items_of(&settings);
         let taskbar = submenu(&items, "Taskbar");
         assert_eq!(mark(taskbar, "Clock"), Some(true));
         assert_eq!(mark(taskbar, "Next Window"), Some(false));
@@ -535,8 +771,8 @@ mod tests {
 
     #[test]
     fn resetting_unsets_every_interface_setting_and_each_keeps_the_menus_open() {
-        let settings = Settings::default();
-        let items = InterfaceList::new(&settings).items();
+        let settings = with_mine("");
+        let items = items_of(&settings);
         let MenuItem::Choice { choice, .. } = find(&items, "Reset All to Defaults") else {
             panic!("a choice");
         };
@@ -557,15 +793,55 @@ mod tests {
     }
 
     #[test]
-    fn every_key_the_list_changes_is_a_setting_vaht_has() {
-        let value = crate::config::schema::settings_value(&Settings::default());
-        for key in interface::KEYS {
-            let mut node = &value;
-            for part in key {
-                node = node
-                    .get(part)
-                    .unwrap_or_else(|| panic!("{key:?} is no setting (stopped at {part})"));
-            }
-        }
+    fn a_choice_with_the_built_in_variant_makes_another_and_shows_it() {
+        let items = items_of(&Settings::default());
+        let MenuItem::Choice {
+            choice:
+                MenuChoice::Run {
+                    command: Command::Sequence(commands),
+                    ..
+                },
+            ..
+        } = find(&items, "Resize Handle")
+        else {
+            panic!("a sequence");
+        };
+        let asked: Vec<String> = commands
+            .iter()
+            .map(|command| {
+                let Command::Run(Action::SetSetting(change)) = command else {
+                    panic!("it sets a setting: {command:?}");
+                };
+                change.to_string()
+            })
+            .collect();
+        assert_eq!(
+            asked,
+            [
+                "interface_variants.custom.windows.frame.handle true",
+                "interface.variant \"custom\"",
+            ]
+        );
+        assert!(
+            !items.iter().any(
+                |item| matches!(item, MenuItem::Choice { label, .. } if label.starts_with("Reset"))
+            ),
+            "the built-in one has nothing to reset"
+        );
+    }
+
+    #[test]
+    fn each_scope_lists_the_variants_with_its_own_checked() {
+        let settings: Settings = toml::from_str(
+            "[interface_variants.mine]\n[interface.outputs.DP-1]\nvariant = \"mine\"\n",
+        )
+        .expect("the test's TOML is well-formed");
+        let items = items_of(&settings);
+        let every = submenu(&items, "Variant");
+        assert_eq!(mark(every, "Built-in"), Some(true));
+        assert_eq!(mark(every, "mine"), Some(false));
+        let own = submenu(every, "Only this output (DP-1)");
+        assert_eq!(mark(own, "Same as Default"), Some(false));
+        assert_eq!(mark(own, "mine"), Some(true));
     }
 }

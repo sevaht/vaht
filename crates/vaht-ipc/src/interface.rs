@@ -1,24 +1,28 @@
-//! The interface settings: those a person sets once to suit themselves and
-//! keeps whatever the style (02 §10.3). They are ordinary settings of
-//! `settings.toml`, by these keys, for every output on every workspace; any
-//! output, workspace, or output on a workspace may say others of its own in
-//! the `interface` table, each only those that differ. The root menu's
-//! Interface list and the Output settings window's Interface tab change them, and an
-//! output profile may carry its own: [`InterfaceSettings`].
+//! The interface settings, in variants that outputs show (02 §10.3).
+//!
+//! They are those a person sets once to suit themselves and keeps whatever the
+//! style: the taskbar's edge, what it holds, the titlebar's buttons. An
+//! *interface variant* says some of them under a name, as a style variant says
+//! choices of a style's options; `settings.toml` holds them by name
+//! (`[interface_variants.compact]`). One variant is *built in*: it has every
+//! setting at vaht's own value and cannot be changed. A variant can have
+//! another as its *parent*, and has what that has of all it leaves out.
+//!
+//! Which variant shows where is the `interface` table ([`Interface`]), in
+//! `settings.toml` or in an output profile that carries its own.
+
+use std::collections::BTreeMap;
+use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::{Scope, WorkspaceNumber};
-
-/// The table, in `settings.toml`, of the interface settings of the scopes
-/// narrower than every output on every workspace.
-pub const SCOPED_TABLE: &str = "interface";
-/// The table, there or in a profile's, of each output's own.
-const OUTPUTS: &str = "outputs";
-/// The table of each workspace's own, there or in an output's.
-const WORKSPACES: &str = "workspaces";
+use crate::variant_family::unused_variant_name;
+use crate::{
+    CommonChoices, ConfigEdit, ConfigPath, OwnChoices, Scope, Scoped, UsesOfRemoved, VariantFamily,
+    VariantNameError, VariantProblem, WorkspaceNumber, check_variant_name,
+};
 
 /// A setting's key, its parts.
 pub type InterfaceKey = &'static [&'static str];
@@ -73,24 +77,6 @@ pub const KEYS: [InterfaceKey; 15] = [
     BLUR,
 ];
 
-/// Returns whether `key` belongs to an interface setting.
-///
-/// That is so if it is one, or inside one (a titlebar side,
-/// `windows.frame.titlebar_buttons.left`), or is the `interface` table of
-/// narrower scopes or inside it.
-#[must_use]
-pub fn is_interface<Part: AsRef<str>>(key: &[Part]) -> bool {
-    key.first()
-        .is_some_and(|first| first.as_ref() == SCOPED_TABLE)
-        || is_every_outputs(key)
-}
-
-/// Returns whether `key` is an interface setting's as every output has it,
-/// or inside one.
-fn is_every_outputs<Part: AsRef<str>>(key: &[Part]) -> bool {
-    KEYS.iter().any(|interface| is_within(interface, key))
-}
-
 /// Returns whether `key` is the interface key `interface`, or inside it.
 fn is_within<Part: AsRef<str>>(interface: InterfaceKey, key: &[Part]) -> bool {
     key.len() >= interface.len()
@@ -100,13 +86,8 @@ fn is_within<Part: AsRef<str>>(interface: InterfaceKey, key: &[Part]) -> bool {
             .all(|(wanted, part)| *wanted == part.as_ref())
 }
 
-/// Interface settings of every scope, as a profile carries them.
-///
-/// Some of the interface keys, nested as `settings.toml` nests them, for every
-/// output on every workspace (`{ taskbar = { edge = "top" } }`), and beside
-/// them the tables of narrower scopes, as `settings.toml`'s `interface` table
-/// has them (`outputs = { DP-2 = { taskbar = { edge = "bottom" } } }`). While
-/// the profile is in use, a key no scope says is at its default.
+/// Some of the interface settings, each by its key ([`KEYS`]), nested as a
+/// variant nests them: `{ taskbar = { edge = "top" } }`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct InterfaceSettings {
@@ -115,163 +96,34 @@ pub struct InterfaceSettings {
 }
 
 impl InterfaceSettings {
-    /// Returns those of the interface settings `settings` (a whole
-    /// `settings.toml`, as a value) says, for every scope.
+    /// Returns the interface settings `table` says, without all else in it.
     #[must_use]
-    pub fn of(settings: &Value) -> Self {
+    pub fn of(table: &Value) -> Self {
         let mut picked = Self::default();
-        picked.pick(&Scope::default(), settings);
-        if let Some(scoped) = settings.get(SCOPED_TABLE) {
-            for scope in Self::scopes_in(scoped) {
-                let table = scope
-                    .interface_table()
-                    .iter()
-                    .try_fold(scoped, |node, part| node.get(part));
-                if let Some(table) = table {
-                    picked.pick(&scope, table);
-                }
+        for key in KEYS {
+            let found = key.iter().try_fold(table, |node, part| node.get(part));
+            if let Some(value) = found {
+                picked.set(key, value.clone());
             }
         }
         picked
     }
 
-    /// Takes the interface keys `table` says into the scope's own.
-    fn pick(&mut self, scope: &Scope, table: &Value) {
+    /// Says what `over` says too, in place of what these said of it.
+    ///
+    /// A setting that is a table is said whole.
+    pub fn lay(&mut self, over: &Self) {
         for key in KEYS {
-            let found = key.iter().try_fold(table, |node, part| node.get(part));
-            if let Some(value) = found {
-                self.set(&Self::key_in(scope, key), value.clone());
+            if let Some(value) = over.get(key) {
+                self.set(key, value.clone());
             }
         }
     }
 
-    /// Returns the scopes `scoped`, an `interface` table, has a table for,
-    /// narrowest last.
-    ///
-    /// They are each output's, then each of its workspaces', then each
-    /// workspace's.
-    fn scopes_in(scoped: &Value) -> Vec<Scope> {
-        let numbers = |table: Option<&Value>| -> Vec<WorkspaceNumber> {
-            table
-                .and_then(Value::as_object)
-                .into_iter()
-                .flat_map(Map::keys)
-                .filter_map(|number| number.parse().ok())
-                .collect()
-        };
-        let mut found = Vec::new();
-        let outputs = scoped.get(OUTPUTS).and_then(Value::as_object);
-        for (connector, own) in outputs.into_iter().flatten() {
-            found.push(Scope::output(connector));
-            found.extend(
-                numbers(own.get(WORKSPACES))
-                    .into_iter()
-                    .map(|number| Scope {
-                        output: Some(connector.clone()),
-                        workspace: Some(number),
-                    }),
-            );
-        }
-        found.extend(
-            numbers(scoped.get(WORKSPACES))
-                .into_iter()
-                .map(|number| Scope {
-                    output: None,
-                    workspace: Some(number),
-                }),
-        );
-        found
-    }
-
-    /// Returns the key, within these, of the interface setting `key` of
-    /// `scope`.
-    #[must_use]
-    pub fn key_in<Part: AsRef<str>>(scope: &Scope, key: &[Part]) -> Vec<String> {
-        let mut parts = scope.interface_table();
-        parts.extend(key.iter().map(|part| part.as_ref().to_owned()));
-        parts
-    }
-
-    /// Returns the scopes narrower than every output on every workspace
-    /// that say any interface setting, each output's first.
-    #[must_use]
-    pub fn scopes(&self) -> Vec<Scope> {
-        Self::scopes_in(&self.to_value())
-            .into_iter()
-            .filter(|scope| !self.own(scope).is_empty())
-            .collect()
-    }
-
-    /// Returns whether the output `connector` has interface settings of its
-    /// own on `workspace`.
-    ///
-    /// With no workspace it asks about every workspace; with one, only that
-    /// one.
-    #[must_use]
-    pub fn has_own_on(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> bool {
-        self.scopes().iter().any(|scope| {
-            scope.output.as_deref() == Some(connector)
-                && (scope.workspace.is_none() || scope.workspace == workspace)
-        })
-    }
-
-    /// Returns what `scope` says itself, without what it takes from wider
-    /// scopes.
-    ///
-    /// It is interface keys alone (`{ taskbar = { edge = "top" } }`).
-    #[must_use]
-    pub fn own(&self, scope: &Scope) -> Self {
-        let mut own = Self::default();
-        for key in KEYS {
-            if let Some(value) = self.get(&Self::key_in(scope, key)) {
-                own.set(key, value.clone());
-            }
-        }
-        own
-    }
-
-    /// Returns what the output `connector` uses on `workspace`.
-    ///
-    /// No workspace means one without settings of its own. Each key comes from
-    /// the narrowest scope that says it: the output on the workspace, the
-    /// output, the workspace, then every output on every workspace. Interface
-    /// keys alone; one no scope says is at its default.
-    #[must_use]
-    pub fn resolved(&self, connector: &str, workspace: Option<WorkspaceNumber>) -> Self {
-        let scope = Scope {
-            output: Some(connector.to_owned()),
-            workspace,
-        };
-        let mut resolved = Self::default();
-        for key in KEYS {
-            if let Some((_, value)) = self.said_for(&scope, key) {
-                resolved.set(key, value.clone());
-            }
-        }
-        resolved
-    }
-
-    /// Returns what `scope` uses at `key` (an interface key, or inside one),
-    /// and the scope that says it.
-    ///
-    /// `scope` itself or the narrowest wider one ([`Scope::widening`]); none if
-    /// none does, and it is at its default. A scope saying the interface key
-    /// says all of it.
-    #[must_use]
-    pub fn said_for<Part: AsRef<str>>(
-        &self,
-        scope: &Scope,
-        key: &[Part],
-    ) -> Option<(Scope, &Value)> {
-        let interface_key = KEYS.iter().find(|interface| is_within(interface, key))?;
-        let rest = &key[interface_key.len()..];
-        scope.widening().into_iter().find_map(|wider| {
-            let whole = self.get(&Self::key_in(&wider, interface_key))?;
-            let found = rest
-                .iter()
-                .try_fold(whole, |node, part| node.get(part.as_ref()));
-            Some((wider, found?))
-        })
+    /// Returns the interface settings these say, in the order of [`KEYS`].
+    pub fn said(&self) -> impl Iterator<Item = (InterfaceKey, &Value)> {
+        KEYS.into_iter()
+            .filter_map(|key| Some((key, self.get(key)?)))
     }
 
     /// Returns whether it sets nothing.
@@ -333,156 +185,436 @@ impl InterfaceSettings {
         remove(&mut self.table, key);
     }
 
-    /// Returns the first key it says that is neither an interface setting's
-    /// nor a scope's table, if there is one.
-    ///
-    /// It is written with dots.
-    #[must_use]
-    pub fn stray_key(&self) -> Option<String> {
-        stray_key(&self.to_value())
-    }
-
     /// Returns it as a value: a table.
     #[must_use]
     pub fn to_value(&self) -> Value {
         Value::Object(self.table.clone())
     }
-
-    /// Returns its narrower scopes' tables as `settings.toml`'s `interface`
-    /// table has them.
-    ///
-    /// That is `{ outputs = { ... }, workspaces = { ... } }`.
-    ///
-    /// None if it has none.
-    #[must_use]
-    pub fn scoped_table(&self) -> Option<Value> {
-        let scoped: Map<String, Value> = [OUTPUTS, WORKSPACES]
-            .into_iter()
-            .filter_map(|name| Some((name.to_owned(), self.table.get(name)?.clone())))
-            .collect();
-        (!scoped.is_empty()).then_some(Value::Object(scoped))
-    }
-
-    /// Returns it as `settings.toml` would say it: every output's keys as
-    /// they are, the narrower scopes' in the `interface` table.
-    #[must_use]
-    pub fn to_settings_value(&self) -> Value {
-        let mut settings = self.own(&Scope::default()).table;
-        if let Some(scoped) = self.scoped_table() {
-            settings.insert(SCOPED_TABLE.to_owned(), scoped);
-        }
-        Value::Object(settings)
-    }
 }
 
-/// Returns the first key in `table` that is no interface setting's, written
-/// with dots.
-///
-/// At its top, the tables of narrower scopes (`outputs`, `workspaces`) holding
-/// the same are allowed too. None if every key is one. `table` is a profile's
-/// `interface` table, or `settings.toml`'s scoped one (which then has no
-/// interface keys at its top).
+/// Returns the interface setting `key` is, or is inside of (a titlebar side,
+/// `windows.frame.titlebar_buttons.left`).
 #[must_use]
-pub fn stray_key(table: &Value) -> Option<String> {
-    let Value::Object(top) = table else {
-        return Some(String::new());
-    };
-    ScopeTable::Everywhere.stray_in(&mut Vec::new(), top)
+pub fn setting_of<Part: AsRef<str>>(key: &[Part]) -> Option<InterfaceKey> {
+    KEYS.into_iter().find(|interface| is_within(interface, key))
 }
 
-/// Which scope's table of interface settings a table is: what narrower
-/// scopes' it may hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ScopeTable {
-    /// Every output's on every workspace: it may hold outputs' and
-    /// workspaces'.
-    Everywhere,
-    /// An output's: it may hold its own on workspaces.
-    Output,
-    /// A workspace's, or an output's on one: it holds no other.
-    Workspace,
-}
+/// What names an interface variant.
+#[derive(
+    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(transparent)]
+pub struct InterfaceVariantName(String);
 
-impl ScopeTable {
-    /// Returns the scope held by the table `name` within this one, if it may
-    /// hold that table.
-    ///
-    /// The tables are held by their names.
-    fn inner(self, name: &str) -> Option<Self> {
-        match (self, name) {
-            (Self::Everywhere, OUTPUTS) => Some(Self::Output),
-            (Self::Everywhere | Self::Output, WORKSPACES) => Some(Self::Workspace),
-            (Self::Everywhere | Self::Output | Self::Workspace, _) => None,
+impl InterfaceVariantName {
+    /// The name of the built-in one, which no other can have.
+    pub const BUILT_IN: &str = "built-in";
+
+    /// Returns the variant `name`.
+    #[must_use]
+    pub fn named(name: &str) -> Self {
+        Self(name.to_owned())
+    }
+
+    /// Returns whether it is the built-in one, which cannot be changed.
+    #[must_use]
+    pub fn is_built_in(&self) -> bool {
+        self.0 == Self::BUILT_IN
+    }
+
+    /// Returns it as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Returns what people are shown it is called.
+    #[must_use]
+    pub fn title(&self) -> &str {
+        if self.is_built_in() {
+            "Built-in"
+        } else {
+            &self.0
         }
     }
+}
 
-    /// Returns whether `name` names a scope of this kind: any connector
-    /// names an output, a number a workspace.
-    fn is_name(self, name: &str) -> bool {
-        match self {
-            Self::Everywhere => false,
-            Self::Output => true,
-            Self::Workspace => name.parse::<WorkspaceNumber>().is_ok(),
-        }
-    }
-
-    /// Returns the first stray key in `table`, this scope's at `path`.
-    fn stray_in(self, path: &mut Vec<String>, table: &Map<String, Value>) -> Option<String> {
-        let start = path.len();
-        table.iter().find_map(|(name, value)| {
-            path.push(name.clone());
-            let found = match self.inner(name) {
-                Some(inner) => inner.stray_in_each(path, value),
-                None => stray_setting(start, path, value),
-            };
-            path.pop();
-            found
-        })
-    }
-
-    /// Returns the first stray key in `scopes`, at `path`: a table of
-    /// scopes of this kind, each by its name.
-    fn stray_in_each(self, path: &mut Vec<String>, scopes: &Value) -> Option<String> {
-        let Some(scopes) = scopes.as_object() else {
-            return Some(path.join("."));
-        };
-        scopes.iter().find_map(|(name, own)| {
-            path.push(name.clone());
-            let found = match own.as_object() {
-                Some(own) if self.is_name(name) => self.stray_in(path, own),
-                Some(_) | None => Some(path.join(".")),
-            };
-            path.pop();
-            found
-        })
+impl Default for InterfaceVariantName {
+    fn default() -> Self {
+        Self::named(Self::BUILT_IN)
     }
 }
 
-/// Returns the first stray key at `path`, whose scope's table starts after
-/// `start` parts, and whose value is `value`.
+impl fmt::Display for InterfaceVariantName {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// What an interface variant says itself.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+pub struct InterfaceVariant {
+    /// The variant it has all it leaves out from; the built-in one when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<InterfaceVariantName>,
+    /// Its settings.
+    #[serde(flatten)]
+    pub settings: InterfaceSettings,
+}
+
+/// What can have another interface variant as its parent.
+pub trait ChildVariant {
+    /// Returns the parent it names; none for the built-in one.
+    fn parent(&self) -> Option<&InterfaceVariantName>;
+}
+
+impl ChildVariant for InterfaceVariant {
+    fn parent(&self) -> Option<&InterfaceVariantName> {
+        self.parent.as_ref()
+    }
+}
+
+/// Every interface variant there is but the built-in one, by name.
 ///
-/// One neither an interface key nor a table on the way to one.
-fn stray_setting(start: usize, path: &mut Vec<String>, value: &Value) -> Option<String> {
-    let key = &path[start..];
-    if is_every_outputs(key) {
-        return None;
+/// What each says is `Variant`: the settings as they are sent
+/// ([`InterfaceVariant`]), or as vaht reads them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct InterfaceVariants<Variant = InterfaceVariant>(BTreeMap<InterfaceVariantName, Variant>);
+
+impl<Variant> Default for InterfaceVariants<Variant> {
+    fn default() -> Self {
+        Self(BTreeMap::new())
     }
-    let leads_to_one = KEYS.iter().any(|interface| {
-        interface.len() > key.len()
-            && interface
-                .iter()
-                .zip(key)
-                .all(|(wanted, part)| wanted == part)
-    });
-    match value.as_object() {
-        Some(inner) if leads_to_one => inner.iter().find_map(|(name, value)| {
-            path.push(name.clone());
-            let found = stray_setting(start, path, value);
-            path.pop();
-            found
-        }),
-        Some(_) | None => Some(path.join(".")),
+}
+
+impl InterfaceVariants {
+    /// The key of `settings.toml` they are at.
+    pub const KEY: &str = "interface_variants";
+
+    /// Returns whether the setting at `key`, its parts, is part of an interface
+    /// variant.
+    #[must_use]
+    pub fn is_key<Part: AsRef<str>>(key: &[Part]) -> bool {
+        key.first().is_some_and(|first| first.as_ref() == Self::KEY)
     }
+
+    /// Returns the settings the variant `name` or a parent of it says; each
+    /// other is as vaht has it built in.
+    #[must_use]
+    pub fn resolved(&self, name: &InterfaceVariantName) -> InterfaceSettings {
+        let mut resolved = InterfaceSettings::default();
+        for variant in self
+            .lineage(name)
+            .iter()
+            .rev()
+            .filter_map(|name| self.get(name))
+        {
+            resolved.lay(&variant.settings);
+        }
+        resolved
+    }
+
+    /// Returns what the variant `child` is to say itself to have all it has now
+    /// once its parent is removed, and that one's parent is its own.
+    ///
+    /// None for one that has no parent but the built-in one.
+    #[must_use]
+    pub fn without_parent(&self, child: &InterfaceVariantName) -> Option<InterfaceVariant> {
+        let said = self.get(child)?;
+        let removed = self.parent_of(child)?;
+        let mut settings = self.get(&removed)?.settings.clone();
+        settings.lay(&said.settings);
+        let parent = self.heir_of(&removed);
+        Some(InterfaceVariant {
+            // One that is the parent of its own parent is left with none.
+            parent: (!parent.is_built_in() && parent != *child).then_some(parent),
+            settings,
+        })
+    }
+
+    /// Checks that a variant can be called `name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns why it cannot.
+    pub fn check_name(name: &str) -> Result<(), VariantNameError> {
+        if InterfaceVariantName::named(name).is_built_in() {
+            return Err(VariantNameError::BuiltIn);
+        }
+        check_variant_name(name)
+    }
+
+    /// Returns a name no variant has: `wanted`, or that and a number.
+    #[must_use]
+    pub fn unused_name(&self, wanted: &str) -> InterfaceVariantName {
+        InterfaceVariantName(unused_variant_name(wanted, |name| {
+            !self.contains(&InterfaceVariantName::named(name))
+        }))
+    }
+
+    /// Returns the key of the setting `rest` of the variant `name`, or without
+    /// one the variant's own.
+    ///
+    /// None for the built-in one, or where a part is empty.
+    #[must_use]
+    pub fn key_of<Part: AsRef<str>>(
+        name: &InterfaceVariantName,
+        rest: &[Part],
+    ) -> Option<ConfigPath> {
+        if name.is_built_in() {
+            return None;
+        }
+        ConfigPath::from_parts(
+            [Self::KEY, name.as_str()]
+                .into_iter()
+                .chain(rest.iter().map(AsRef::as_ref))
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+}
+
+impl<Variant: ChildVariant> InterfaceVariants<Variant> {
+    /// Returns what the variant `name` says; none for the built-in one, and
+    /// where there is no such variant.
+    #[must_use]
+    pub fn get(&self, name: &InterfaceVariantName) -> Option<&Variant> {
+        self.0.get(name).filter(|_| !name.is_built_in())
+    }
+
+    /// Returns what each variant but the built-in one says, by name.
+    pub fn iter(&self) -> impl Iterator<Item = (&InterfaceVariantName, &Variant)> {
+        self.0.iter().filter(|(name, _)| !name.is_built_in())
+    }
+
+    /// Returns each variant's name, the built-in one's first.
+    pub fn names(&self) -> impl Iterator<Item = InterfaceVariantName> {
+        std::iter::once(InterfaceVariantName::default())
+            .chain(self.iter().map(|(name, _)| name.clone()))
+    }
+
+    /// Returns what is wrong with the variants' names and parents.
+    #[must_use]
+    pub fn problems(&self) -> Vec<VariantProblem<InterfaceVariantName>> {
+        self.0
+            .keys()
+            .filter_map(|variant| {
+                if variant.is_built_in() {
+                    let variant = variant.clone();
+                    return Some(VariantProblem::BuiltIn { variant });
+                }
+                self.problem_of(variant)
+            })
+            .collect()
+    }
+}
+
+impl<Variant: ChildVariant> VariantFamily for InterfaceVariants<Variant> {
+    type Name = InterfaceVariantName;
+
+    fn contains(&self, name: &InterfaceVariantName) -> bool {
+        name.is_built_in() || self.0.contains_key(name)
+    }
+
+    fn parent_of(&self, name: &InterfaceVariantName) -> Option<InterfaceVariantName> {
+        Some(self.get(name)?.parent().cloned().unwrap_or_default())
+    }
+
+    fn built_in_for(&self, _name: &InterfaceVariantName) -> InterfaceVariantName {
+        InterfaceVariantName::default()
+    }
+
+    fn named_beside(&self, _name: &InterfaceVariantName) -> Vec<InterfaceVariantName> {
+        self.names().filter(|name| !name.is_built_in()).collect()
+    }
+}
+
+/// The interface variant a scope shows.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct InterfaceChoice {
+    /// The variant; none where it shows a wider scope's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<InterfaceVariantName>,
+}
+
+/// The interface variants one output shows.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct OutputInterface {
+    /// The output's usual variant; none where it shows every output's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<InterfaceVariantName>,
+    /// The workspaces on which it shows another, by number.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub workspaces: BTreeMap<WorkspaceNumber, InterfaceChoice>,
+}
+
+/// Which interface variant shows where: the `interface` table.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Interface {
+    /// The variant every output shows, by its name in `interface_variants`; the
+    /// built-in one when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub variant: Option<InterfaceVariantName>,
+    /// The workspaces, by number, on which every output without a variant of its
+    /// own shows another.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub workspaces: BTreeMap<WorkspaceNumber, InterfaceChoice>,
+    /// The outputs, by connector, with variants of their own.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub outputs: BTreeMap<String, OutputInterface>,
+}
+
+impl Interface {
+    /// The table of `settings.toml` it is.
+    pub const KEY: &str = "interface";
+
+    /// Returns whether the setting at `key`, its parts, is of which interface
+    /// variant shows where.
+    #[must_use]
+    pub fn is_key<Part: AsRef<str>>(key: &[Part]) -> bool {
+        key.first().is_some_and(|first| first.as_ref() == Self::KEY)
+    }
+
+    /// Returns the key that names the variant `scope` shows.
+    ///
+    /// # Panics
+    ///
+    /// Never: a setting within any scope's choice is named.
+    #[must_use]
+    pub fn variant_key(scope: &Scope) -> ConfigPath {
+        scope
+            .interface_key(&["variant"])
+            .expect("a setting within any scope's choice is named")
+    }
+
+    /// Returns the edit that has `scope` show `variant`, or without one the
+    /// next wider scope's.
+    ///
+    /// Every output on every workspace shows the built-in one when nothing is
+    /// said.
+    #[must_use]
+    pub fn assigning(scope: &Scope, variant: Option<&InterfaceVariantName>) -> ConfigEdit {
+        let path = Self::variant_key(scope);
+        match variant {
+            Some(variant) if !(variant.is_built_in() && scope.is_everywhere()) => ConfigEdit::Set {
+                path,
+                value: variant.as_str().into(),
+            },
+            _ => ConfigEdit::Unset { path },
+        }
+    }
+}
+
+impl Scoped for Interface {
+    type Choice = InterfaceChoice;
+
+    fn common_choices(&self) -> CommonChoices<'_, InterfaceChoice> {
+        CommonChoices {
+            usual: InterfaceChoice {
+                variant: self.variant.clone(),
+            },
+            workspaces: &self.workspaces,
+        }
+    }
+
+    fn own_choices(&self) -> impl Iterator<Item = (&str, OwnChoices<'_, InterfaceChoice>)> {
+        self.outputs.iter().map(|(connector, own)| {
+            let choices = OwnChoices {
+                usual: own.variant.clone().map(|variant| InterfaceChoice {
+                    variant: Some(variant),
+                }),
+                workspaces: &own.workspaces,
+            };
+            (connector.as_str(), choices)
+        })
+    }
+
+    fn says_something(choice: &InterfaceChoice) -> bool {
+        choice.variant.is_some()
+    }
+}
+
+/// Which interface variant shows where, and the variants there are.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct InterfaceWithVariants {
+    /// The variant each scope is assigned.
+    pub interface: Interface,
+    /// Every interface variant there is.
+    pub variants: InterfaceVariants,
+}
+
+impl InterfaceWithVariants {
+    /// Returns the variant `scope` shows: its own, or the next wider scope's.
+    #[must_use]
+    pub fn variant_of(&self, scope: &Scope) -> InterfaceVariantName {
+        // An empty connector is no output's: what every output shows there.
+        let connector = scope.output.as_deref().unwrap_or_default();
+        self.interface
+            .shown_on(connector, scope.workspace)
+            .choice
+            .variant
+            .unwrap_or_default()
+    }
+
+    /// Returns the variant assigned to `scope` itself; none where it shows the
+    /// next wider scope's.
+    #[must_use]
+    pub fn assigned_to(&self, scope: &Scope) -> Option<InterfaceVariantName> {
+        (scope.is_everywhere() || self.interface.has_own(scope)).then(|| self.variant_of(scope))
+    }
+
+    /// Returns the scopes the variant `name` is assigned to.
+    #[must_use]
+    pub fn scopes_assigned(&self, name: &InterfaceVariantName) -> Vec<Scope> {
+        self.interface
+            .scopes()
+            .into_iter()
+            .filter(|scope| self.assigned_to(scope).as_ref() == Some(name))
+            .collect()
+    }
+
+    /// Returns each scope assigned a variant there is none of, and its name.
+    #[must_use]
+    pub fn missing_variants(&self) -> Vec<(Scope, InterfaceVariantName)> {
+        self.interface
+            .scopes()
+            .into_iter()
+            .filter_map(|scope| Some((scope.clone(), self.assigned_to(&scope)?)))
+            .filter(|(_, name)| !self.variants.contains(name))
+            .collect()
+    }
+}
+
+/// One change to an interface variant that whatever names it follows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "edit", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum InterfaceVariantEdit {
+    /// Gives it another name, also in what shows it, in the settings and every
+    /// output profile, and in those whose parent it is.
+    Rename {
+        /// Its name now.
+        from: InterfaceVariantName,
+        /// Its new name.
+        to: InterfaceVariantName,
+    },
+    /// Has it say itself all it has from its parent, whose parent then is its
+    /// own: it is the same, and no longer follows that one.
+    AbsorbParent {
+        /// Its name.
+        name: InterfaceVariantName,
+    },
+    /// Removes it.
+    Remove {
+        /// Its name.
+        name: InterfaceVariantName,
+        /// What becomes of all that uses it.
+        #[serde(default)]
+        uses: UsesOfRemoved,
+    },
 }
 
 #[cfg(test)]
@@ -491,173 +623,131 @@ mod tests {
 
     use super::*;
 
+    /// Returns the variant `name`.
+    fn named(name: &str) -> InterfaceVariantName {
+        InterfaceVariantName::named(name)
+    }
+
+    /// DP-2 shows `top`, and on workspace 2 `plain`; every output on workspace 3
+    /// shows `gone`, which there is none of. `top` has the rest from `plain`.
+    fn told() -> InterfaceWithVariants {
+        InterfaceWithVariants {
+            interface: toml::from_str(
+                "[outputs.DP-2]\nvariant = \"top\"\n\
+                 [outputs.DP-2.workspaces.2]\nvariant = \"plain\"\n\
+                 [workspaces.3]\nvariant = \"gone\"\n",
+            )
+            .expect("the test's TOML is well-formed"),
+            variants: serde_json::from_value(json!({
+                "plain": {
+                    "blur": { "enabled": false },
+                    "taskbar": { "edge": "bottom", "rows": 2 },
+                },
+                "top": { "parent": "plain", "taskbar": { "edge": "top" } },
+            }))
+            .expect("the test's JSON has the type's shape"),
+        }
+    }
+
+    /// Returns workspace `number`.
+    fn workspace(number: usize) -> Option<WorkspaceNumber> {
+        number.to_string().parse().ok()
+    }
+
     #[test]
-    fn interface_settings_are_picked_set_and_unset_by_key() {
-        let settings = json!({
+    fn settings_are_picked_set_and_unset_by_key() {
+        let mut picked = InterfaceSettings::of(&json!({
             "taskbar": { "edge": "top", "height": 30 },
             "focus": { "model": "click" },
             "windows": { "frame": { "titlebar_buttons": { "left": [], "right": ["close"] } } },
-        });
-        let mut picked = InterfaceSettings::of(&settings);
-        assert_eq!(
-            picked.to_value(),
-            json!({
-                "taskbar": { "edge": "top" },
-                "windows": { "frame": { "titlebar_buttons": { "left": [], "right": ["close"] } } },
-            })
-        );
+        }));
+        assert_eq!(picked.get(&["taskbar", "height"]), None, "not one of them");
         assert_eq!(picked.get(&["taskbar", "edge"]), Some(&json!("top")));
-        picked.unset(&["windows", "frame", "titlebar_buttons"]);
-        picked.set(&["blur", "enabled"], json!(false));
+        picked.unset(TITLEBAR_BUTTONS);
+        picked.set(BLUR, json!(false));
         assert_eq!(
             picked.to_value(),
             json!({ "taskbar": { "edge": "top" }, "blur": { "enabled": false } }),
             "the emptied tables are gone"
         );
-        assert_eq!(picked.stray_key(), None);
-        picked.set(&["taskbar", "height"], json!(30));
-        assert_eq!(picked.stray_key().as_deref(), Some("taskbar.height"));
     }
 
     #[test]
-    fn each_key_comes_from_the_narrowest_scope_that_says_it() {
-        let settings = json!({
-            "taskbar": { "edge": "bottom", "auto_hide": false, "height": 30 },
-            "blur": { "enabled": true },
-            "interface": {
-                "outputs": {
-                    "DP-2": {
-                        "taskbar": { "edge": "top" },
-                        "workspaces": { "2": { "taskbar": { "auto_hide": true } } },
-                    },
-                },
-                "workspaces": {
-                    "2": { "taskbar": { "edge": "left" }, "blur": { "enabled": false } },
-                },
-            },
-        });
-        let all = InterfaceSettings::of(&settings);
-        let two = "2".parse().ok();
-        let resolved = |connector, workspace| all.resolved(connector, workspace).to_value();
+    fn a_variant_has_what_its_parent_has_and_its_own_over_that() {
+        let variants = told().variants;
         assert_eq!(
-            resolved("DP-2", two),
-            json!({
-                "taskbar": { "edge": "top", "auto_hide": true },
-                "blur": { "enabled": false },
-            }),
-            "the output's edge over the workspace's"
+            variants.resolved(&named("top")).to_value(),
+            json!({ "blur": { "enabled": false }, "taskbar": { "edge": "top", "rows": 2 } })
         );
+        assert!(variants.resolved(&named("gone")).is_empty(), "as built in");
+        let titles: Vec<String> = variants
+            .names()
+            .map(|name| name.title().to_owned())
+            .collect();
+        assert_eq!(titles, ["Built-in", "plain", "top"]);
         assert_eq!(
-            resolved("DP-2", None),
-            json!({
-                "taskbar": { "edge": "top", "auto_hide": false },
-                "blur": { "enabled": true },
+            variants.parents_for(&named("plain")),
+            [InterfaceVariantName::default()],
+            "not top, which has it from plain"
+        );
+    }
+
+    #[test]
+    fn a_variant_has_all_it_had_once_its_parent_is_removed() {
+        let mut variants = told().variants;
+        let top = named("top");
+        let before = variants.resolved(&top);
+        let without = variants.without_parent(&top).expect("its parent is plain");
+        assert_eq!(without.parent, None, "the built-in one");
+        variants.0.remove(&named("plain"));
+        variants.0.insert(top.clone(), without);
+        assert_eq!(variants.resolved(&top), before);
+    }
+
+    #[test]
+    fn an_output_shows_the_variant_of_the_narrowest_scope_with_one() {
+        let told = told();
+        let shown = |output: &str, number| {
+            told.variant_of(&Scope {
+                output: Some(output.to_owned()),
+                workspace: workspace(number),
             })
-        );
-        assert_eq!(
-            resolved("HDMI-1", two),
-            json!({
-                "taskbar": { "edge": "left", "auto_hide": false },
-                "blur": { "enabled": false },
-            })
-        );
-        assert_eq!(
-            all.scopes(),
-            [
-                Scope::output("DP-2"),
-                Scope {
-                    output: Some("DP-2".to_owned()),
-                    workspace: two
-                },
-                Scope {
-                    output: None,
-                    workspace: two
-                },
-            ]
-        );
-        assert_eq!(
-            all.own(&Scope::output("DP-2")).to_value(),
-            json!({ "taskbar": { "edge": "top" } })
-        );
-        assert_eq!(all.stray_key(), None);
-        let dp2_on_two = Scope {
-            output: Some("DP-2".to_owned()),
-            workspace: two,
         };
+        assert_eq!(shown("DP-2", 1), named("top"));
+        assert_eq!(shown("DP-2", 2), named("plain"));
         assert_eq!(
-            all.said_for(&dp2_on_two, &["taskbar", "edge"]),
-            Some((Scope::output("DP-2"), &json!("top")))
+            shown("DP-2", 3),
+            named("top"),
+            "its own before a workspace's"
         );
-        assert_eq!(
-            all.said_for(&dp2_on_two, &["taskbar", "auto_hide"]),
-            Some((dp2_on_two.clone(), &json!(true)))
-        );
-        assert_eq!(
-            all.said_for(
-                &Scope {
-                    output: None,
-                    workspace: two
-                },
-                &["taskbar", "auto_hide"]
-            ),
-            Some((Scope::default(), &json!(false)))
-        );
-        assert_eq!(all.said_for(&Scope::default(), &["menus", "icons"]), None);
-        assert!(all.has_own_on("DP-2", None));
-        assert!(
-            !all.has_own_on("HDMI-1", two),
-            "workspace 2's is every output's"
-        );
-        let key = |scope: &Scope| {
-            scope
-                .interface_key(&["taskbar", "edge"])
-                .map(|key| key.to_string())
+        assert_eq!(shown("HDMI-1", 1), InterfaceVariantName::default());
+        assert_eq!(shown("HDMI-1", 3), named("gone"));
+        assert_eq!(told.assigned_to(&Scope::output("HDMI-1")), None);
+        assert_eq!(told.scopes_assigned(&named("top")), [Scope::output("DP-2")]);
+        let third = Scope {
+            output: None,
+            workspace: workspace(3),
         };
+        assert_eq!(told.missing_variants(), [(third.clone(), named("gone"))]);
         assert_eq!(
-            key(&Scope::output("DP-2")).as_deref(),
-            Some("interface.outputs.DP-2.taskbar.edge")
-        );
-        assert_eq!(key(&Scope::default()).as_deref(), Some("taskbar.edge"));
-    }
-
-    #[test]
-    fn a_key_out_of_place_among_the_scopes_is_stray() {
-        let stray = |table| stray_key(&table);
-        assert_eq!(
-            stray(json!({ "outputs": { "DP-2": { "taskbar": { "height": 3 } } } })).as_deref(),
-            Some("outputs.DP-2.taskbar.height")
-        );
-        assert_eq!(
-            stray(json!({ "workspaces": { "two": { "taskbar": { "edge": "top" } } } })).as_deref(),
-            Some("workspaces.two")
-        );
-        assert_eq!(
-            stray(json!({ "outputs": { "DP-2": { "outputs": {} } } })).as_deref(),
-            Some("outputs.DP-2.outputs")
-        );
-        assert_eq!(
-            stray(json!({ "interface": { "taskbar": {} } })).as_deref(),
-            Some("interface")
-        );
-        assert_eq!(
-            stray(json!({
-                "outputs": { "DP-2": { "workspaces": { "1": { "blur": { "enabled": true } } } } },
-            })),
-            None
+            third.interface_key(&["variant"]).map(|key| key.to_string()),
+            Some("interface.workspaces.3.variant".to_owned())
         );
     }
 
     #[test]
-    fn a_key_is_of_the_interface_if_it_is_one_or_is_inside_one() {
-        assert!(is_interface(&["taskbar", "edge"]));
-        assert!(is_interface(&[
-            "windows",
-            "frame",
-            "titlebar_buttons",
-            "left"
-        ]));
-        assert!(!is_interface(&["taskbar"]), "the table holds more");
-        assert!(!is_interface(&["taskbar", "height"]));
-        assert!(is_interface(&["interface", "outputs", "DP-2"]));
+    fn the_built_in_variant_is_named_and_has_no_settings_of_its_own() {
+        let built_in = InterfaceVariantName::default();
+        assert!(told().variants.contains(&built_in));
+        assert_eq!(InterfaceVariants::key_of(&built_in, TASKBAR_EDGE), None);
+        assert_eq!(
+            InterfaceVariants::key_of(&named("red tint"), TASKBAR_EDGE).map(|key| key.to_string()),
+            Some("interface_variants.\"red tint\".taskbar.edge".to_owned())
+        );
+        assert_eq!(
+            setting_of(&["windows", "frame", "titlebar_buttons", "left"]),
+            Some(TITLEBAR_BUTTONS)
+        );
+        assert_eq!(setting_of(&["taskbar", "height"]), None);
     }
 }

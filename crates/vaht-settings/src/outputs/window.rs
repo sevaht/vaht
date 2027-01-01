@@ -2,7 +2,7 @@
 //!
 //! Along the top is the profile being edited. Then come the picture of the
 //! outputs with their wallpapers, and tabs of what can be set of the output
-//! selected, of the style, of the wallpapers, of the interface settings and of
+//! selected, of the style, of the wallpapers, of the interface variants and of
 //! the profile. Along the bottom are the buttons that apply, save and revert.
 //!
 //! [`OutputsWindow::show`] brings the window up to date with its [`Outputs`]
@@ -35,16 +35,20 @@ use wallpaper_tab::WallpaperTab;
 
 mod bottom_bar;
 mod interface_tab;
+mod interface_variant_editor;
 mod layout_tab;
+mod own_mark;
 mod profile_tab;
 mod prompts;
 mod scope_list;
 mod scoped;
 mod style_options;
 mod style_tab;
+mod style_variant_editor;
 mod taskbar_buttons;
 mod top_bar;
-mod variant_editor;
+mod variant_assignment;
+mod variant_head;
 mod wallpaper_tab;
 
 /// How wide the window opens, in pixels.

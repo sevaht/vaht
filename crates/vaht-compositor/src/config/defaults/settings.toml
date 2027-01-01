@@ -21,6 +21,71 @@
 # style = "classic"
 # style_variant = "red tint"
 
+# An interface variant is a choice of what each output's frames, taskbar and
+# menus are like, under a name. `built-in` is the one every output shows until
+# another is made, and cannot be changed: it has the values below. One has
+# another as its parent, the built-in one when it names none, and says only
+# what differs. Which shows where is the interface table: the one every output
+# shows, and what an output by connector, or a workspace by number, shows
+# instead.
+# [interface]
+# variant = "compact"
+# [interface.outputs.HDMI-A-1]
+# variant = "tv"
+# [interface_variants.tv]
+# parent = "compact"
+# taskbar = { auto_hide = true }
+#
+# [interface_variants.compact.windows]
+# # How opaque windows are, focused and not: 0 to 255 (opaque). set-alpha
+# # changes one window's.
+# focused_alpha = 255
+# unfocused_alpha = 255
+# [interface_variants.compact.windows.snapping]
+# # Whether dragging to the middle of the top edge, above where it is drawn,
+# # shows a picker of layouts: letting go on a layout's cell puts the window
+# # there.
+# layout_picker = true
+# [interface_variants.compact.windows.frame]
+# # A strip along the bottom, with a resize grip at each end; the style's
+# # window.handle height sets how tall.
+# handle = false
+# # Whether the titlebar shows the window's icon left of its title: the one
+# # the window names or draws, else its application's.
+# icon = true
+# # The buttons left and right of the title, each left to right: shade, stick,
+# # minimize, maximize, close, menu (the window menu).
+# titlebar_buttons = { left = [], right = ["minimize", "maximize", "close"] }
+# [interface_variants.compact.taskbar]
+# edge = "bottom"                     # or top
+# # How many rows tall it is, each as tall as the style's taskbar: a number
+# # (always that many), or "auto": one, and another whenever the window list
+# # reaches taskbar.row_limit, up to taskbar.max_rows. The window list and the
+# # tray wrap across the rows; the tray never adds one.
+# rows = "auto"
+# # Whether it hides until the pointer touches its edge.
+# auto_hide = false
+# # Left to right: workspace-previous, workspace-name, workspace-next,
+# # window-previous, window-list, window-next (the two arrows focus the window
+# # before or after in the window list, and sit either side of it), tray, clock,
+# # and button:<name>, a button of your own (taskbar.buttons).
+# widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-list", "tray", "clock"]
+# # strftime: %k:%M is the hour, space-padded, and the minutes.
+# clock = { format = "%k:%M" }
+# [interface_variants.compact.menus]
+# # Whether menus show icons at all. Off, no item has one, whatever else says.
+# icons = true
+# # Whether lists of windows show each window's icon beside its title.
+# window_icons = true
+# # Whether an item that runs a program (`exec`, `focus-or-exec`) and says
+# # nothing of its icon shows the program's: the icon of its desktop entry or
+# # the icon theme. `icon = ""` on an item says it has none.
+# infer_icons = true
+# [interface_variants.compact.blur]
+# # Whether programs that ask have what is behind them blurred. Off, vaht tells
+# # them it cannot.
+# enabled = true
+
 [focus]
 # click: a window takes focus when clicked. sloppy: when the pointer
 # enters it, keeping it while the pointer is on the desktop. strict-sloppy:
@@ -46,10 +111,6 @@ column_direction = "top-to-bottom"  # or bottom-to-top
 # window's edge to snap to it, in pixels; 0 turns snapping off.
 edge_snap_distance = 10
 double_click_milliseconds = 250
-# How opaque windows are, focused and not: 0 to 255 (opaque). set-alpha
-# changes one window's.
-focused_alpha = 255
-unfocused_alpha = 255
 # Whether a window resized by hand takes each size as the pointer moves;
 # false shows an outline instead, and the window takes its size when the
 # drag ends.
@@ -62,10 +123,6 @@ opaque_resize = false
 enabled = true
 # How close, in pixels, the pointer must come to the edge.
 zone_distance = 10
-# Whether dragging to the middle of the top edge, above where it is drawn,
-# shows a picker of layouts: letting go on a layout's cell puts the window
-# there.
-layout_picker = true
 # Each layout's thumbnail width (60 to 300), and how many to a row (0: as
 # many as fit).
 picker_size = 120
@@ -84,34 +141,18 @@ layouts = [
 ]
 
 [windows.frame]
-# A strip along the bottom, with a resize grip at each end; the style's
-# window.handle height sets how tall.
-handle = false
-# Whether the titlebar shows the window's icon left of its title: the one
-# the window names or draws, else its application's.
-icon = true
 # Whether a window maximized along both axes loses the borders along its
 # outer edges (and its rounded corners), as on Windows: the titlebar stays,
 # and the line under it. A press on the screen's edge then reaches the
 # window's content, not a border that drags.
 hide_outer_borders_when_maximized = true
 
-[windows.frame.titlebar_buttons]
-# The buttons left and right of the title, each left to right: shade, stick,
-# minimize, maximize, close, menu (the window menu).
-left = []
-right = ["minimize", "maximize", "close"]
-
 [workspaces]
 names = ["Workspace 1", "Workspace 2", "Workspace 3", "Workspace 4"]
 
 [taskbar]
 enabled = true
-# How many rows tall it is, each as tall as the style's taskbar: a number
-# (always that many), or "auto": one, and another whenever the window list
-# reaches row_limit, up to max_rows. The window list and the tray wrap across
-# the rows; the tray never adds one.
-rows = "auto"
+# The most rows a taskbar with rows = "auto" (an interface variant's) has.
 max_rows = 2
 # What makes a taskbar with rows = "auto" take another row: entries narrower
 # than { percent = <1 to 100> } of the width of the output the taskbar is on,
@@ -125,7 +166,6 @@ on_every_output = true
 # the primary output (outputs.toml).
 # Whose windows each taskbar lists: "all" outputs', or its "own-output"'s.
 windows = "own-output"
-edge = "bottom"                     # or top
 # How much of the edge it spans, 1 to 100 percent, and where it sits when
 # narrower: left, center or right.
 width_percent = 100
@@ -133,28 +173,23 @@ align = "center"
 # Whether maximized and tiled windows leave the taskbar uncovered; an
 # auto-hiding taskbar never reserves its space.
 reserve_space = true
-# Whether it hides until the pointer touches its edge, and how long after
-# the pointer leaves it it hides again.
-auto_hide = false
+# How long after the pointer leaves one that hides (an interface variant's
+# auto_hide) it hides again.
 auto_hide_delay_milliseconds = 500
-# Left to right: workspace-previous, workspace-name, workspace-next,
-# window-previous, window-list, window-next (the two arrows focus the window
-# before or after in the window list, and sit either side of it), tray, clock,
-# and button:<name>, a button of your own, described below.
-widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-list", "tray", "clock"]
 
 # A button of your own has a label, an icon (a theme's icon name or a picture
 # file) or both, and says what each mouse button and turn of the wheel runs
 # (Left, Middle, Right, Back, Forward, ScrollUp, ScrollDown), an action or a
 # list of them. A menu it opens starts at the button, which is drawn pressed
-# until the menu closes. Add "button:<name>" to widgets above to show one.
+# until the menu closes. Add "button:<name>" to the widgets of an interface
+# variant to show one.
 #
 # root-menu is vaht's own, the one `click-button root-menu` (the default
 # binding of tapping Super) clicks: with it on a taskbar the root menu opens
-# at the button, and without, at the pointer. Add "button:root-menu" to
-# widgets to show it. To change it, describe it here as any button is, which
-# replaces vaht's whole: a label, an icon (a theme's icon name or a picture
-# file) or both, and what each click runs:
+# at the button, and without, at the pointer. Add "button:root-menu" to the
+# widgets of an interface variant to show it. To change it, describe it here as
+# any button is, which replaces vaht's whole: a label, an icon (a theme's icon
+# name or a picture file) or both, and what each click runs:
 #
 # [taskbar.buttons.root-menu]
 # icon = "start-here"
@@ -192,10 +227,6 @@ activation_grace_milliseconds = 500
 enabled = true
 delay_milliseconds = 500
 
-[taskbar.clock]
-# strftime: %k:%M is the hour, space-padded, and the minutes.
-format = "%k:%M"
-
 [menus]
 # How long the pointer rests on a submenu's item before it opens.
 submenu_delay_milliseconds = 200
@@ -203,14 +234,6 @@ submenu_delay_milliseconds = 200
 # with what was typed (item-start), has it anywhere (anywhere), or nothing
 # (off). Backspace takes a letter back.
 search = "item-start"
-# Whether menus show icons at all. Off, no item has one, whatever else says.
-icons = true
-# Whether lists of windows show each window's icon beside its title.
-window_icons = true
-# Whether an item that runs a program (`exec`, `focus-or-exec`) and says nothing
-# of its icon shows the program's: the icon of its desktop entry or the icon
-# theme. `icon = ""` on an item says it has none.
-infer_icons = true
 
 [wallpaper]
 # An image (PNG, JPEG, WebP, GIF and other common formats) drawn under
@@ -326,9 +349,8 @@ repeat_rate = 25
 #   natural_scroll = true
 
 [blur]
-# Whether programs that ask (foot's blur=yes, panels) have what is behind
-# them blurred, as frosted glass. Off, vaht tells them it cannot.
-enabled = true
+# What is behind the windows of programs that ask (foot's blur=yes, panels) is
+# blurred, as frosted glass, where the interface variant shown has it.
 # How wide (passes, 1 to 6: each halves the background once more) and how
 # soft (spread, 1 to 10 pixels between samples) the blur is.
 passes = 3

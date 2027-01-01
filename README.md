@@ -89,9 +89,10 @@ options choose its colors (`--separate` keeps them apart).
 
 Colors, fonts and textures are a *style* (`styles/<name>.toml`, the `style`
 setting). Which taskbar widgets, clock and window buttons are shown, whether
-frames have a resize handle, and the like, are *interface settings*: ordinary
-settings in `settings.toml`, each also a checkbox or choice under the root
-menu's vaht ▸ Interface, so they stay as they are whatever the style.
+frames have a resize handle, and the like, are an *interface variant*: a named
+choice of them in `settings.toml`, which any output or workspace can show, and
+which stays as it is whatever the style. The root menu's vaht ▸ Interface
+chooses and changes them.
 
 ## Windows
 
@@ -134,7 +135,7 @@ ask which screen or window to share with vaht's own menu. It installs
 `vaht-settings` too, the Global settings window, which edits the settings
 that have one value everywhere (`vaht run global-settings`, or *Global
 Settings* in the root menu), `vaht-outputs`, the Output settings window,
-which arranges outputs, chooses the style, wallpaper and interface settings
+which arranges outputs, chooses the style, wallpaper and interface variant
 of each output and workspace, and manages output profiles and their audio
 (`vaht run output-settings`, or *Output Settings* in the root menu),
 `vaht-bindings`, the Bindings window, which changes what the keys and mouse

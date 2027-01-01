@@ -9,10 +9,12 @@ use std::path::Path;
 
 use vaht_ipc::{
     LookWithVariants, Scope, Scoped as _, StyleOptionKind, StyleVariantName, StyleVariantTitles,
+    VariantFamily as _,
 };
 use vaht_ui::Style;
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
+use super::scopes::{MenuPlace, OfferedScope};
 use crate::config::options::{ListedOption, OptionLibrary};
 use crate::config::{
     Action, Command, Config, LookId, Looks, SettingChange, StyleAssignment, StyleFile,
@@ -118,9 +120,33 @@ impl<'state> StyleLister<'state> {
         }
     }
 
-    /// Returns what `scope` of `look`, the configuration's, can choose, without
-    /// any narrower scope's.
-    pub(crate) fn choices(&mut self, look: &LookWithVariants, scope: Scope) -> StyleChoices {
+    /// Returns the lists of a menu at `place`, of `look`, the configuration's.
+    ///
+    /// The options alone are of the look in effect there.
+    pub(crate) fn lists(&mut self, look: &LookWithVariants, place: &MenuPlace) -> StyleLists {
+        let shown = look.look.shown_on(&place.connector, Some(place.workspace));
+        StyleLists {
+            styles: self.choices_within(look, &place.offered(&look.look)),
+            in_effect: self.choices(look, shown.scope),
+        }
+    }
+
+    /// Returns what `offered` can choose, and each narrower scope in it.
+    fn choices_within(&mut self, look: &LookWithVariants, offered: &OfferedScope) -> StyleChoices {
+        let mut choices = self.choices(look, offered.scope.clone());
+        choices.narrower = offered
+            .narrower
+            .iter()
+            .map(|(label, narrower)| NarrowerStyles {
+                label: label.clone(),
+                choices: self.choices_within(look, narrower),
+            })
+            .collect();
+        choices
+    }
+
+    /// Returns what `scope` of `look` can choose, without any narrower scope's.
+    fn choices(&mut self, look: &LookWithVariants, scope: Scope) -> StyleChoices {
         let assigned = look.assigned_to(&scope);
         let options = match &assigned {
             Some(variant) => self.options(look, &scope, variant),

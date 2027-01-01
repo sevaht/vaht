@@ -24,15 +24,18 @@ use std::time::Duration;
 
 use schemars::JsonSchema;
 use smithay::utils::{Logical, Point, Size};
-use vaht_ipc::Wallpapers;
-use vaht_ipc::{Look, LookChoice, LookWithVariants, OutputLook, StyleVariants, WorkspaceNumber};
+use vaht_ipc::{
+    Interface, InterfaceVariants, Look, LookChoice, LookWithVariants, OutputLook, StyleVariants,
+    Wallpapers, WorkspaceNumber,
+};
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{
     AccelProfile, AccelSpeed, ClickMethod, DeviceSettings, InputSettings, ScrollMethod, SendEvents,
     TapButtonMap,
 };
-pub(crate) use self::interface::{FrameShown, FramesShown, InterfaceId, ScopedInterfaces};
+pub(super) use self::interface::built_in_interface;
+pub(crate) use self::interface::{FrameShown, FramesShown, InterfaceId, InterfacePart};
 pub(crate) use self::length::{Length, WidthPercent};
 pub(crate) use self::lock::LockSettings;
 pub(crate) use self::logging::{FileCount, LoggingSettings};
@@ -93,14 +96,18 @@ pub(crate) struct Settings {
     pub(crate) workspaces: WorkspaceSettings,
     /// How menus search, and which icons they show.
     pub(crate) menus: MenuSettings,
-    /// The interface settings of outputs, workspaces, and outputs on
-    /// workspaces.
+    /// Which interface variant each output shows, perhaps others on some
+    /// workspaces: `variant` in `[interface]`, `[interface.outputs.HDMI-A-1]`,
+    /// `[interface.workspaces.2]` and
+    /// `[interface.outputs.HDMI-A-1.workspaces.2]`.
+    pub(crate) interface: Interface,
+    /// The interface variants: what the taskbar, frames and menus show, and
+    /// blur, under a name: `[interface_variants.compact]`.
     ///
-    /// Each has only those that differ from the settings' own:
-    /// `[interface.outputs.HDMI-A-1.taskbar]`,
-    /// `[interface.workspaces.2.blur]`,
-    /// `[interface.outputs.HDMI-A-1.workspaces.2.windows.frame]`.
-    pub(crate) interface: ScopedInterfaces,
+    /// `interface` and the output profiles say which is shown where. The Output
+    /// settings window edits them.
+    #[schemars(extend("x-vaht-window" = "outputs"))]
+    pub(crate) interface_variants: InterfaceVariants<InterfacePart>,
     /// How pointing devices behave.
     pub(crate) input: InputSettings,
     /// How a held key repeats.
@@ -286,8 +293,10 @@ pub(crate) struct WindowSettings {
     /// The longest time between the presses of a double click.
     double_click_milliseconds: u64,
     /// How opaque a focused window is, 0 to 255.
+    #[serde(skip)]
     focused_alpha: u8,
     /// How opaque an unfocused window is, 0 to 255.
+    #[serde(skip)]
     unfocused_alpha: u8,
     /// Whether a window resized by hand takes each size as the pointer moves.
     ///
@@ -301,16 +310,6 @@ pub(crate) struct WindowSettings {
 }
 
 impl WindowSettings {
-    /// Returns how opaque a focused window is, 0 to 255.
-    pub(crate) const fn focused_alpha(&self) -> u8 {
-        self.focused_alpha
-    }
-
-    /// Returns how opaque an unfocused window is, 0 to 255.
-    pub(crate) const fn unfocused_alpha(&self) -> u8 {
-        self.unfocused_alpha
-    }
-
     /// Returns the longest time between the presses of a double click.
     pub(crate) const fn double_click_interval(&self) -> Duration {
         Duration::from_millis(self.double_click_milliseconds)
@@ -352,6 +351,7 @@ pub(crate) struct SnapSettings {
     /// How close, in pixels, the pointer must come to an edge.
     pub(crate) zone_distance: u16,
     /// Whether dragging to the middle of the top edge shows the layout picker.
+    #[serde(skip)]
     pub(crate) layout_picker: bool,
     /// How wide each layout's thumbnail is, in pixels (60 to 300).
     pub(crate) picker_size: u16,
@@ -447,11 +447,14 @@ impl Default for SnapSettings {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct FrameSettings {
     /// The buttons on each side of the title.
+    #[serde(skip)]
     pub(crate) titlebar_buttons: TitlebarButtons,
     /// Whether frames have a handle along the bottom, with grips, as tall
     /// as the style's `window.handle` height.
+    #[serde(skip)]
     pub(crate) handle: bool,
     /// Whether the titlebar shows the window's icon left of its title.
+    #[serde(skip)]
     pub(crate) icon: bool,
     /// Whether a window maximized along both axes has no borders along its
     /// outer edges, and square corners.
@@ -528,11 +531,14 @@ pub(crate) struct MenuSettings {
     ///
     /// With this off, no item has one, whatever its own or the settings below
     /// say.
+    #[serde(skip)]
     pub(crate) icons: bool,
     /// Whether lists of windows show each window's icon.
+    #[serde(skip)]
     pub(crate) window_icons: bool,
     /// Whether an item that runs a program and names no icon shows the
     /// program's.
+    #[serde(skip)]
     pub(crate) infer_icons: bool,
 }
 

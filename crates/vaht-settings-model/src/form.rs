@@ -299,6 +299,16 @@ impl Section {
         }
     }
 
+    /// Has none of its settings be one that can be left unset.
+    fn make_all_required(&mut self) {
+        for setting in &mut self.settings {
+            setting.is_optional = false;
+        }
+        for section in &mut self.sections {
+            section.make_all_required();
+        }
+    }
+
     /// Returns every setting in this section and those inside it, depth
     /// first.
     #[must_use]
@@ -330,6 +340,29 @@ impl Form {
         if root.settings.is_empty() && root.sections.is_empty() {
             return Err(FormError::NoSettings);
         }
+        Ok(Self { root })
+    }
+
+    /// Builds the form of one item of the table of items by name at `key`, whose
+    /// settings are at their keys within an item.
+    ///
+    /// An item leaves a setting to another, so none is optional: the default the
+    /// schema gives is what the last of them has.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the schema has no such form.
+    pub fn of_item(schema: &Value, key: &str) -> Result<Self, FormError> {
+        let reader = SchemaReader { root: schema };
+        let item = schema
+            .get("properties")
+            .and_then(|properties| properties.get(key))
+            .map(|items| reader.resolve(items))
+            .transpose()?
+            .and_then(|items| SchemaReader::values_of(items.schema))
+            .ok_or(FormError::NoSettings)?;
+        let mut root = reader.section(&[], item, item, 0)?;
+        root.make_all_required();
         Ok(Self { root })
     }
 
@@ -1406,6 +1439,29 @@ mod tests {
         for key in ["mixed", "cells"] {
             assert_eq!(setting(&form, key).kind, SettingKind::Raw, "{key}");
         }
+    }
+
+    #[test]
+    fn the_form_of_an_item_has_its_settings_at_their_keys_within_it() {
+        let schema = json!({
+            "properties": {
+                "sizes": { "$ref": "#/$defs/Sizes" },
+            },
+            "$defs": {
+                "Sizes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Size" } },
+                "Size": { "type": "object", "properties": {
+                    "bar": { "$ref": "#/$defs/Bar" },
+                } },
+                "Bar": { "type": "object", "properties": {
+                    "rows": { "type": ["integer", "null"], "default": 2 },
+                } },
+            },
+        });
+        let form = Form::of_item(&schema, "sizes").expect("a table of items by name");
+        let rows = setting(&form, "bar.rows");
+        assert_eq!(rows.default, Some(json!(2)));
+        assert!(!rows.is_optional, "what it leaves out, another has");
+        assert!(Form::of_item(&schema, "bars").is_err());
     }
 
     #[test]

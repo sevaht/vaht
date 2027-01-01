@@ -403,8 +403,11 @@ mod tests {
         .expect("a test's temporary directory takes files");
         let source = ConfigSource::new(directory.path().to_path_buf());
         let key = |text: &str| ConfigPath::parse(text).expect("the test's key is well-formed");
-        let (model, passes, missing) =
-            (key("focus.model"), key("blur.passes"), key("taskbar.rows"));
+        let (model, passes, missing) = (
+            key("focus.model"),
+            key("blur.passes"),
+            key("taskbar.max_rows"),
+        );
         source
             .write_settings(&[(&model, None), (&passes, None), (&missing, None)])
             .expect("a test's temporary directory takes files");

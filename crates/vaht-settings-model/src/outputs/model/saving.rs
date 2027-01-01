@@ -4,47 +4,17 @@
 //! reverting do.
 
 use vaht_ipc::{
-    ConfigEdit, ConfigPath, InterfaceSettings, Look, LookWithVariants, ProfileEdit, ProfileFields,
-    ProfileLayout, StyleVariantName, StyleVariantTitles, StyleVariants, Wallpapers,
+    ConfigEdit, ConfigPath, Interface, InterfaceVariantName, InterfaceVariants,
+    InterfaceWithVariants, Look, LookWithVariants, ProfileEdit, ProfileFields, ProfileLayout,
+    StyleVariantName, StyleVariants, VariantFamily as _, Wallpapers,
 };
 
 use super::OutputsWindow;
 use crate::outputs::scoped::scope_name;
-use crate::outputs::style_variant_changes::{self, NewStyleVariantEdits};
-use crate::outputs::{interface_changes, look_changes, wallpaper_changes};
+use crate::outputs::variants::{NewVariantEdits, Variant, VariantUses};
+use crate::outputs::{interface_variant_changes, look_changes, wallpaper_changes};
 
-/// What uses a style variant, as people are told.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct StyleVariantUses {
-    /// What shows it: scopes of the look shown, and other looks.
-    pub shown_by: Vec<String>,
-    /// The variants whose parent it is.
-    pub parent_of: Vec<String>,
-}
-
-impl StyleVariantUses {
-    /// Returns whether nothing uses it.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.shown_by.is_empty() && self.parent_of.is_empty()
-    }
-
-    /// Returns them in words: `Used by DP-2. Parent of night.`
-    #[must_use]
-    pub fn sentence(&self) -> String {
-        if self.is_empty() {
-            return "Not used anywhere.".to_owned();
-        }
-        [("Used by", &self.shown_by), ("Parent of", &self.parent_of)]
-            .into_iter()
-            .filter(|(_, names)| !names.is_empty())
-            .map(|(what, names)| format!("{what} {}.", names.join(", ")))
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
-}
-
-/// The look, wallpapers and interface settings vaht says there are.
+/// The look, wallpapers and interface variants vaht says there are.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SettingsNow {
     /// The look the outputs have now: the profile in use's, if it carries
@@ -53,7 +23,7 @@ pub struct SettingsNow {
     /// The settings' own look, beneath the profile in use's.
     pub general_look: Look,
     /// The style variants there are, which any look may name.
-    pub style_variants: StyleVariantsNow,
+    pub style_variants: VariantsNow<StyleVariants>,
     /// The wallpapers the outputs show now, as the look.
     pub current_wallpaper: Wallpapers,
     /// The settings' own wallpapers, beneath the profile in use's.
@@ -62,23 +32,25 @@ pub struct SettingsNow {
     pub is_look_unsaved: bool,
     /// Whether the settings' own wallpapers are changed and not saved.
     pub is_wallpaper_unsaved: bool,
-    /// The interface settings set now: the profile in use's, if it carries
-    /// them, else the settings'.
-    pub current_interface: InterfaceSettings,
-    /// The settings' own interface settings, beneath the profile in use's.
-    pub general_interface: InterfaceSettings,
-    /// Whether the settings' own interface settings are changed and not
-    /// saved.
+    /// Which interface variant shows where now: as the profile in use says, if
+    /// it carries that, else as the settings do.
+    pub current_interface: Interface,
+    /// As the settings say, beneath the profile in use.
+    pub general_interface: Interface,
+    /// The interface variants there are, which any of those may name.
+    pub interface_variants: VariantsNow<InterfaceVariants>,
+    /// Whether what the settings say of which interface variant shows where is
+    /// changed and not saved.
     pub is_interface_unsaved: bool,
     /// Whether the picture outlines the selected output.
     pub outline: OutlineNow,
 }
 
-/// The style variants there are, which are always the settings' own.
+/// The variants of a kind there are, which are always the settings' own.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct StyleVariantsNow {
-    /// They, by style and name.
-    pub all: StyleVariants,
+pub struct VariantsNow<Variants> {
+    /// They.
+    pub all: Variants,
     /// Whether one is changed and not saved.
     pub is_unsaved: bool,
 }
@@ -108,7 +80,7 @@ pub enum Part {
     Style,
     /// The wallpapers.
     Wallpaper,
-    /// The interface settings.
+    /// Which interface variant shows where.
     Interface,
 }
 
@@ -130,9 +102,11 @@ pub enum Unsaved {
     StyleVariants,
     /// The wallpapers: the settings' own, or the selected profile's.
     Wallpaper,
-    /// The interface settings: the settings' own, or the selected
-    /// profile's.
+    /// Which interface variant shows where: as the settings say, or the
+    /// selected profile.
     Interface,
+    /// The interface variants, which are always the settings' own.
+    InterfaceVariants,
     /// Whether the picture outlines the selected output: always the settings'
     /// own.
     Outline,
@@ -177,18 +151,20 @@ pub struct Saving {
 /// What saving writes into `settings.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SavingSettings {
-    /// Whether the default look, wallpapers or interface settings, or whether
-    /// the picture outlines the selected output, are changed.
+    /// Whether the default look, wallpapers or interface variants shown, or
+    /// whether the picture outlines the selected output, are changed.
     pub defaults: bool,
     /// Whether the style variants are.
     pub style_variants: bool,
+    /// Whether the interface variants are.
+    pub interface_variants: bool,
 }
 
 impl SavingSettings {
     /// Returns whether anything of the settings is changed.
     #[must_use]
     pub const fn has_any(self) -> bool {
-        self.defaults || self.style_variants
+        self.defaults || self.style_variants || self.interface_variants
     }
 }
 
@@ -197,8 +173,8 @@ impl SavingSettings {
 pub struct Reverting {
     /// Whether vaht's changes of the settings are dropped.
     ///
-    /// They are the settings' own look, wallpapers or interface settings, the
-    /// style variants, or what the profile in use carries.
+    /// They are the settings' own look, wallpapers or interface variants shown,
+    /// the variants, or what the profile in use carries.
     pub settings: bool,
     /// The profile in use, to apply again, if the outputs are set up
     /// otherwise than it says.
@@ -206,8 +182,8 @@ pub struct Reverting {
 }
 
 impl OutputsWindow {
-    /// Follows vaht saying what the look, wallpapers and interface settings
-    /// are now.
+    /// Follows vaht saying what the look, wallpapers and interface variants are
+    /// now.
     ///
     /// What it has not answered yet stays as the person changed it.
     pub fn read_settings(&mut self, now: SettingsNow) {
@@ -280,9 +256,18 @@ impl OutputsWindow {
         }
         let variants = of(ConfigPath::is_of_style_variant);
         if !variants.is_empty()
-            && let Ok(changed) = style_variant_changes::apply(&now.style_variants.all, &variants)
+            && let Ok(changed) = StyleVariantName::apply(&now.style_variants.all, &variants)
         {
-            now.style_variants = StyleVariantsNow {
+            now.style_variants = VariantsNow {
+                all: changed,
+                is_unsaved: true,
+            };
+        }
+        let variants = of(ConfigPath::is_of_interface_variant);
+        if !variants.is_empty()
+            && let Ok(changed) = InterfaceVariantName::apply(&now.interface_variants.all, &variants)
+        {
+            now.interface_variants = VariantsNow {
                 all: changed,
                 is_unsaved: true,
             };
@@ -302,7 +287,7 @@ impl OutputsWindow {
                 [&mut now.current_interface, &mut now.general_interface],
                 &mut now.is_interface_unsaved,
                 in_use.is_some_and(|fields| fields.interface.is_some()),
-                |shown| interface_changes::apply(shown, &interface),
+                |shown| interface_variant_changes::apply_to_shown(shown, &interface),
             );
         }
         let outline = edits
@@ -376,10 +361,25 @@ impl OutputsWindow {
             .map_or_else(|| self.settings_now.general_wallpaper.clone(), |own| *own)
     }
 
-    /// Returns the interface settings shown, as [`Self::shown_look`] the
+    /// Returns the settings as vaht says they are, with what it has yet to
+    /// answer changed.
+    pub(crate) const fn settings_now(&self) -> &SettingsNow {
+        &self.settings_now
+    }
+
+    /// Returns which interface variant shows where, with the variants there are.
+    #[must_use]
+    pub fn shown_interface_with_variants(&self) -> InterfaceWithVariants {
+        InterfaceWithVariants {
+            interface: self.shown_interface(),
+            variants: self.settings_now.interface_variants.all.clone(),
+        }
+    }
+
+    /// Returns which interface variant shows where, as [`Self::shown_look`] the
     /// look.
     #[must_use]
-    pub fn shown_interface(&self) -> InterfaceSettings {
+    pub fn shown_interface(&self) -> Interface {
         if self.edits_live() {
             return self.settings_now.current_interface.clone();
         }
@@ -432,62 +432,56 @@ impl OutputsWindow {
         Ok(Vec::new())
     }
 
-    /// Makes the style variant `new` edits in, and returns the edits for vaht to
-    /// make.
+    /// Makes the variant `new` edits in, and returns the edits for vaht to make.
     ///
-    /// They are the variant's, and the look's unless the window keeps those.
+    /// They are the variant's, and those of what shows it unless the window
+    /// keeps them.
     ///
     /// # Errors
     ///
     /// Returns what is wrong if the edits cannot be made to the profile's.
-    pub fn add_style_variant(
+    pub fn add_variant<Name: Variant>(
         &mut self,
-        new: NewStyleVariantEdits,
+        new: NewVariantEdits,
     ) -> Result<Vec<ConfigEdit>, String> {
         let mut edits = new.variant;
-        if !new.look.is_empty() {
-            edits.extend(self.edit_look(new.look)?);
+        if !new.shown.is_empty() {
+            edits.extend(Name::edit_shown(self, new.shown)?);
         }
         Ok(edits)
     }
 
-    /// Returns what uses the style variant `name`, as people are told, other
-    /// variants called as `titles` says.
+    /// Returns what uses the variant `name`, as people are told, other variants
+    /// called as `title` says.
     #[must_use]
-    pub fn style_variant_uses(
+    pub fn variant_uses<Name: Variant>(
         &self,
-        name: &StyleVariantName,
-        titles: StyleVariantTitles,
-    ) -> StyleVariantUses {
-        let scopes_in = |look: &Look| {
-            LookWithVariants {
-                look: look.clone(),
-                ..LookWithVariants::default()
-            }
-            .scopes_assigned(name)
-        };
-        let is_carried = self.carries(Part::Style);
-        let of_settings = (is_carried && !scopes_in(&self.settings_now.general_look).is_empty())
+        name: &Name,
+        title: impl Fn(&Name) -> String,
+    ) -> VariantUses {
+        let shown = Name::shown_in(self);
+        let here: Vec<String> = name.scopes_in(&shown).iter().map(scope_name).collect();
+        let is_carried = self.carries(Name::PART);
+        let of_settings = (is_carried && !name.scopes_in_settings(self).is_empty())
             .then(|| "the default settings".to_owned());
         let selected = self.selected_profile().map(|profile| &profile.name);
         let of_profiles = self
             .profiles
             .iter()
             .filter(|profile| Some(&profile.name) != selected)
-            .filter(|profile| {
-                let look = profile.fields.look.as_ref();
-                look.is_some_and(|look| !scopes_in(look).is_empty())
-            })
+            .filter(|profile| !name.scopes_in_profile(&profile.fields).is_empty())
             .map(|profile| format!("profile \"{}\"", profile.name));
-        let children = self.settings_now.style_variants.all.children_of(name);
-        StyleVariantUses {
-            shown_by: scopes_in(&self.shown_look())
-                .iter()
-                .map(scope_name)
+        VariantUses {
+            shown_by: here
+                .into_iter()
                 .chain(of_settings)
                 .chain(of_profiles)
                 .collect(),
-            parent_of: children.iter().map(|child| titles.of(child)).collect(),
+            parent_of: Name::family(&shown)
+                .children_of(name)
+                .iter()
+                .map(title)
+                .collect(),
         }
     }
 
@@ -508,7 +502,7 @@ impl OutputsWindow {
         Ok(Vec::new())
     }
 
-    /// Makes `edits` to the interface settings shown, as
+    /// Makes `edits` to which interface variant shows where, as
     /// [`Self::edit_look`] to the look.
     ///
     /// # Errors
@@ -520,7 +514,9 @@ impl OutputsWindow {
         }
         let mut fields = self.fields();
         let own = fields.interface.as_deref().cloned().unwrap_or_default();
-        fields.interface = Some(Box::new(interface_changes::apply(&own, &edits)?));
+        fields.interface = Some(Box::new(interface_variant_changes::apply_to_shown(
+            &own, &edits,
+        )?));
         self.set_fields(fields);
         Ok(Vec::new())
     }
@@ -585,6 +581,9 @@ impl OutputsWindow {
         {
             unsaved.push(Unsaved::Interface);
         }
+        if now.interface_variants.is_unsaved {
+            unsaved.push(Unsaved::InterfaceVariants);
+        }
         if now.outline.is_unsaved {
             unsaved.push(Unsaved::Outline);
         }
@@ -639,6 +638,7 @@ impl OutputsWindow {
                 || now.is_interface_unsaved
                 || now.outline.is_unsaved,
             style_variants: now.style_variants.is_unsaved,
+            interface_variants: now.interface_variants.is_unsaved,
         }
     }
 

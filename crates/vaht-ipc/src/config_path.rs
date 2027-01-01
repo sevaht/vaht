@@ -12,7 +12,7 @@ use std::fmt;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 
-use crate::{Look, StyleVariants, Wallpapers, interface};
+use crate::{Interface, InterfaceVariants, Look, StyleVariants, Wallpapers};
 
 /// The address of a setting: the keys to follow from the top of its file.
 ///
@@ -151,11 +151,17 @@ impl ConfigPath {
         Wallpapers::is_key(&self.0)
     }
 
-    /// Returns whether it is the address of an interface setting, or of
-    /// part of one.
+    /// Returns whether it is the address of part of which interface variant
+    /// shows where.
     #[must_use]
     pub fn is_of_interface(&self) -> bool {
-        interface::is_interface(&self.0)
+        Interface::is_key(&self.0)
+    }
+
+    /// Returns whether it is the address of part of an interface variant.
+    #[must_use]
+    pub fn is_of_interface_variant(&self) -> bool {
+        InterfaceVariants::is_key(&self.0)
     }
 
     /// Returns whether `character` may be in a part written without quotes.

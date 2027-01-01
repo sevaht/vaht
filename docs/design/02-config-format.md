@@ -129,18 +129,11 @@ show_position = false
 edge_snap_distance = 10         # edgeSnapThreshold
 edge_resize_snap_distance = 0
 snap_zones = true               # enableWindowSnapping
-snap_layout_picker = true
 double_click_milliseconds = 250
 tooltip_delay_milliseconds = 500
 
 [windows.frame]
-handle = false                  # defaultDeco 0x3fd = everything except the handle
-icon = true                     # tabs.intitlebar and tabs.usePixmap
 hide_outer_borders_when_maximized = true   # new: no outer lines (and square corners) while maximized
-
-[windows.frame.titlebar_buttons]
-left = []                       # titlebar.left
-right = ["shade", "minimize", "maximize", "close"]   # titlebar.right
 
 [windows.maximize]
 ignore_size_increments = true   # maxIgnoreIncrement
@@ -154,15 +147,11 @@ wrap_at_edges = false           # workspacewarping (its offsets/axes keep their 
 
 [taskbar]
 outputs = "primary"             # primary | all | [output matches]   (onhead 1)
-edge = "bottom"                 # placement BottomCenter
-alignment = "center"
+alignment = "center"            # placement BottomCenter
 width_percent = 100
 height = "style"                # or pixels (height 0 = from the style)
-rows = "auto"                   # new: a number, or "auto" up to max_rows (00 §5)
-auto_hide = false
 reserve_space = true            # maxOver = false
 layer = "dock"
-widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-list", "tray", "clock"]
 
 [taskbar.window_list]
 show = { workspace = "current" }    # a window matcher (§5); iconbar.mode (workspace)
@@ -173,9 +162,23 @@ entry_width = "fill"                # alignment Relative; Left: { max = iconWidt
 icons = true                        # usePixmap
 text_padding = 10                   # iconTextPadding
 
-[taskbar.clock]
-format = "%k:%M"
-format_tall = "%k:%M\n%a %d %b"     # new: used when the taskbar has room for two lines
+[interface]
+variant = "fluxbox"             # what every output shows (§10.3)
+
+[interface_variants.fluxbox.windows]
+snapping = { layout_picker = true }
+[interface_variants.fluxbox.windows.frame]
+handle = false                  # defaultDeco 0x3fd = everything except the handle
+icon = true                     # tabs.intitlebar and tabs.usePixmap
+[interface_variants.fluxbox.windows.frame.titlebar_buttons]
+left = []                       # titlebar.left
+right = ["shade", "minimize", "maximize", "close"]   # titlebar.right
+[interface_variants.fluxbox.taskbar]
+edge = "bottom"                 # placement BottomCenter
+rows = "auto"                   # new: a number, or "auto" up to max_rows (00 §5)
+auto_hide = false
+widgets = ["workspace-previous", "workspace-name", "workspace-next", "window-list", "tray", "clock"]
+clock = { format = "%k:%M" }
 
 [taskbar.tray]
 pin_left = []
@@ -234,20 +237,19 @@ rest by name, so a setting never silently does nothing:
   and its kin): `enabled` (on by default), `zone_distance`; a window let go within it of
   the left, right or bottom edge takes that half, of a corner that quarter,
   of the top edge the whole usable area, restoring to where the move began;
-  a blue preview just under the window shows where. `layout_picker`,
-  `picker_size`, `picker_columns` and `layouts` (cells in thousandths, as
+  a blue preview just under the window shows where. `picker_size`, `picker_columns` and `layouts` (cells in thousandths, as
   `tile` takes them; fluxland's eight by default): dragging to the middle of
   the top edge, above where it is drawn, shows a panel of layouts
-  (`layout_picker`, on by default), and letting go on a cell puts the window
+  (an interface variant's `layout_picker`, on by default, §10.3), and letting go on a cell puts the window
   there. The rest of the top edge only maximizes.
-- `[windows]`: `edge_snap_distance`, `double_click_milliseconds`, `focused_alpha`
-  and `unfocused_alpha` (0 to 255; `set-alpha` changes one window's),
+- `[windows]`: `edge_snap_distance`, `double_click_milliseconds`,
   `opaque_resize` (off by default: less work for the GPU)
   (false shows an outline of the new frame, in the style's `wireframe`,
   while resizing, and the
   window takes the size when the drag ends; from Fluxbox's
-  `opaqueResize`), and `[windows.frame]`
-  with `titlebar_buttons` (a table of `left` and `right`, buttons `shade`, `stick`,
+  `opaqueResize`). An interface variant (§10.3) has `focused_alpha` and
+  `unfocused_alpha` (0 to 255; `set-alpha` changes one window's), and
+  `windows.frame` with `titlebar_buttons` (a table of `left` and `right`, buttons `shade`, `stick`,
   `minimize`, `maximize`, `close`, `menu`; the `maximize` button is a box, and
   while its window is maximized, two boxes: a restore button, as that is what
   clicking it does; `stick` is a pinned square while the window is on every
@@ -352,7 +354,7 @@ rest by name, so a setting never silently does nothing:
   (04 §8.1), the pointer an X11 window sees stays in step while it moves
   (04 §8.2), and a window whose Motif hints ask for no decorations gets no
   frame.
-- `[blur]` (new): `enabled` (on by default), `passes` (1 to 6, 3) and
+- `[blur]` (new; an interface variant says whether it is `enabled`, on by default): `passes` (1 to 6, 3) and
   `spread` (1 to 10 pixels, 3). A program asking for what is behind part
   of a surface to be blurred (`ext-background-effect-v1`: foot's
   `blur=yes`, panels) has it drawn as frosted glass, with a dual Kawase
@@ -464,9 +466,10 @@ rest by name, so a setting never silently does nothing:
   and workspace name span the rows. Windows keep off every row, and
   maximized ones resize as an `"auto"` taskbar grows or shrinks) and
   `align` (`left`, `center`, `right`; from `placement`'s
-  second half), `auto_hide` and `auto_hide_delay_milliseconds` (hidden until the
-  pointer touches the edge, hidden again that long after it leaves; an
-  auto-hiding taskbar reserves nothing, and its clock rests while hidden),
+  second half), `auto_hide_delay_milliseconds` (with an interface variant's
+  `auto_hide` it is hidden until the
+  pointer touches the edge, and hidden again that long after it leaves; it then
+  reserves nothing, and its clock rests while hidden),
   `reserve_space`, `[taskbar.tray] activation_grace_milliseconds` (from fluxland's
   `systray.activationGrace`: for that long after a click on a tray item,
   its program may bring its windows forward without a token, as its menu
@@ -498,10 +501,11 @@ rest by name, so a setting never silently does nothing:
   window's Interface tab has a Taskbar buttons block under the taskbar's
   settings that adds, changes and removes them: a name, label, icon, a command
   for each click (a menu picked from those vaht has, or any other command, as
-  the Bindings window takes it) and whether the default widgets list it; one
-  edit makes them all or none, and removing a button takes it out of that
-  list too. A button is the same on every output, as `taskbar.buttons` is not
-  an interface setting,
+  the Bindings window takes it) and whether the variant being edited lists it; one
+  edit makes them all or none, and renaming or removing a button does so in
+  the list of every variant that has it. A button is the same on every output:
+  `taskbar.buttons` is no part of an interface variant. Which widgets there are,
+  the `edge`, `rows` and the `clock`'s `format` are an interface variant's (§10.3),
   `[taskbar.window_list]` with `show` (a matcher),
   `entry_width` (`"fill"`, sharing the whole list, or `{ max = <length> }`, from
   `iconbar.alignment` and `iconWidth`; a length is a number of pixels, which
@@ -528,8 +532,8 @@ rest by name, so a setting never silently does nothing:
   those directories, and one that appears later. A picture changed on its own
   shows after a reload; from
   `iconbar.usePixmap`), `[taskbar.tray]` with `pin_left` and `pin_right`
-  (item ids, from `systray.pinLeft` and `systray.pinRight`), and
-  `[taskbar.clock]` with `format`, checked when read. The tray hosts
+  (item ids, from `systray.pinLeft` and `systray.pinRight`). The clock's
+  `format` is checked when read. The tray hosts
   StatusNotifierItems: it serves the watcher on the session bus, or hosts
   for another program's; it learns of items and their changes only from
   the bus's signals; a left, middle or right click asks the item to
@@ -574,7 +578,7 @@ A command is written in one of three forms:
    | `"workspace 3"` | `{ workspace = 3 }` |
    | `"snap-step left"` | `{ snap-step = "left" }` |
    | `"start-resizing nearest-corner"` | `{ start-resizing = "nearest-corner" }` |
-   | `"set-setting taskbar.auto_hide true"` | `{ set-setting = { key = "taskbar.auto_hide", value = true } }` |
+   | `"set-setting taskbar.enabled true"` | `{ set-setting = { key = "taskbar.enabled", value = true } }` |
 
    - **One parser for both.** Each `Action` variant's serde form is the table;
      the string form is split into a name and its arguments and fed through
@@ -905,7 +909,7 @@ Super = "click-button root-menu"
   `ArrangeWindows`, `ArrangeWindowsVertical`, `ArrangeWindowsHorizontal`);
   each can be restored as any tiled window can.
 - `set-setting <key> <value>` changes a setting of `settings.toml` in
-  place: the key is dotted (`taskbar.auto_hide`, `input.device."My
+  place: the key is dotted (`taskbar.enabled`, `input.device."My
   Mouse".accel_speed`), the value TOML (`true`, `300`, `"sloppy"`) or a
   bare word taken as a string. `vaht config check` refuses a key or value
   `settings.toml` could not hold, and a change that leaves the whole
@@ -1090,10 +1094,9 @@ items = [
   - `generate`: `styles` (the default, `classic`, first and
     a line under it if others follow; the style in use is checked or, if it
     has options, opens the `style-options` list as its submenu in place of
-    the check), `style-options`, `interface` (the
-    settings a person sets once and keeps whatever the style: titlebar
-    buttons, the resize handle, opacity, the taskbar, menu icons, the snap
-    picker and blur, each a checkbox or a choice, with Reset All to Defaults),
+    the check), `style-options`, `interface` (the interface variants, and the
+    settings of the one in effect where the menu is, each a checkbox or a
+    choice, §10.3),
     `workspaces`, `window-list`, `send-to-workspace`, `layer`, `alpha`,
     `outputs`, `profiles`, `brightness` (10% to 100%, empty without a
     backlight), and `vaht`, vaht's own menu (Output Settings..., Global Settings..., Bindings..., Window Rules..., Run...
@@ -1114,7 +1117,7 @@ items = [
   default. Menus open with their corner at the pointer and stay on the
   output; a submenu opens beside its item after `[menus] submenu_delay_milliseconds`
   or at once on a click; releasing a button on an item chooses it (choosing a
-  style or an interface setting leaves the menus open, as Fluxbox's style menus do,
+  style, an interface variant or a setting of one leaves the menus open, as Fluxbox's style menus do,
   so one can be tried after another, and the checked item moves; a middle or
   Shift click leaves any item's menus open); a menu's title is held and
   dragged to move that menu, within the output, and it stays where it was put
@@ -1244,7 +1247,7 @@ outputs = [
 audio = ['alsa_output\.pci-.*\.hdmi-stereo', 'alsa_output\.usb-.*']   # set as the profile applies (vaht-audio)
 look = { style = "classic" }          # the style while it is in use (§10.4)
 wallpaper = { image = "~/tv.png" }    # the wallpapers while it is in use (§4, `[wallpaper]`)
-interface = { taskbar = { auto_hide = true } }   # the interface settings while it is in use (§10.3)
+interface = { variant = "tv" }        # the interface variants while it is in use (§10.3)
 
 lid_closed = "disconnect"    # or "ignore": what a closed laptop lid does to its screen
 
@@ -1349,9 +1352,17 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     does so for all of them. A style as it comes cannot be changed: a change
     asks for a name, and makes a variant with it, shown where the style was.
     All of it shows at once, and is kept with **Save**, whose words then name
-    the style variants, or dropped with **Revert**. **Rename…** renames the
-    variant wherever it is named, and **Delete…** deletes one that nothing uses.
-    Both write the files at once, so they wait until nothing is unsaved.
+    the style variants, or dropped with **Revert**. **New variant…** makes one
+    whose parent is the one edited, which nothing shows yet. **Rename…** renames the
+    variant wherever it is named. **Delete…** asks first, saying what uses it:
+    what shows it then shows its parent, and a variant whose parent it is keeps
+    all it had from it, and has its parent. Both write the files at once, so
+    they wait until nothing is unsaved. **Absorb parent…**, for one whose parent
+    is not built in, does to one variant what deleting its parent would: it says
+    itself all it had from the parent, and then has the parent's parent. It asks
+    first, saying that the variant stays the same, which settings become its
+    own, what its parent is then, and that later changes to the old parent no
+    longer reach it. It is a change like any other, so it waits for **Save**.
     The picture marks the outputs with a variant of their own. A
     style's options are read once; when vaht reloads its configuration they
     are read again, and if the style's file changed, the tab says so with
@@ -1374,20 +1385,14 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     wallpapers of its own, else into the default wallpapers
     (`settings.toml`'s), which every profile without its own shows (**Give "name" its own wallpaper** starts it with
     those shown).
-  - **Interface:** every interface setting (§10.3), under its table's
-    heading (Windows, Taskbar, Menus, Blur), each in a frame of its own:
-    its name and what it is for, then its control, of the kind a setting of
-    its kind is given. As on the Wallpaper tab, a Workspace list chooses the
-    workspace, and two columns side by side, the Default and the selected
-    output's, show each setting for it, row by row level. A column narrower
-    than every output's on every workspace has an **Own** check box above
-    each setting's control: ticked, it has its own, starting as the one
-    shown; else its control is grayed out and the box says which scope's it
-    shows. **Also set:** lists the other scopes with their own, and the
-    picture marks the outputs with their own. **Reset all to vaht's built-in values**
-    unsets every default interface setting, and every scope's own. The same note as
-    the Style and Wallpaper tabs says where a change goes, with **Give
-    "name" its own interface settings**.
+  - **Interface:** as the Style tab, with the interface variants (§10.3): which
+    each output shows, then one to edit, with every interface setting under its
+    table's heading (Windows, Taskbar, Menus, Blur), each with a control of the
+    kind a setting of its kind is given. The built-in variant cannot be changed:
+    a change makes a new one. The taskbar's buttons are below its settings
+    (§3.2). The same note as on the Style and Wallpaper tabs says where a change
+    of what the outputs show goes, with **Give "name" its own interface
+    variants**.
   - **Profile:** whether `cycle-profile` stops there, which outputs being
     connected apply it by itself (a check box for each output it sets up,
     then any other its `when_connected` lists; those the layout turns on are
@@ -1396,8 +1401,7 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     connected now or which profile would instead and why, and its audio
     sinks (picked from the sinks there are: any device of that kind, or that
     one). Then what it carries of the style, the wallpaper and the interface
-    settings: a line for each choice, its scope first (each interface setting
-    it says, by its table and name: "Taskbar: Edge: top") ("Default: sky.png, fill, on ■ #1a1a1a",
+    variants: a line for each choice, its scope first ("Default: sky.png, fill, on ■ #1a1a1a",
     "DP-2 on workspace 2: as DP-2, with accent blue"), colors painted as small
     squares beside their names. One not carried says so, with **Carry the
     style shown** or **Carry the wallpapers shown**; one carried has
@@ -1418,12 +1422,13 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   listed (an arrangement tried and kept that differs from what the profile
   in use says counts as its layout: the profile stays in use, and going
   back from a later try keeps that arrangement). A change to the default style,
-  wallpapers or interface settings shows at once, but is written into
+  wallpapers or interface variants, or of a variant, shows at once, but is written into
   `settings.toml` only when saved. **Save** says what it writes: **Save to
   "name"** the profile (its layout as the outputs are if it is in use, as
   shown if it is not, and its settings), **Save defaults** the default
-  style, wallpapers and interface settings into `settings.toml`, or **Save
-  to "name" and defaults** both. **Revert** drops all of it, applying the
+  style, wallpapers and interface variants into `settings.toml`, **Save style
+  variants** or **Save interface variants** what those say, or all of these
+  that are changed, as **Save to "name", defaults and style variants**. **Revert** drops all of it, applying the
   profile in use again if the outputs differ from it (to keep or go back
   from, as above). Both are offered only while something is not saved.
   Closing the window with something not saved asks first: a button
@@ -1758,62 +1763,84 @@ corner_radius = 5
 
 ---
 
-### 10.3 Interface settings
+### 10.3 Interface variants, and which outputs and workspaces show them
 
-An **interface setting** is one a person sets once to suit themselves and keeps
-when they change style: the titlebar's buttons, whether frames have a resize
-handle, window opacity, what the taskbar shows and where, menu icons, the snap
-picker and blur. Each is an ordinary setting of `settings.toml`, with
-no preset or file of its own; the root menu's **vaht ▸ Interface** (the
-`interface` list) shows each as a checkbox or a choice, and the Outputs
-window's Interface tab gives each its full control; the Global settings window
-leaves them to it.
-
-Those keys say them for every output on every workspace. An output, a
-workspace, or an output on a workspace may say others of its own, each only
-those that differ, in the `interface` table:
+**An interface variant is all a person sets once to suit themselves and keeps
+when they change style, under a name:** the titlebar's buttons, whether frames
+have a resize handle, window opacity, what the taskbar shows and where, menu
+icons, the snap picker and blur. As a style variant (§10.4), it names no output,
+so it suits any, on any machine:
 
 ```toml
-[taskbar]
-edge = "bottom"
-
-[interface.outputs.DP-2.taskbar]          # DP-2's taskbar on top
-edge = "top"
-
-[interface.workspaces.2.windows.frame]    # no handles on workspace 2
-handle = false
-
-[interface.outputs.DP-2.workspaces.2.taskbar]   # DP-2 on workspace 2
-auto_hide = true
+[interface_variants.compact]
+taskbar = { edge = "top", auto_hide = true }
+[interface_variants.tv]
+parent = "compact"
+windows = { frame = { handle = false } }
 ```
 
-An output takes each setting from the narrowest scope that says it, as it
-takes its look (§10.4): its own on the workspace shown, its own, the
-workspace's, then every output's. A taskbar follows its output on the
+- Its settings are `windows.frame.titlebar_buttons`, `.handle` and `.icon`,
+  `windows.focused_alpha`, `.unfocused_alpha` and `.snapping.layout_picker`,
+  `taskbar.edge`, `.rows`, `.auto_hide`, `.widgets` and `.clock.format`,
+  `menus.icons`, `.window_icons` and `.infer_icons`, and `blur.enabled`. They are
+  in variants alone: no other table of `settings.toml` has them.
+- **`built-in` is a variant too,** always there and never changed: how vaht
+  comes. Every output shows it until told otherwise.
+- **One can have another as its `parent`,** and has from it every setting it
+  leaves out; without one, from the built-in one. A change of a variant shows in
+  all that have it from it. A setting that is a table
+  (`titlebar_buttons`, `left` and `right`) is said whole. One that is its own
+  parent, in however many steps, is refused.
+- Names, and one that is named and not there, are as for style variants (§10.4).
+- `vaht interface rename-variant`, `remove-variant [--use-parent]` and
+  `absorb-parent` do what those of `vaht style` do (§10.4).
+
+**The `interface` table says which is shown where, and nothing else:** for every
+output on every workspace, and for a workspace, an output, or an output on a
+workspace:
+
+```toml
+[interface]
+variant = "compact"
+[interface.workspaces.2]                 # every output, on workspace 2
+variant = "built-in"
+[interface.outputs.DP-2]                 # DP-2
+variant = "tv"
+[interface.outputs.DP-2.workspaces.2]    # DP-2, on workspace 2
+variant = "compact"
+```
+
+An output shows the variant of the narrowest scope that names one, as it takes
+its look (§10.4): its own on the workspace shown, its own, the workspace's, then
+every output's. A taskbar follows its output on the
 workspace shown, made anew when switching workspaces changes its settings; a
 window's frame, opacity and blur follow the output whose look it has (the
 one showing most of it); a menu follows the output it opens on, and the
 layout picker the output being dragged on. A program is told vaht blurs if
-any output does. A scope's table holds interface settings alone; any other
-key, or a workspace that is not a number, is an error.
+any output does.
 
-An output profile may carry its own: `interface`, nested as `settings.toml`
-nests them, with its narrower scopes beside them (`interface = { taskbar =
-{ edge = "top" }, outputs = { DP-2 = { taskbar = { edge = "bottom" } } } }`),
-which replaces all of the settings' interface settings, the `interface`
-table among them, while it is in use. Those it leaves out
-are at their defaults then. A key that is not an interface setting's, or a
-value the setting cannot hold, makes `outputs.toml` wrong. Changes of them
-made while such a profile is in use last until it is left, as a carried
-look's do (§10.4).
+An output profile may carry its own: `interface`, as `settings.toml` has it
+(`interface = { variant = "compact", outputs = { DP-2 = { variant = "tv" } } }`),
+which replaces all of the settings' `interface` table while it is in use. The
+variants stay the settings' own, and every profile can name them. Changes of
+what is shown, made while such a profile is in use, last until it is left, as a
+carried look's do (§10.4).
 
+The root menu's **vaht ▸ Interface** (the `interface` list) has the variants, the
+one shown checked, with submenus for the menu's output and workspace as the
+`styles` list has (§10.4), then each setting of the one in effect where the
+menu is.
+
+- A choice changes that variant wherever it shows. The built-in one cannot be
+  changed: a choice makes a variant with it, called `custom`, and names it there
+  instead.
 - **Titlebar Buttons** offers two arrangements of every button (buttons on
   the right, as Windows has them; buttons on the left, as macOS has them) and a checkbox for each button. `windows.frame.titlebar_buttons`
-  is one table (`left` and `right`), so each choice is one change.
-- Each choice is one `set-setting`, and leaves the menus open so several can be
-  tried. **Reset All to Defaults** unsets every setting the list holds.
-- The settings are the same ones a file sets, so `set-setting`, `save-settings`
-  and `settings.toml` need no knowledge of the list.
+  is one table, so each choice is one change.
+- Each choice leaves the menus open so several can be tried. **Reset All to
+  Those of** the parent, or **to Defaults**, takes out all the variant says itself.
+- Each is a change of the settings in place, as `set-setting` makes, until
+  `save-settings`.
 
 ### 10.4 Looks: style variants, and which outputs and workspaces show them
 
@@ -1845,7 +1872,12 @@ style_options = { palette = "crimson" }
   settings and in every profile that names it. The new name is written first and
   the old one taken away last, so all that names it names one that is there
   even if vaht is stopped between. `vaht style remove-variant <style> <name>`
-  removes one, and is refused while something uses it, saying what. Both
+  removes one, and is refused while something uses it, saying what; with
+  `--use-parent`, outputs, workspaces and profiles that show it show its parent
+  instead, and a variant whose parent it is takes on all it had from it, and
+  its parent, so it looks as it did. `vaht style absorb-parent <style> <name>`
+  does that last to one variant and leaves its parent as it is: the variant no
+  longer has anything from it, and has its parent. All three
   write the files at once, and are refused while changes are unsaved.
 
 **A look says which is shown where, and nothing else.** `style` and
@@ -1914,7 +1946,7 @@ Going back from a tried profile takes its look back too.
 A profile may likewise carry `wallpaper`, written as `[wallpaper]` is, which
 replaces all of the settings' wallpapers (every output's, and each output's and
 workspace's) while it is in use, and `interface` (§10.3). A profile may carry a
-look, wallpapers, interface settings, any of them or none; each part it carries is laid over the settings and each it does not is
+look, wallpapers, interface variants, any of them or none; each part it carries is laid over the settings and each it does not is
 the settings' own, so a change of a part it does not carry is an ordinary change
 that `save-settings` writes. The Output settings window's Profile tab has an "Own
 wallpaper" check box, and its Wallpaper tab edits the profile's own.
@@ -2367,13 +2399,16 @@ ask the running vaht and the dialogs use too.
   whose each is. `export <name>` prints one, `put <name> <file>` writes one from
   TOML or JSON (`-` for standard input), `set <name> <key> <value>` and `unset`
   change a key of one, and `remove` takes one of yours away
-  (`style-files`, `style-file-read`, `style-file-edit`), and `rename-variant`
-  and `remove-variant` change the style variants (`edit-style-variant`, §10.4). Each is written at once
+  (`style-files`, `style-file-read`, `style-file-edit`), and `rename-variant`,
+  `remove-variant` and `absorb-parent` change the style variants
+  (`edit-style-variant`, §10.4). Each is written at once
   and drawn with at once, and only if vaht can draw with it: a choice is tried
   with the styles that have its option. What came with vaht is never written:
   changing it makes a copy of yours, which removing takes back. A file in use
   that has none under it cannot be removed. The images and choice files a style
   keeps in a directory of its own are not among these; copy them there.
+- **`vaht interface`** changes the interface variants: `rename-variant`,
+  `remove-variant` and `absorb-parent` (`edit-interface-variant`, §10.3).
 - **`vaht bindings`** reads and changes `bindings.toml` the same way: `list`
   (each binding's table, trigger and command), `set <table> <trigger>
   <command>`, `remove`, `rename <table> <from> <to>`, `add-mode`,
@@ -2405,7 +2440,7 @@ ask the running vaht and the dialogs use too.
   session. The **Output settings** window (`vaht-outputs`) holds what can
   differ by scope (the default, an output, a workspace) and be bundled into
   an output profile: the outputs' layout, the style, the wallpapers and the
-  interface settings, besides the profiles themselves and their audio. Both
+  interface variants, besides the profiles themselves and their audio. Both
   apply their changes at once; each says in its top line where the other's
   settings are.
 - **The Bindings window** (`vaht-bindings`, the `bindings-settings` action,

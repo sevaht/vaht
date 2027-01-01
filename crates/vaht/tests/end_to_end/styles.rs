@@ -11,7 +11,7 @@ use rstest::rstest;
 use vaht_ipc::{FramePreviewRequest, Reply, Request};
 use vaht_test_support::{BUTTON_LEFT, HeadlessVaht, Screenshot, TestClient, WINDOW_COLOR, keys};
 
-use crate::common::{EXECUTABLE, done, message, refused, request, run};
+use crate::common::{EXECUTABLE, done, interface_variant, message, refused, request, run};
 
 /// Settings that choose the style `mine`.
 const SETTINGS: &str = "style = \"mine\"\n";
@@ -805,6 +805,59 @@ fn a_variant_is_removed_only_once_nothing_uses_it() {
 }
 
 #[test]
+fn what_uses_a_variant_removed_uses_its_parent_if_asked() {
+    // HEADLESS-2 says no style, so must be told the one its variant is of to go
+    // on showing it, and not every output's.
+    let settings = format!(
+        "style_variant = \"night\"\n[outputs.HEADLESS-2]\nstyle_variant = \"red tint\"\n\
+         {VARIANTS}{CHILD_OF_RED}"
+    );
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[
+            ("settings.toml", settings.as_bytes()),
+            ("outputs.toml", PROFILE_WITH_VARIANT.as_bytes()),
+        ],
+    );
+    let remove = |name| ["style", "remove-variant", "--use-parent", "classic", name];
+    done(&vaht, &remove("red tint"));
+    assert_shows(&vaht, "HEADLESS-1", &["shading=soft"]);
+    assert_shows(&vaht, "HEADLESS-2", &[]);
+    let read = |file| {
+        std::fs::read_to_string(vaht.config_directory().join(file)).expect("the file is there")
+    };
+    for file in ["settings.toml", "outputs.toml"] {
+        let written = read(file);
+        assert!(!written.contains("red tint"), "{file}: {written}");
+    }
+    let files = print(&vaht, &["config", "files"]);
+    assert!(!files.contains("no such style variant"), "{files}");
+    // `tall` has as its own what it had from its parent.
+    let on_output = ["set-style", "--output", "HEADLESS-2"];
+    run(
+        &vaht,
+        &[&on_output[..], &["--style-variant", "tall", "classic"]].concat(),
+    );
+    assert_shows(&vaht, "HEADLESS-2", &["font=Serif", "menu_size=large"]);
+}
+
+#[test]
+fn a_style_variant_absorbs_its_parent_which_stays_as_it_is() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", &format!("{VARIANTS}{CHILD_OF_RED}"))],
+    );
+    done(&vaht, &["style", "absorb-parent", "classic", "tall"]);
+    let why = refused(&vaht, &["style", "absorb-parent", "classic", "tall"]);
+    assert!(why.contains("built-in"), "{why}");
+    // The parent can change or go without `tall` changing.
+    done(&vaht, &["style", "remove-variant", "classic", "red tint"]);
+    run(&vaht, &["set-style", "--style-variant", "tall", "classic"]);
+    assert_shows(&vaht, "HEADLESS-1", &["font=Serif", "menu_size=large"]);
+}
+
+#[test]
 fn a_parent_is_not_removed_nor_given_its_child_as_its_parent() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
@@ -910,8 +963,10 @@ fn a_frames_preview_is_what_a_window_of_its_size_has(
     #[case] is_focused: bool,
 ) {
     let settings = format!(
-        "style = \"{style_name}\"\n\
-         [windows.frame]\nicon = false\nhandle = {has_handle}\n"
+        "style = \"{style_name}\"\n{}",
+        interface_variant(&format!(
+            "windows.frame = {{ icon = false, handle = {has_handle} }}"
+        ))
     );
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
@@ -1024,7 +1079,10 @@ fn a_frame_too_short_for_its_handle_keeps_its_titlebar(
         &[
             (
                 "settings.toml",
-                "style = \"round\"\n[windows.frame]\nhandle = true\n",
+                &format!(
+                    "style = \"round\"\n{}",
+                    interface_variant("windows.frame.handle = true")
+                ),
             ),
             ("styles/round.toml", ROUND_STYLE),
         ],
