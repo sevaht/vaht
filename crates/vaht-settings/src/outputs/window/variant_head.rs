@@ -18,7 +18,8 @@ use crate::outputs::state::{Asked, Outputs, TabVariant};
 use crate::widgets::{self, Choice, ChoiceList, column, row};
 
 /// Why a variant cannot be renamed or deleted yet.
-const SAVE_FIRST: &str = "Save or revert what is changed first: this is written at once";
+const SAVE_FIRST: &str = "To rename or delete it while it is in use, save or revert what is \
+                          changed first.";
 
 /// What a tab says of its kind of variant.
 #[derive(Debug, Clone, Copy)]
@@ -158,9 +159,13 @@ impl<Name: TabVariant> VariantHead<Name> {
             "A change shows wherever it is used, in every profile."
         };
         let uses = state.uses_of_edited::<Name>();
-        self.uses
-            .set_label(&format!("{} {of_a_change}", uses.sentence()));
-        self.named_only.show(state, &edited);
+        let can_rewrite = state.can_rewrite_variant(&uses);
+        let mut says = format!("{} {of_a_change}", uses.sentence());
+        if !can_rewrite && edited.given_name().is_some() {
+            says = format!("{says} {SAVE_FIRST}");
+        }
+        self.uses.set_label(&says);
+        self.named_only.show(state, &edited, can_rewrite);
         self.naming.show(state);
     }
 }
@@ -240,10 +245,10 @@ impl<Name: TabVariant> NamedOnly<Name> {
         }
     }
 
-    /// Shows what can be done with `edited` in `state`.
-    fn show(&self, state: &Outputs<VahtLink>, edited: &Name) {
+    /// Shows what can be done with `edited` in `state`: another name and
+    /// deletion too if `can_rewrite`.
+    fn show(&self, state: &Outputs<VahtLink>, edited: &Name, can_rewrite: bool) {
         let has_name = edited.given_name().is_some();
-        let can_rewrite = state.can_rewrite_variants();
         for (button, says) in [
             (
                 &self.rename,

@@ -80,6 +80,10 @@ pub trait Variant: Clone + PartialEq + fmt::Debug + fmt::Display + 'static {
     #[must_use]
     fn beside(&self, name: &str) -> Self;
 
+    /// Returns what it says itself in `family`; none for a built-in one, and
+    /// where it is not there.
+    fn said(&self, family: &Self::Family) -> Option<Value>;
+
     /// Returns the key of the setting `rest` of it, or without one its own;
     /// none for a built-in one.
     fn key(&self, rest: &[&str]) -> Option<ConfigPath>;
@@ -117,6 +121,33 @@ pub fn parent_once_absorbed<Name: Variant>(family: &Name::Family, name: &Name) -
         return None;
     }
     Name::apply(family, &edits).ok()?.parent_of(name)
+}
+
+/// Returns the edits that call the variant `name`, which nothing uses, `to`.
+///
+/// None for a built-in one, and where it is not there.
+#[must_use]
+pub fn renaming_unused<Name: Variant>(
+    family: &Name::Family,
+    name: &Name,
+    to: &Name,
+) -> Option<Vec<ConfigEdit>> {
+    Some(vec![
+        ConfigEdit::Set {
+            path: to.key(&[])?,
+            value: name.said(family)?,
+        },
+        removing_unused(name)?,
+    ])
+}
+
+/// Returns the edit that takes out the variant `name`, which nothing uses; none
+/// for a built-in one.
+#[must_use]
+pub fn removing_unused<Name: Variant>(name: &Name) -> Option<ConfigEdit> {
+    Some(ConfigEdit::Unset {
+        path: name.key(&[])?,
+    })
 }
 
 /// Returns why no variant can be made that is called `name`; none if one can.

@@ -1,9 +1,10 @@
 //! The Style tab: the style variant each output shows, the one edited, and
 //! where a change goes.
 
-use vaht_ipc::{DialogTheme, StyleOptionChoice, StyleOptionKind, StyleVariantEdit, UsesOfRemoved};
+use vaht_ipc::{
+    DialogTheme, StyleOptionChoice, StyleOptionKind, StyleVariantEdit, StyleVariants, UsesOfRemoved,
+};
 use vaht_settings_model::outputs::style_variant_changes::StyleVariantChange;
-use vaht_settings_model::outputs::variants::VariantUses;
 
 use super::*;
 
@@ -433,39 +434,72 @@ fn a_variant_that_is_not_there_is_offered_as_the_choice_and_shows_the_style_as_i
 }
 
 #[test]
-fn a_variant_is_renamed_and_deleted_once_nothing_waits_to_be_saved() {
+fn a_variant_in_use_is_renamed_once_nothing_waits_to_be_saved() {
     let look = json!({ "style": "dark", "style_variant": "night" });
     let mut told = with_variants(&look);
     told.settings.style_variants.is_unsaved = true;
     let (state, _link) = window_reading(told, []);
-    assert!(!state.can_rewrite_variants());
+    let uses = state.uses_of_edited::<StyleVariantName>();
+    assert!(!state.can_rewrite_variant(&uses));
     assert_eq!(state.unsaved_list(), "style variants");
     assert_eq!(state.save_label(), "Save style variants");
 
     let (mut state, link) = window_reading(with_variants(&look), []);
-    assert!(state.can_rewrite_variants());
+    assert!(state.can_rewrite_variant(&uses));
     act(&mut state, |state| {
         state.start_rename_variant::<StyleVariantName>();
     });
     assert_eq!(state.naming().map(Naming::name), Some("night"));
     act(&mut state, |state| state.type_name("evening"));
     act(&mut state, Outputs::finish_naming);
-    act(&mut state, |state| {
-        state.delete_variant(&dark("night"), &VariantUses::default());
-    });
     assert_eq!(
         *link.sent.borrow(),
+        [Command::EditStyleVariant(StyleVariantEdit::Rename {
+            style: "dark".to_owned(),
+            from: "night".to_owned(),
+            to: "evening".to_owned(),
+        })]
+    );
+}
+
+#[test]
+fn a_variant_nothing_uses_is_renamed_and_deleted_though_it_is_not_saved() {
+    let look = json!({ "style": "dark" });
+    let mut told = with_variants(&look);
+    told.settings.style_variants.is_unsaved = true;
+    let (mut state, link) = window_reading(told, []);
+    act(&mut state, |state| state.edit_variant(dark("dusk")));
+    let uses = state.uses_of_edited::<StyleVariantName>();
+    assert!(uses.is_empty());
+    assert!(state.can_rewrite_variant(&uses));
+    act(&mut state, |state| {
+        state.start_rename_variant::<StyleVariantName>();
+    });
+    act(&mut state, |state| state.type_name("evening"));
+    act(&mut state, Outputs::finish_naming);
+    assert_eq!(edited(&state), dark("evening"));
+    assert_eq!(state.parent_of_edited(), Some(dark("night")), "as it was");
+    act(&mut state, |state| {
+        state.delete_variant(&dark("evening"), &uses);
+    });
+    assert_eq!(
+        edited(&state),
+        StyleVariantName::built_in("dark"),
+        "what is shown is edited once it is gone"
+    );
+    let path =
+        |name: &str| StyleVariants::key_of(&dark(name), &[]).expect("it has a name of its own");
+    assert_eq!(
+        edits_sent(&link),
         [
-            Command::EditStyleVariant(StyleVariantEdit::Rename {
-                style: "dark".to_owned(),
-                from: "night".to_owned(),
-                to: "evening".to_owned(),
-            }),
-            Command::EditStyleVariant(StyleVariantEdit::Remove {
-                style: "dark".to_owned(),
-                name: "night".to_owned(),
-                uses: UsesOfRemoved::Refuse,
-            }),
+            ConfigEdit::Set {
+                path: path("evening"),
+                value: json!({ "parent": "night" }),
+            },
+            ConfigEdit::Unset { path: path("dusk") },
+            ConfigEdit::Unset {
+                path: path("evening"),
+            },
         ]
     );
 }
@@ -549,8 +583,9 @@ fn why_a_variant_is_not_deleted_is_said_though_the_sinks_cannot_be_read_either()
     };
     let (mut state, link) = window_reading(without_sinks(), []);
     assert_eq!(state.problem(), Some("no sound server"));
+    let uses = state.uses_of_edited::<StyleVariantName>();
     act(&mut state, |state| {
-        state.delete_variant(&dark("night"), &VariantUses::default());
+        state.delete_variant(&dark("night"), &uses);
     });
     link.tell(Update::Refused("it is in use".to_owned()));
     link.tell(Update::Reading(Box::new(without_sinks())));

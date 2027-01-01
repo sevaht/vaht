@@ -1356,8 +1356,10 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
     whose parent is the one edited, which nothing shows yet. **Rename…** renames the
     variant wherever it is named. **Delete…** asks first, saying what uses it:
     what shows it then shows its parent, and a variant whose parent it is keeps
-    all it had from it, and has its parent. Both write the files at once, so
-    they wait until nothing is unsaved. **Absorb parent…**, for one whose parent
+    all it had from it, and has its parent. A variant nothing uses is renamed
+    and deleted as any change is made, until **Save**. For one in use both write
+    the files at once, profiles not shown among them, so they wait until nothing
+    is unsaved, which the line above says. **Absorb parent…**, for one whose parent
     is not built in, does to one variant what deleting its parent would: it says
     itself all it had from the parent, and then has the parent's parent. It asks
     first, saying that the variant stays the same, which settings become its

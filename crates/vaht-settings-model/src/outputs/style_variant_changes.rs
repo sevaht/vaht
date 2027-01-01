@@ -188,6 +188,10 @@ impl Variant for StyleVariantName {
         Self::named(&self.style, name)
     }
 
+    fn said(&self, family: &StyleVariants) -> Option<serde_json::Value> {
+        serde_json::to_value(family.get(self)?).ok()
+    }
+
     fn key(&self, rest: &[&str]) -> Option<ConfigPath> {
         StyleVariants::key_of(self, rest)
     }

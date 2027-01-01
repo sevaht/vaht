@@ -99,11 +99,11 @@ impl TabVariant for InterfaceVariantName {
         })
     }
 
-    fn removing(&self, uses: UsesOfRemoved) -> Option<Command> {
+    fn removing(&self) -> Option<Command> {
         (!self.is_built_in()).then(|| {
             Command::EditInterfaceVariant(InterfaceVariantEdit::Remove {
                 name: self.clone(),
-                uses,
+                uses: UsesOfRemoved::UseParent,
             })
         })
     }

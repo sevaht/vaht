@@ -145,6 +145,36 @@ fn a_variant_is_made_by_setting_a_key_of_it_and_written_when_saved() {
 }
 
 #[test]
+fn a_variant_nothing_uses_is_taken_out_in_place() {
+    let vaht = start();
+    let unsaved = || {
+        let settings = done(&vaht, &["config", "get", "interface_variants"]);
+        settings
+            .lines()
+            .filter(|line| line.starts_with('*'))
+            .count()
+    };
+    // One never saved leaves nothing to save.
+    config(
+        &vaht,
+        &["set", "interface_variants.new.taskbar.edge", "top"],
+    );
+    assert_eq!(unsaved(), 1);
+    config(&vaht, &["unset", "interface_variants.new"]);
+    assert_eq!(unsaved(), 0);
+    config(&vaht, &["unset", "interface_variants.raised"]);
+    config(&vaht, &["save"]);
+    let settings = written(&vaht, "settings.toml");
+    let variants = settings["interface_variants"].as_table();
+    let names: Vec<&str> = variants
+        .into_iter()
+        .flat_map(toml::Table::keys)
+        .map(String::as_str)
+        .collect();
+    assert_eq!(names, ["dense", "small"]);
+}
+
+#[test]
 fn nothing_is_rewritten_while_a_change_waits_to_be_saved() {
     let vaht = start();
     let key = "interface_variants.small.taskbar.auto_hide";

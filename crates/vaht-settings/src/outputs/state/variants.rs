@@ -3,7 +3,7 @@
 //!
 //! Each function is for the kind of variant its `Name` names.
 
-use vaht_ipc::{Scope, Scoped as _, UsesOfRemoved, VariantFamily as _};
+use vaht_ipc::{Scope, Scoped as _, VariantFamily as _};
 use vaht_settings_model::outputs::variants::{
     self, NewVariant, Variant, VariantUses, parent_once_absorbed,
 };
@@ -77,8 +77,9 @@ pub(crate) trait TabVariant: Variant {
     /// Returns what has vaht call it `name`; none for a built-in one.
     fn renaming(&self, name: &str) -> Option<Command>;
 
-    /// Returns what has vaht remove it; none for a built-in one.
-    fn removing(&self, uses: UsesOfRemoved) -> Option<Command>;
+    /// Returns what has vaht remove it, all that uses it using its parent; none
+    /// for a built-in one.
+    fn removing(&self) -> Option<Command>;
 
     /// Returns what it takes on when it absorbs its parent, each as the tab
     /// calls it.
@@ -209,10 +210,13 @@ impl<L: Link> Outputs<L> {
 
     /// Returns what uses the variant edited, as people are told.
     pub(crate) fn uses_of_edited<Name: TabVariant>(&self) -> VariantUses {
+        self.uses_of(&self.edited_variant::<Name>())
+    }
+
+    /// Returns what uses `variant`, as people are told.
+    fn uses_of<Name: TabVariant>(&self, variant: &Name) -> VariantUses {
         self.model
-            .variant_uses(&self.edited_variant::<Name>(), |variant| {
-                variant.title(self)
-            })
+            .variant_uses(variant, |variant| variant.title(self))
     }
 
     /// Makes `change` to the variant edited.
@@ -304,19 +308,29 @@ impl<L: Link> Outputs<L> {
                 self.edit_variant(new.parent.beside(name));
             }
             VariantNaming::Rename(variant) => {
-                if let Some(command) = variant.renaming(name) {
+                let renamed = variant.beside(name);
+                if self.uses_of(&variant).is_empty() {
+                    let shown = Name::shown_in(&self.model);
+                    let edits = variants::renaming_unused(Name::family(&shown), &variant, &renamed);
+                    if let Some(edits) = edits.filter(|_| renamed != variant) {
+                        self.send_settings(edits);
+                    }
+                } else if let Some(command) = variant.renaming(name) {
                     self.send(command);
-                    self.edit_variant(variant.beside(name));
                 }
+                self.edit_variant(renamed);
             }
         }
     }
 
-    /// Returns whether a variant can be renamed or deleted now.
+    /// Returns whether the variant edited, which `uses` use, can be renamed or
+    /// deleted now.
     ///
-    /// Both write the files at once, so nothing may wait to be saved.
-    pub(crate) fn can_rewrite_variants(&self) -> bool {
-        self.model.unsaved().is_empty()
+    /// One that nothing uses can be: that waits to be saved as any change does.
+    /// What uses it may be in files the window does not show, which are written
+    /// at once, so nothing may wait to be saved then.
+    pub(crate) fn can_rewrite_variant(&self, uses: &VariantUses) -> bool {
+        uses.is_empty() || self.model.unsaved().is_empty()
     }
 
     /// Returns what to ask before the variant edited is deleted, `uses` using
@@ -327,28 +341,32 @@ impl<L: Link> Outputs<L> {
             .parent_of_edited::<Name>()
             .map(|parent| parent.title_beside().to_owned())
             .unwrap_or_default();
-        let consequence = format!(
-            "{} It is taken out of the files now; there is no undoing it.",
-            uses.once_removed(&parent)
-        );
+        let consequence = if uses.is_empty() {
+            "Nothing uses it. If it was ever saved, Revert brings it back until you save."
+                .to_owned()
+        } else {
+            format!(
+                "{} It is taken out of the files now; there is no undoing it.",
+                uses.once_removed(&parent)
+            )
+        };
         Asked {
             headline: format!("Delete the {} {}?", Name::KIND, edited.title(self)),
-            consequence: consequence.trim_start().to_owned(),
+            consequence,
         }
     }
 
     /// Deletes the variant `variant`, which `uses` are known to use: they are to
     /// use its parent.
     ///
-    /// With none known, vaht refuses one in use.
+    /// With none, it goes as any change does, once saved.
     pub(crate) fn delete_variant<Name: TabVariant>(&mut self, variant: &Name, uses: &VariantUses) {
-        let uses = if uses.is_empty() {
-            UsesOfRemoved::Refuse
-        } else {
-            UsesOfRemoved::UseParent
-        };
-        if let Some(command) = variant.removing(uses) {
-            self.send(command);
+        if !uses.is_empty() {
+            if let Some(command) = variant.removing() {
+                self.send(command);
+            }
+        } else if let Some(edit) = variants::removing_unused(variant) {
+            self.send_settings(vec![edit]);
         }
     }
 

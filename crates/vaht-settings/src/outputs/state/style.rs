@@ -79,11 +79,11 @@ impl TabVariant for StyleVariantName {
         }))
     }
 
-    fn removing(&self, uses: UsesOfRemoved) -> Option<Command> {
+    fn removing(&self) -> Option<Command> {
         Some(Command::EditStyleVariant(StyleVariantEdit::Remove {
             style: self.style.clone(),
             name: self.style_variant.clone()?,
-            uses,
+            uses: UsesOfRemoved::UseParent,
         }))
     }
 

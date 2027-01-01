@@ -194,6 +194,10 @@ impl Variant for InterfaceVariantName {
         Self::named(name)
     }
 
+    fn said(&self, family: &InterfaceVariants) -> Option<Value> {
+        serde_json::to_value(family.get(self)?).ok()
+    }
+
     fn key(&self, rest: &[&str]) -> Option<ConfigPath> {
         InterfaceVariants::key_of(self, rest)
     }
