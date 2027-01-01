@@ -10,7 +10,7 @@ use vaht_ipc::{ConfigEdit, ConfigFile};
 use super::file_changes::{EditedFile, FileChanges};
 use super::{
     BindingChanges, Bindings, ConfigSource, MenuChanges, OutputChanges, RuleChanges, SettingChange,
-    SettingOverrides, Settings, Unsaid,
+    SettingOverrides, Settings,
 };
 
 /// The changes made and not written, a file's at a time.
@@ -57,7 +57,7 @@ impl InPlaceChanges {
             .fold(self.settings.clone(), |overrides, change| {
                 overrides.with(change, &file)
             })
-            .without_changes_back(&file, Unsaid::new(&built_in, source.directory()));
+            .without_changes_back(&file, &built_in);
         Ok(Self {
             settings,
             ..self.clone()

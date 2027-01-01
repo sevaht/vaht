@@ -240,8 +240,11 @@ pub(super) enum Place {
     /// In the bar along the bottom: a new profile of the outputs shown with
     /// their settings.
     Bottom,
-    /// In a column of the Style tab: a style variant.
+    /// In a column of the Style tab: a new style variant for its scope.
     Column(Side),
+    /// Where the Style tab edits a style variant: another name for it, or a new
+    /// one's that a change makes.
+    VariantEditor,
 }
 
 /// The row a name is typed into, a profile's or a style variant's, with the buttons that give it or
@@ -267,7 +270,7 @@ impl NamingRow {
     pub(super) fn new(window: &Weak<OutputsWindow>, place: Place) -> Self {
         // A column has no room for the words beside the field.
         let root = match place {
-            Place::Top | Place::Bottom => row(),
+            Place::Top | Place::Bottom | Place::VariantEditor => row(),
             Place::Column(_) => column(),
         };
         let words = widgets::label("");
@@ -321,19 +324,18 @@ impl NamingRow {
     /// Shows the name being typed in `state`, if it is typed here.
     pub(super) fn show(&self, state: &Outputs<VahtLink>) {
         let naming = state.naming().filter(|naming| {
-            let side_of = |scope| {
-                Side::BOTH
-                    .into_iter()
-                    .find(|side| side.scope(state).as_ref() == Some(scope))
-            };
             let place = match naming {
                 Naming::New(_, NewSettings::Shown) => Place::Bottom,
                 Naming::New(_, NewSettings::Default) | Naming::Rename(_) => Place::Top,
-                Naming::NewStyleVariant(scope, _) | Naming::RenameStyleVariant(scope, _) => {
-                    let Some(side) = side_of(scope) else {
+                Naming::NewStyleVariant(new, _) if new.change.is_none() => {
+                    let of_scope = |side: &Side| side.scope(state) == new.scope;
+                    let Some(side) = Side::BOTH.into_iter().find(of_scope) else {
                         return false;
                     };
                     Place::Column(side)
+                }
+                Naming::NewStyleVariant(..) | Naming::RenameStyleVariant(..) => {
+                    Place::VariantEditor
                 }
             };
             place == self.place
@@ -345,7 +347,10 @@ impl NamingRow {
         };
         let (words, give) = match naming {
             Naming::New(..) => ("Name of the new profile", "Save"),
-            Naming::NewStyleVariant(..) => ("Name of the variant", "Save"),
+            Naming::NewStyleVariant(new, _) if new.change.is_some() => {
+                ("Name of a new variant with this change", "Make")
+            }
+            Naming::NewStyleVariant(..) => ("Name of the new variant", "Make"),
             Naming::Rename(_) | Naming::RenameStyleVariant(..) => ("New name", "OK"),
         };
         self.words.set_label(words);

@@ -5,11 +5,12 @@
 
 use vaht_ipc::{
     ConfigEdit, ConfigPath, InterfaceSettings, Look, LookWithVariants, ProfileEdit, ProfileFields,
-    ProfileLayout, StyleVariants, Wallpapers,
+    ProfileLayout, StyleVariantName, StyleVariants, Wallpapers,
 };
 
 use super::OutputsWindow;
-use crate::outputs::style_variant_changes::{self, StyleVariantChange};
+use crate::outputs::scoped::scope_name;
+use crate::outputs::style_variant_changes::{self, NewStyleVariantEdits};
 use crate::outputs::{interface_changes, look_changes, wallpaper_changes};
 
 /// The look, wallpapers and interface settings vaht says there are.
@@ -400,21 +401,57 @@ impl OutputsWindow {
         Ok(Vec::new())
     }
 
-    /// Makes `change` to a style variant and the look shown, and returns the
-    /// edits for vaht to make.
+    /// Makes the style variant `new` edits in, and returns the edits for vaht to
+    /// make.
     ///
     /// They are the variant's, and the look's unless the window keeps those.
     ///
     /// # Errors
     ///
     /// Returns what is wrong if the edits cannot be made to the profile's.
-    pub fn change_style_variant(
+    pub fn add_style_variant(
         &mut self,
-        change: StyleVariantChange,
+        new: NewStyleVariantEdits,
     ) -> Result<Vec<ConfigEdit>, String> {
-        let mut edits = change.variant;
-        edits.extend(self.edit_look(change.look)?);
+        let mut edits = new.variant;
+        if !new.look.is_empty() {
+            edits.extend(self.edit_look(new.look)?);
+        }
         Ok(edits)
+    }
+
+    /// Returns what uses the style variant `name`, as people are told: scopes of
+    /// the look shown, other looks, and variants based on it.
+    #[must_use]
+    pub fn style_variant_uses(&self, name: &StyleVariantName) -> Vec<String> {
+        let scopes_in = |look: &Look| {
+            LookWithVariants {
+                look: look.clone(),
+                ..LookWithVariants::default()
+            }
+            .scopes_assigned(name)
+        };
+        let is_carried = self.carries(Part::Style);
+        let of_settings = (is_carried && !scopes_in(&self.settings_now.general_look).is_empty())
+            .then(|| "the default settings".to_owned());
+        let selected = self.selected_profile().map(|profile| &profile.name);
+        let of_profiles = self
+            .profiles
+            .iter()
+            .filter(|profile| Some(&profile.name) != selected)
+            .filter(|profile| {
+                let look = profile.fields.look.as_ref();
+                look.is_some_and(|look| !scopes_in(look).is_empty())
+            })
+            .map(|profile| format!("profile \"{}\"", profile.name));
+        let based_on_it = self.settings_now.style_variants.all.based_on(name);
+        scopes_in(&self.shown_look())
+            .iter()
+            .map(scope_name)
+            .chain(of_settings)
+            .chain(of_profiles)
+            .chain(based_on_it.iter().map(ToString::to_string))
+            .collect()
     }
 
     /// Makes `edits` to the wallpapers shown, as [`Self::edit_look`] to the

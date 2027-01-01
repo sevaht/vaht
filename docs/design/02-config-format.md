@@ -1328,34 +1328,31 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   - **Layout:** the output selected: on or off, mode, scale, rotation,
     position and the primary place; with the picture, how the profile sets
     the outputs up.
-  - **Style:** as the Wallpaper tab, for the look: the "Workspace" list, then
-    **Default** and the selected output's side by side, each with a "Base"
-    list, what it starts from (§10.4): each style with its variants after it,
-    and before them, but for the Default, matching the Default with what that
-    comes to ("Match default: default (red tint)"). Under it is a list for
-    each option the style declares, under its group's heading. An option not
-    chosen in a column is as what it starts from has it, and each list begins
-    with that, naming it and what it comes to ("Match red tint (crimson)",
-    "Match default (graphite)"); a font has a check box for it beside its
-    button; and the button above them does so in every option. Without a
-    variant or a wider look to match, the button is **Reset options to the
-    style's own**. For an output on a workspace, what it matches may be the
-    output's own ("Match DP-2") or the workspace's ("Match workspace 2"). A
-    column has a look of its own once anything is chosen in it, and says
-    whether it has. Choosing another base drops the choices of options made on
-    the last one.
-    **Save as variant…** asks for a name, writes what the column shows as that
-    variant of its style, and has the column start from it. A column that
-    starts from a variant and says more offers **Update "red tint"**, which
-    moves what it says into the variant, for all that starts from it. Both
-    show at once, and are kept with **Save**, whose words then name the style
-    variants, or dropped with **Revert**. **Rename…** is for the variant a
-    column starts from, and **Delete…** lists those of its style, each of which
-    goes once nothing starts from it. Both write the files at once, so they wait
-    until nothing is unsaved.
-    The picture marks the outputs with a look of their own. A
+  - **Style:** first which style variant (§10.4) shows where, as the Wallpaper
+    tab: the "Workspace" list, then **Default** and the selected output's side
+    by side, each with a list of the variants: each style as it comes with its
+    others after it, and before them, but for the Default, matching the Default
+    with what that is ("Match default: default (main)"). For an output on a
+    workspace, what it matches may be the output's own ("Match DP-2") or the
+    workspace's ("Match workspace 2"). **New variant…** asks for a name, makes
+    one based on what the column shows, and shows it there.
+    Below, one variant is edited: the one the selected output shows, until
+    another is chosen from the list. It says what uses it, and has the
+    variant it is **based on**, the theme of vaht's windows, and a control for
+    each option the style declares, under its group's heading. One based on
+    another matches it in what it leaves out, and each list begins with that,
+    naming it and what it comes to ("Match main (graphite)"); a font has a
+    check box for it beside its button; and the button above them does so in
+    every option (**Reset options to the style's own** for one based on the
+    style as it comes). A style as it comes cannot be changed: a change asks for
+    a name, and makes a variant with it, shown where the style was.
+    All of it shows at once, and is kept with **Save**, whose words then name
+    the style variants, or dropped with **Revert**. **Rename…** renames the
+    variant wherever it is named, and **Delete…** deletes one that nothing uses.
+    Both write the files at once, so they wait until nothing is unsaved.
+    The picture marks the outputs with a variant of their own. A
     style's options are read once; when vaht reloads its configuration they
-    are read again, and if a style's file changed, its column says so with
+    are read again, and if the style's file changed, the tab says so with
     **Reload options**, which shows them as the file has them now.
   - **Wallpaper:** a "Workspace" list (all workspaces, or one; those with
     wallpapers of their own say so), then two columns side by side: **Default**,
@@ -1817,84 +1814,61 @@ look's do (§10.4).
 - The settings are the same ones a file sets, so `set-setting`, `save-settings`
   and `settings.toml` need no knowledge of the list.
 
-### 10.4 Looks: a style for particular outputs and workspaces
+### 10.4 Looks: style variants, and which outputs and workspaces show them
 
-`style` and `style_options` apply to every output on every workspace. Others
-may be chosen for a workspace (by number), for an output, and for an output on
-a workspace:
-
-```toml
-style = "default"
-[workspace_styles.2]            # every output, on workspace 2
-style = "nord"
-[outputs.DP-2]                  # DP-2
-style = "light"
-[outputs.DP-2.workspaces.2]     # DP-2, on workspace 2
-style = "mine"
-```
-
-**An output's own choice comes first.** An output shows its own for the
-workspace, else its own usual one, and only without either, every output's for
-the workspace, else the common one. So `DP-2` above stays `light` on every
-workspace but 2. An output given only `workspaces` shows every output's choices
-on the others.
-
-**A choice that names no style says only what differs.** It matches the next in
-that order: it starts from what that starts from, and each option it leaves out
-is as that has it, so
+**A style variant is all there is to choose of an appearance, under a name:** a
+style, choices of its options, and the GTK theme of vaht's own windows
+(`dialog_theme`). It names no output, so it suits any, on any machine:
 
 ```toml
+[style_variants.default.main]
 style_options = { font = "Adwaita Sans", shading = "deep" }
-[outputs.DP-2]
+[style_variants.default."red tint"]
+based_on = "main"
 style_options = { palette = "crimson" }
 ```
 
-gives `DP-2` the font and the shading too, and changing either for every output
-changes it there. An option a choice names is its own, the style's default
-included.
-
-**A choice that names a style starts from that instead,** and takes no option
-from the others, whether or not they show the same style. `style = "default"` on
-`DP-2` above would leave it crimson with the style's own font and shading.
-`dialog_theme` is no style's, so a choice without one always has the next one's.
-
-**A style variant is a base with a name:** a style and choices of its options,
-and perhaps a `dialog_theme`, in `settings.toml`. A choice starts from one by
-naming it with its style:
-
-```toml
-style = "default"               # two of four outputs need nothing more
-style_variant = "red tint"
-[outputs.DP-2]                  # these two name another base
-style = "nord"
-style_variant = "night"
-[outputs.eDP-1]
-style = "nord"
-style_variant = "night"
-style_options = { shading = "soft" }   # its own, over the variant's
-
-[style_variants.default."red tint"]
-style_options = { palette = "crimson", font = "Adwaita Sans" }
-[style_variants.nord.night]
-style_options = { shading = "deep" }
-```
-
-- A change of a variant shows wherever one starts from it.
-- `style_variant` without `style` is a variant of the style the next choice
-  has; that is still a base of its own.
-- A variant starts from its style, never from another variant.
+- **Each style as it comes is a variant too,** always there and never changed.
+- **One can be based on another of its style** (`based_on`), and has from it
+  every option, and the `dialog_theme`, that it leaves out; without, from the
+  style as it comes. A change of a variant shows in all that are based on it.
+  An option it names is its own, the style's default included. One based on
+  itself, in however many steps, is refused.
 - It is called by its style and name: `default (red tint)`. A name has no
   quotation mark, backslash or control character, and no space at its ends.
 - Variants are the settings' own: every output profile can name them, and no
   profile replaces them.
-- One that is named and not there is a problem (§3), and the plain style is
-  used.
+- One that is named and not there is a problem (§3), and the style is shown as
+  it comes.
 - `vaht style rename-variant <style> <name> <new name>` renames one in the
   settings and in every profile that names it. The new name is written first and
   the old one taken away last, so all that names it names one that is there
   even if vaht is stopped between. `vaht style remove-variant <style> <name>`
-  removes one, and is refused while something starts from it, saying what. Both
+  removes one, and is refused while something uses it, saying what. Both
   write the files at once, and are refused while changes are unsaved.
+
+**A look says which is shown where, and nothing else.** `style` and
+`style_variant` (without it, the style as it comes) are for every output on
+every workspace. Another may be named for a workspace (by number), for an
+output, and for an output on a workspace:
+
+```toml
+style = "default"
+style_variant = "main"
+[workspace_styles.2]            # every output, on workspace 2
+style = "nord"
+[outputs.DP-2]                  # DP-2
+style = "default"
+style_variant = "red tint"
+[outputs.DP-2.workspaces.2]     # DP-2, on workspace 2
+style = "mine"
+```
+
+**An output's own comes first.** An output shows its own for the
+workspace, else its own usual one, and only without either, every output's for
+the workspace, else the common one. So `DP-2` above stays `default (red tint)`
+on every workspace but 2. An output given only `workspaces` shows what every
+output does on the others. `style_variant` without `style` is of `default`.
 
 A window has the look of the output showing the most of it and of *its own*
 workspace (one on every workspace, of the one shown), so switching workspaces
@@ -1907,28 +1881,28 @@ framed like any other.
 
 `set-style <name>` sets the common style. `--output <connector>` and
 `--workspace <number>`, each as often as wanted, set the choice of each output
-named on each workspace named instead. `--style-variant <name>` has them start
-from that variant of the style, and `--match-wider` in place of the style has
-them name none, and match the next choice again. The options chosen on another
-base are dropped.
+named on each workspace named instead. `--style-variant <name>` names a variant
+of the style, and `--match-wider` in place of the style has them name none, and
+match the next choice again.
 
 The `styles` list has each style, with its variants after it, for every output.
 Before them are a submenu for the menu's output ("Only this output (DP-2)", with
 several outputs) and one for the workspace shown ("Only this workspace (2)",
 with several workspaces), each with the same list, "Match default" first; the
-output's has the workspace's in it, for that output on that workspace. What each
-starts from is checked, or opens its options, each of which can be put back to
-matching. Like any menu choice, these are changes in place until
-`save-settings`.
+output's has the workspace's in it, for that output on that workspace. The
+variant each names is checked, or opens its options, a choice of which changes
+the variant wherever it shows. One of a style as it comes, which cannot be
+changed, makes a variant with that choice, called `custom` (menus have nowhere
+to type a name), and names it there instead. Like any menu choice, these are
+changes in place until `save-settings`.
 
 The Global settings window does not choose the style: the line along its top says
 the style, wallpaper, interface and layout are chosen in the Output settings window, whose
 Style tab chooses it for every output and workspace, or for one of either,
-with the style's options.
+and edits the style variants.
 
 An output profile may carry a look: `look`, with the keys `style`,
-`style_variant`, `style_options`, `dialog_theme`, `workspace_styles` and
-`outputs`, which together replace all of the settings' while that profile is in
+`style_variant`, `workspace_styles` and `outputs`, which together replace all of the settings' while that profile is in
 use. A profile without one changes nothing.
 Style changes made while such a profile is in use (menu, Output settings window,
 `set-setting`) last until it is left: `save-settings` does not write them, and
@@ -1948,14 +1922,13 @@ Each distinct choice is read once, when the configuration is applied
 identity and sizes (`OutputArea::look`, `WorkspaceAreas`), which a window
 keeps while it is there.
 
-`dialog_theme` is part of a look, beside `style` and `style_options`: the GTK
+`dialog_theme` is part of a style variant, beside `style_options`: the GTK
 theme vaht's own windows (GTK 4) are drawn in. `match_system`, the default, is
 the desktop's theme, and its dark or light preference, as every GTK program
 has them; a theme's name (`Adwaita`,
 `HighContrast`, or the name of a theme with a `gtk-4.<minor>` directory in
 `~/.local/share/themes`, `~/.themes` or `/usr/share/themes`) is that theme,
-for vaht's windows alone. The Style tab lists those GTK 4 can use. A
-workspace's or output's look that says nothing of it has the wider one's. An
+for vaht's windows alone. The Style tab lists those GTK 4 can use. An
 open window follows changes.
 
 ### 10.5 Options: choices a style lets people make
@@ -2021,16 +1994,17 @@ height = "$bar"                    # `$name` inside text is the variable's text
 - A choice that does not exist, or cannot be read, is noted as a problem
   (against its own file) and the option's default is used. Options are listed
   sorted by name, each with its default choice first.
-- **Choosing.** `settings.toml`'s `style_options = { palette = "blue", taskbar_size =
-  "large" }` makes a choice for each option it names; an option left out has its
-  default (or what the look starts from, a variant or a wider look, has: §10.4). `set-setting style_options.palette blue` (and the `style-options` menu
-  list, a submenu of choices for each option of the style in use, the one in
+- **Choosing.** A style variant's `style_options = { palette = "blue", taskbar_size =
+  "large" }` makes a choice for each option it names; an option left out is as
+  what the variant is based on has it (§10.4), in the end its default.
+  `set-setting style_variants.default.main.style_options.palette blue` (and the
+  `style-options` menu list, a submenu of choices for each option of the style in use, the one in
   effect checked, which leaves the menus open as `styles` does) change it in
   place until `save-settings`. `vaht config files` lists each option's choices,
   the one in effect marked `*`, and the `ConfigFiles` reply carries them
   (`style_options`). A choice is listed with the default first and
-  a line under it, as the styles are. `unset-setting style_options` puts every
-  option back to its default at once: the first item of the `style-options` list
+  a line under it, as the styles are. Unsetting a variant's `style_options` puts every
+  option back at once: the first item of the `style-options` list
   ("Reset options to the style's own") and the button of that name on the Outputs
   window's Style tab do it.
 - A style's own choice files go in a directory of their own (`styles/<style>/
@@ -2379,7 +2353,8 @@ ask the running vaht and the dialogs use too.
 - **`vaht brightness`** prints how bright the backlit screen looks; `vaht run
   brightness up`, `down` or `set 40` changes it.
 - **`vaht style options [name]`** lists a style's options and their choices;
-  `vaht config set style_options.<option> <choice>` makes one.
+  `vaht config set style_variants.<style>.<variant>.style_options.<option>
+  <choice>` makes one in a style variant.
 - **`vaht style preview <file> [name]`** saves a picture of a window's frame in a
   style, as PNG (`-` for standard output), clear where the content goes:
   `--option name=choice`, `--title`, `--size 320x200`, `--scale`, `--unfocused`,

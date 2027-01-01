@@ -1359,16 +1359,13 @@ fn the_outputs_window_is_told_the_settings_own_look_beneath_the_profile_in_uses(
     let profile = "[[profile]]\nname = \"styled\"\n\
                    outputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
                    look = { style = \"default\" }\n";
-    let (vaht, _client) = start_with("", profile);
+    let (vaht, _client) = start_with("[style_variants.default.night]\n", profile);
     let apply = Request::ApplyProfile {
         name: "styled".to_owned(),
         revert_after_seconds: Some(600),
     };
     assert_eq!(request(&vaht, &apply), Reply::Done {});
-    run(
-        &vaht,
-        &["set-setting", "style_options.taskbar_size", "\"large\""],
-    );
+    run(&vaht, &["set-style", "--style-variant", "night", "default"]);
     let reply = request(&vaht, &Request::Profiles {});
     let Reply::Profiles {
         current_look,
@@ -1379,16 +1376,13 @@ fn the_outputs_window_is_told_the_settings_own_look_beneath_the_profile_in_uses(
         panic!("not profiles: {reply:?}");
     };
     assert_eq!(
-        current_look
-            .style_options
-            .get("taskbar_size")
-            .map(String::as_str),
-        Some("large"),
+        current_look.style_variant.as_deref(),
+        Some("night"),
         "the change went into the profile's"
     );
     assert_eq!(
-        (general_look.style, general_look.style_options),
-        (None, [].into()),
+        (general_look.style, general_look.style_variant),
+        (None, None),
         "the settings' own, untouched beneath it"
     );
 }

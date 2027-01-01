@@ -12,10 +12,13 @@ use std::time::Instant;
 
 use serde_json::Value;
 use vaht_audio::Sink;
-use vaht_ipc::{Background, Color, ConfigEdit, ProfileEdit, Scope, Scoped as _, WallpaperChoice};
-use vaht_ipc::{WorkspaceDescription, WorkspaceNumber};
+use vaht_ipc::{
+    Background, Color, ConfigEdit, ProfileEdit, Scoped as _, StyleVariantName, WallpaperChoice,
+    WorkspaceDescription, WorkspaceNumber,
+};
 use vaht_settings_model::Form;
 use vaht_settings_model::outputs::style_option_lists::StyleOptionLists;
+use vaht_settings_model::outputs::style_variant_changes::NewStyleVariant;
 use vaht_settings_model::outputs::{
     ArrangedOutput, Arrangement, CycleStep, NewSettings, OutputsWindow, Saving, Unsaved,
 };
@@ -37,6 +40,7 @@ pub(crate) use frames::FramePicture;
 pub(crate) use frames::FramePlace;
 pub(crate) use interface::InterfaceRow;
 pub(crate) use profile::PatternFinds;
+use style::ChosenVariant;
 pub(crate) use style::StyleOptions;
 
 /// What the tabs under the picture show.
@@ -97,10 +101,10 @@ pub(crate) enum Naming {
     New(String, NewSettings),
     /// For the selected one.
     Rename(String),
-    /// For a style variant of what this scope shows.
-    NewStyleVariant(Scope, String),
-    /// For the style variant this scope starts from.
-    RenameStyleVariant(Scope, String),
+    /// For a new style variant.
+    NewStyleVariant(NewStyleVariant, String),
+    /// For this style variant.
+    RenameStyleVariant(StyleVariantName, String),
 }
 
 impl Naming {
@@ -207,6 +211,8 @@ pub(crate) struct Outputs<L: Link> {
     styles: Vec<String>,
     /// The options of each style vaht has said.
     style_options: StyleOptionLists,
+    /// The style variant chosen to edit, if one is.
+    chosen_variant: Option<ChosenVariant>,
     /// The workspaces, whose wallpapers can be chosen.
     workspaces: Vec<WorkspaceDescription>,
     /// Where vaht's configuration is, which a relative image path is from.
@@ -259,6 +265,7 @@ impl<L: Link> Outputs<L> {
             sinks: Vec::new(),
             styles: Vec::new(),
             style_options: StyleOptionLists::default(),
+            chosen_variant: None,
             workspaces: Vec::new(),
             directory: PathBuf::new(),
             scoped_workspace: None,
@@ -610,9 +617,12 @@ impl<L: Link> Outputs<L> {
             None => false,
             Some(Naming::New(name, _)) => self.model.is_free_name(name) && !self.is_pending(),
             Some(Naming::Rename(name)) => self.model.is_free_name(name),
-            Some(
-                Naming::NewStyleVariant(scope, name) | Naming::RenameStyleVariant(scope, name),
-            ) => self.can_name_style_variant(scope, name),
+            Some(Naming::NewStyleVariant(new, name)) => {
+                self.can_name_style_variant(&new.based_on.style, name)
+            }
+            Some(Naming::RenameStyleVariant(variant, name)) => {
+                self.can_name_style_variant(&variant.style, name)
+            }
         }
     }
 
@@ -624,12 +634,12 @@ impl<L: Link> Outputs<L> {
         let edit = match self.naming.take() {
             Some(Naming::New(name, settings)) => self.model.save_new(&name, settings),
             Some(Naming::Rename(name)) => self.model.rename(&name),
-            Some(Naming::NewStyleVariant(scope, name)) => {
-                self.save_as_style_variant(&scope, name.trim());
+            Some(Naming::NewStyleVariant(new, name)) => {
+                self.add_style_variant(&new, name.trim());
                 None
             }
-            Some(Naming::RenameStyleVariant(scope, name)) => {
-                self.rename_style_variant(&scope, name.trim());
+            Some(Naming::RenameStyleVariant(variant, name)) => {
+                self.rename_style_variant(variant, name.trim());
                 None
             }
             None => None,

@@ -465,10 +465,10 @@ fn a_style_change_goes_into_a_profile_with_its_own_and_one_not_in_use_keeps_it()
         ..SettingsNow::default()
     });
     let style_edit = |style: &str| {
-        look_changes::edits(
-            &vaht_ipc::LookWithVariants::default(),
+        look_changes::assigning(
+            &Look::default(),
             &vaht_ipc::Scope::default(),
-            &look_changes::LookChange::Base(Some(vaht_ipc::StyleBase::plain(style))),
+            Some(&vaht_ipc::StyleVariantName::built_in(style)),
         )
     };
     outputs.select("single");

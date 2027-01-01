@@ -1,13 +1,13 @@
 //! The `styles` and `style-options` lists.
 //!
-//! [`StyleChoices`] is what one scope can choose: the styles and variants there
-//! are to start from, and the options of the one it has. Every output's holds
-//! the lists of the output and the workspace the menu is on.
+//! [`StyleChoices`] is what one scope can choose: the style variants there are,
+//! and the options of the one it has. Every output's holds the lists of the
+//! output and the workspace the menu is on.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
-use vaht_ipc::{LookWithVariants, MatchedLook, Scope, Scoped as _, StyleBase, StyleOptionKind};
+use vaht_ipc::{LookWithVariants, Scope, StyleOptionKind, StyleVariantName};
 use vaht_ui::Style;
 
 use super::model::{MenuBuilder, MenuChoice, MenuItem};
@@ -29,23 +29,46 @@ pub(crate) struct StyleLists {
 /// What one scope can choose of styles.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct StyleChoices {
-    /// What a look can start from: every style, its variants after it.
-    pub(crate) bases: Vec<StyleBase>,
-    /// What the scope starts from itself; none for what the next wider choice
-    /// has.
-    pub(crate) starts_from: Option<StyleBase>,
-    /// What to call having what the next wider choice has; none for every
+    /// The variants there are: each style as it comes, its others after it.
+    pub(crate) variants: Vec<StyleVariantName>,
+    /// The variant assigned to the scope itself; none where it shows the next
+    /// wider scope's.
+    pub(crate) assigned: Option<StyleVariantName>,
+    /// What to call showing what the next wider scope does; none for every
     /// output's, which has none wider.
     pub(crate) wider_title: Option<String>,
-    /// The options of the scope's style.
-    pub(crate) options: Vec<ListedOption>,
-    /// What a choice changes.
+    /// The scope.
     pub(crate) scope: Scope,
-    /// What the options match where the scope says nothing; none where that is
-    /// the style as it is.
-    pub(crate) matched: Option<MatchedLook>,
-    /// The lists of narrower scopes, each a submenu before the styles.
+    /// The options of the variant assigned.
+    pub(crate) options: VariantOptions,
+    /// The lists of narrower scopes, each a submenu before the variants.
     pub(crate) narrower: Vec<NarrowerStyles>,
+}
+
+/// The options of a style variant, and what choosing one changes.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct VariantOptions {
+    /// The options, as the variant has them.
+    pub(crate) listed: Vec<ListedOption>,
+    /// The variant.
+    pub(crate) variant: StyleVariantName,
+    /// The variant a choice makes, and where it is then shown, in place of one
+    /// that is built in and cannot be changed.
+    pub(crate) made_instead: Option<MadeVariant>,
+    /// What to call an option being as the variant is based on; none where that
+    /// is the style as it comes.
+    pub(crate) match_title: Option<String>,
+    /// The options the variant says itself.
+    pub(crate) own: BTreeSet<String>,
+}
+
+/// A style variant that is there once an option is chosen.
+#[derive(Debug, Clone)]
+pub(crate) struct MadeVariant {
+    /// Its name.
+    pub(crate) name: StyleVariantName,
+    /// The scope it is assigned to.
+    pub(crate) scope: Scope,
 }
 
 /// A narrower scope's own list.
@@ -65,26 +88,30 @@ pub(crate) struct StyleLister<'state> {
     looks: &'state Looks,
     /// Where choices of options are read from.
     library: OptionLibrary<'state>,
-    /// What a look can start from.
-    bases: Vec<StyleBase>,
+    /// The variants there are.
+    variants: Vec<StyleVariantName>,
     /// The options of the looks listed so far.
     id_to_options: HashMap<LookId, Vec<ListedOption>>,
 }
 
 impl<'state> StyleLister<'state> {
+    /// What a variant is called that a menu makes, menus having nowhere to type
+    /// a name.
+    const MADE_NAME: &'static str = "custom";
+
     /// Returns one for the configuration `config`, read from `directory`.
     pub(crate) fn new(directory: &'state Path, config: &'state Config) -> Self {
-        let bases = StyleFile::available(directory)
+        let variants = StyleFile::available(directory)
             .iter()
             .flat_map(|style| {
-                std::iter::once(StyleBase::plain(style))
+                std::iter::once(StyleVariantName::built_in(style))
                     .chain(config.settings.style_variants.of_style(style))
             })
             .collect();
         Self {
             looks: &config.looks,
             library: OptionLibrary::new(directory),
-            bases,
+            variants,
             id_to_options: HashMap::new(),
         }
     }
@@ -92,21 +119,51 @@ impl<'state> StyleLister<'state> {
     /// Returns what `scope` of `look`, the configuration's, can choose, without
     /// any narrower scope's.
     pub(crate) fn choices(&mut self, look: &LookWithVariants, scope: Scope) -> StyleChoices {
-        let own = look.look.choice_of(&scope).unwrap_or_default();
-        let id = self.looks.id_of(&scope);
-        let options = self
+        let assigned = look.assigned_to(&scope);
+        let options = match &assigned {
+            Some(variant) => self.options(look, &scope, variant),
+            None => VariantOptions::default(),
+        };
+        StyleChoices {
+            variants: self.variants.clone(),
+            assigned,
+            wider_title: look.wider_title(&scope),
+            scope,
+            options,
+            narrower: Vec::new(),
+        }
+    }
+
+    /// Returns the options of `variant`, which `look` assigns to `scope`.
+    fn options(
+        &mut self,
+        look: &LookWithVariants,
+        scope: &Scope,
+        variant: &StyleVariantName,
+    ) -> VariantOptions {
+        let id = self.looks.id_of(scope);
+        let listed = self
             .id_to_options
             .entry(id)
             .or_insert_with(|| self.library.listed(self.looks.style(id)))
             .clone();
-        StyleChoices {
-            bases: self.bases.clone(),
-            starts_from: (own.names_base() || scope.is_everywhere()).then(|| look.base_of(&scope)),
-            wider_title: look.wider_title(&scope),
-            options,
-            matched: look.matched_by(&scope),
-            scope,
-            narrower: Vec::new(),
+        let made_instead = variant.is_built_in().then(|| MadeVariant {
+            name: look.variants.unused_name(&variant.style, Self::MADE_NAME),
+            scope: scope.clone(),
+        });
+        VariantOptions {
+            listed,
+            made_instead,
+            match_title: look
+                .variants
+                .matched_by(variant)
+                .map(|base| base.name.match_title()),
+            own: look
+                .variants
+                .get(variant)
+                .map(|said| said.style_options.keys().cloned().collect())
+                .unwrap_or_default(),
+            variant: variant.clone(),
         }
     }
 }
@@ -114,14 +171,13 @@ impl<'state> StyleLister<'state> {
 impl StyleChoices {
     /// Returns the `styles` list.
     ///
-    /// An item for matching a wider choice, a submenu for each narrower scope,
-    /// then an item choosing each style and variant. The one in use is
-    /// checked, or, if it has options, opens a submenu of them in place of the
-    /// check.
+    /// An item for showing what a wider scope does, a submenu for each narrower
+    /// scope, then an item for each style variant. The one assigned is checked,
+    /// or, if it has options, opens a submenu of them in place of the check.
     pub(super) fn styles(&self) -> Vec<MenuItem> {
         let mut items = Vec::new();
         if let Some(title) = &self.wider_title {
-            items.push(self.base_item(title.clone(), None));
+            items.push(self.assigning_item(title.clone(), None));
             items.push(MenuItem::Separator);
         }
         items.extend(
@@ -133,75 +189,89 @@ impl StyleChoices {
             items.push(MenuItem::Separator);
         }
         let default = self
-            .bases
+            .variants
             .iter()
-            .take_while(|base| base.style == Style::DEFAULT_NAME)
+            .take_while(|variant| variant.style == Style::DEFAULT_NAME)
             .count();
-        for (at, base) in self.bases.iter().enumerate() {
+        for (at, variant) in self.variants.iter().enumerate() {
             // vaht's own style and its variants, then a line.
             if at == default && default > 0 {
                 items.push(MenuItem::Separator);
             }
-            items.push(self.base_item(base.to_string(), Some(base)));
+            let is_assigned = self.assigned.as_ref() == Some(variant);
+            items.push(if is_assigned && !self.options.listed.is_empty() {
+                MenuBuilder::submenu_of(&variant.to_string(), self.options.items())
+            } else {
+                self.assigning_item(variant.to_string(), Some(variant))
+            });
         }
         items
     }
 
-    /// Returns the item `label` that has the scope start from `base`, or from
-    /// the next wider choice.
-    fn base_item(&self, label: String, base: Option<&StyleBase>) -> MenuItem {
-        let is_in_use = self.starts_from.as_ref() == base;
-        if is_in_use && !self.options.is_empty() {
-            return MenuBuilder::submenu_of(&label, self.options());
-        }
-        let assignment = StyleAssignment::new(self.scope.clone(), base.cloned());
+    /// Returns the item `label` that has the scope show `variant`, or what the
+    /// next wider scope does.
+    fn assigning_item(&self, label: String, variant: Option<&StyleVariantName>) -> MenuItem {
+        let assignment = StyleAssignment::new(self.scope.clone(), variant.cloned());
         MenuItem::Choice {
             label,
             choice: MenuChoice::Run {
                 command: Command::Run(Action::SetStyle(assignment)),
                 window: None,
             },
-            mark: Some(is_in_use),
+            mark: Some(self.assigned.as_ref() == variant),
             icon: None,
         }
     }
+}
 
-    /// Returns the choice of `option` that setting it to `choice` makes.
-    fn option_choice(&self, option: &ListedOption, choice: &str) -> MenuChoice {
-        Self::change(
-            SettingChange::of_style_option(&self.scope, &option.name, choice)
-                .expect("the options listed are named"),
-        )
-    }
-
-    /// Returns the choice that makes `change`.
-    fn change(change: SettingChange) -> MenuChoice {
+impl VariantOptions {
+    /// Returns the choice that has the variant say `choice` of `option`, or
+    /// without one nothing.
+    ///
+    /// Of a built-in variant, which cannot, another is made that does and shown
+    /// in its place, unless it is so already.
+    fn option_choice(&self, option: &ListedOption, choice: Option<&str>) -> MenuChoice {
+        let saying = |variant: &StyleVariantName| {
+            Command::Run(Action::SetSetting(
+                SettingChange::of_style_option(variant, &option.name, choice)
+                    .expect("the options listed are named, and the variant is not built in"),
+            ))
+        };
+        let assigning = |scope: &Scope, variant: &StyleVariantName| {
+            Command::Run(Action::SetStyle(StyleAssignment::new(
+                scope.clone(),
+                Some(variant.clone()),
+            )))
+        };
+        let command = match &self.made_instead {
+            None => saying(&self.variant),
+            Some(made) if choice == Some(option.chosen.as_str()) => {
+                assigning(&made.scope, &self.variant)
+            }
+            Some(made) => {
+                Command::Sequence(vec![saying(&made.name), assigning(&made.scope, &made.name)])
+            }
+        };
         MenuChoice::Run {
-            command: Command::Run(Action::SetSetting(change)),
+            command,
             window: None,
         }
     }
 
-    /// Returns the item leaving `option` to match a wider choice, checked while
-    /// it does; none for every output's.
+    /// Returns the item leaving `option` as the variant is based on, checked
+    /// while it is; none for one based on the style as it comes.
     fn matching_item(&self, option: &ListedOption) -> Option<MenuItem> {
-        let matched = self.matched.as_ref()?;
         Some(MenuItem::Choice {
-            label: matched.source.title(),
-            choice: Self::change(
-                SettingChange::matching_style_option(&self.scope, &option.name)
-                    .expect("the options listed are named"),
-            ),
+            label: self.match_title.clone()?,
+            choice: self.option_choice(option, None),
             mark: Some(self.is_matching(option)),
             icon: None,
         })
     }
 
-    /// Returns whether `option` is left to match a wider choice.
+    /// Returns whether `option` is left as the variant is based on.
     fn is_matching(&self, option: &ListedOption) -> bool {
-        self.matched
-            .as_ref()
-            .is_some_and(|matched| matched.is_matching(&option.name))
+        self.match_title.is_some() && !self.own.contains(&option.name)
     }
 
     /// Returns `option` as a checkbox, if it says what to call one and has two
@@ -226,7 +296,7 @@ impl StyleChoices {
         let is_checked = option.chosen == *checked;
         Some(MenuItem::Choice {
             label,
-            choice: self.option_choice(option, if is_checked { unchecked } else { checked }),
+            choice: self.option_choice(option, Some(if is_checked { unchecked } else { checked })),
             mark: Some(is_checked),
             icon: None,
         })
@@ -238,7 +308,7 @@ impl StyleChoices {
         let is_matching = self.is_matching(option);
         let item_of = |family: &String| MenuItem::Choice {
             label: family.clone(),
-            choice: self.option_choice(option, family),
+            choice: self.option_choice(option, Some(family)),
             mark: Some(!is_matching && *family == option.chosen),
             icon: None,
         };
@@ -261,7 +331,7 @@ impl StyleChoices {
 
     /// Returns `option` as a submenu of its choices, the one in effect checked.
     ///
-    /// What matches a wider choice is first, then the default, a line under
+    /// What leaves it as the variant is based on is first, then the default, a line under
     /// it, then the choices in no group, then a submenu for each group.
     fn option_submenu(&self, option: &ListedOption) -> MenuItem {
         if option.kind == StyleOptionKind::Font {
@@ -270,7 +340,7 @@ impl StyleChoices {
         let is_matching = self.is_matching(option);
         let item_of = |choice: &String| MenuItem::Choice {
             label: vaht_ipc::choice_title(choice),
-            choice: self.option_choice(option, choice),
+            choice: self.option_choice(option, Some(choice)),
             mark: Some(!is_matching && *choice == option.chosen),
             icon: None,
         };
@@ -314,10 +384,10 @@ impl StyleChoices {
     /// It has a checkbox for each option that has two choices and a label for
     /// it and no group (each its own, so checking one never changes another),
     /// then a submenu for each of the other options, and one for each group,
-    /// which holds its options (checkboxes among them), then an item putting
-    /// every option back to its default, or to match a wider choice.
-    pub(super) fn options(&self) -> Vec<MenuItem> {
-        if self.options.is_empty() {
+    /// which holds its options (checkboxes among them), then, unless the variant
+    /// is built in, an item leaving every option as what it is based on.
+    pub(super) fn items(&self) -> Vec<MenuItem> {
+        if self.listed.is_empty() {
             return vec![MenuItem::Inert {
                 label: "(this style has no options)".to_owned(),
             }];
@@ -327,7 +397,7 @@ impl StyleChoices {
         // The groups in the order their first options come in.
         let mut grouped: Vec<(&str, Vec<MenuItem>)> = Vec::new();
         // An option with no name has no key to set it by.
-        for option in self.options.iter().filter(|option| !option.name.is_empty()) {
+        for option in self.listed.iter().filter(|option| !option.name.is_empty()) {
             // A checkbox is in its group's submenu, if it has a group, else
             // loose at the top.
             match (self.option_checkbox(option), &option.group) {
@@ -348,32 +418,51 @@ impl StyleChoices {
             items.push(MenuItem::Separator);
         }
         items.extend(plain);
-        items.push(MenuItem::Separator);
-        items.push(MenuItem::Choice {
-            label: self.matched.as_ref().map_or_else(
-                || "Reset options to the style's own".to_owned(),
-                |matched| format!("{} in every option", matched.source.title()),
-            ),
-            choice: Self::change(SettingChange::resetting_options(&self.scope)),
-            mark: None,
-            icon: None,
-        });
+        if self.made_instead.is_none()
+            && let Some(resetting) = SettingChange::resetting_options(&self.variant)
+        {
+            items.push(MenuItem::Separator);
+            items.push(MenuItem::Choice {
+                label: self.match_title.as_ref().map_or_else(
+                    || "Reset options to the style's own".to_owned(),
+                    |title| format!("{title} in every option"),
+                ),
+                choice: MenuChoice::Run {
+                    command: Command::Run(Action::SetSetting(resetting)),
+                    window: None,
+                },
+                mark: None,
+                icon: None,
+            });
+        }
         items
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use vaht_ipc::{LookChoice, MatchedSource};
-
     use super::*;
 
-    /// The choices of a style with `options`, for every output.
-    fn choices(options: Vec<ListedOption>) -> StyleChoices {
-        StyleChoices {
-            options,
-            ..StyleChoices::default()
+    /// The options `listed` of a variant `mine`, based on the style as it comes.
+    fn mine(listed: Vec<ListedOption>) -> VariantOptions {
+        VariantOptions {
+            listed,
+            variant: StyleVariantName::named("default", "mine"),
+            ..VariantOptions::default()
         }
+    }
+
+    /// Returns what `choice` runs, as commands are written.
+    fn command_of(choice: &MenuChoice) -> String {
+        let MenuChoice::Run { command, .. } = choice else {
+            panic!("it runs nothing: {choice:?}");
+        };
+        command
+            .actions()
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", then ")
     }
 
     #[test]
@@ -390,7 +479,7 @@ mod tests {
             choices: vec!["graphite".to_owned(), "blue".to_owned()],
             groups: BTreeMap::new(),
         };
-        let items = choices(vec![option]).options();
+        let items = mine(vec![option]).items();
         let [
             MenuItem::Submenu { label, menu, .. },
             MenuItem::Separator,
@@ -401,14 +490,8 @@ mod tests {
         };
         assert_eq!(reset, "Reset options to the style's own");
         assert!(
-            matches!(items[2], MenuItem::Choice {
-                choice: MenuChoice::Run {
-                    command: Command::Run(Action::SetSetting(ref change)),
-                    ..
-                },
-                ..
-            } if change.is_of_look()),
-            "the reset changes the options, so the menu stays open"
+            matches!(&items[2], MenuItem::Choice { choice, .. } if choice.keeps_menus_open()),
+            "the menu stays open"
         );
         assert!(
             matches!(menu.items[1], MenuItem::Separator),
@@ -447,7 +530,7 @@ mod tests {
                 choices: vec!["DejaVu Sans".to_owned()],
                 groups: BTreeMap::new(),
             };
-            let items = choices(vec![font]).options();
+            let items = mine(vec![font]).items();
             let MenuItem::Submenu { menu, .. } = &items[0] else {
                 panic!("the option: {items:?}");
             };
@@ -495,7 +578,7 @@ mod tests {
             .map(|(choice, group)| (choice.to_owned(), group.to_owned()))
             .collect(),
         };
-        let items = choices(vec![option]).options();
+        let items = mine(vec![option]).items();
         let MenuItem::Submenu { menu, .. } = &items[0] else {
             panic!("the option: {items:?}");
         };
@@ -542,14 +625,14 @@ mod tests {
                 choices: vec!["a".to_owned(), "b".to_owned()],
                 groups: BTreeMap::new(),
             };
-        let items = choices(vec![
+        let items = mine(vec![
             option("faces", Some("Flat faces"), None, "b"),
             option("marks", Some("Classic marks"), None, "a"),
             option("menu", None, None, "a"),
             option("titlebar", None, Some("Sizes"), "a"),
             option("taskbar", None, Some("Sizes"), "a"),
         ])
-        .options();
+        .items();
         let shape: Vec<String> = items
             .iter()
             .map(|item| match item {
@@ -583,26 +666,18 @@ mod tests {
         let MenuItem::Choice { choice, .. } = &items[1] else {
             panic!("a checkbox");
         };
-        let MenuChoice::Run {
-            command: Command::Run(Action::SetSetting(change)),
-            ..
-        } = choice
-        else {
-            panic!("a setting");
-        };
-        assert_eq!(change.to_string(), "style_options.marks \"b\"");
+        assert_eq!(
+            command_of(choice),
+            "set-setting style_variants.default.mine.style_options.marks \"b\""
+        );
         // Unchecking one asks for the default.
         let MenuItem::Choice { choice, .. } = &items[0] else {
             panic!("a checkbox");
         };
-        let MenuChoice::Run {
-            command: Command::Run(Action::SetSetting(change)),
-            ..
-        } = choice
-        else {
-            panic!("a setting");
-        };
-        assert_eq!(change.to_string(), "style_options.faces \"a\"");
+        assert_eq!(
+            command_of(choice),
+            "set-setting style_variants.default.mine.style_options.faces \"a\""
+        );
     }
 
     #[test]
@@ -626,8 +701,7 @@ mod tests {
             })
             .collect();
         // The two global checkboxes are loose at the top; the parts are submenus.
-        let styles = choices(listed);
-        let items = styles.options();
+        let items = mine(listed).items();
         let checkboxes_in = |group: &str| -> Vec<(String, Option<bool>)> {
             let menu = items
                 .iter()
@@ -677,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn an_output_of_its_own_look_can_match_every_outputs_in_each_option() {
+    fn a_variant_based_on_another_can_match_it_in_each_option() {
         let option = |name: &str, kind| ListedOption {
             name: name.to_owned(),
             kind,
@@ -690,20 +764,15 @@ mod tests {
             choices: vec!["plain".to_owned(), "fancy".to_owned()],
             groups: BTreeMap::new(),
         };
-        let items = StyleChoices {
-            options: vec![
+        let items = VariantOptions {
+            match_title: Some("Match main".to_owned()),
+            own: ["palette".to_owned()].into(),
+            ..mine(vec![
                 option("font", StyleOptionKind::Font),
                 option("palette", StyleOptionKind::Listed),
-            ],
-            scope: Scope::output("DP-1"),
-            matched: Some(MatchedLook {
-                source: MatchedSource::Scope(Scope::default()),
-                choice: LookChoice::default(),
-                own_options: ["palette".to_owned()].into(),
-            }),
-            ..StyleChoices::default()
+            ])
         }
-        .options();
+        .items();
         let checked = |item: &MenuItem| -> Vec<String> {
             let MenuItem::Submenu { menu, .. } = item else {
                 panic!("an option: {item:?}");
@@ -723,12 +792,61 @@ mod tests {
                 })
                 .collect()
         };
-        assert_eq!(checked(&items[0]), ["Match default"], "the font");
+        assert_eq!(checked(&items[0]), ["Match main"], "the font");
         assert_eq!(checked(&items[1]), ["fancy"], "the palette");
         let Some(MenuItem::Choice { label, .. }) = items.last() else {
             panic!("the last matches in every option: {items:?}");
         };
-        assert_eq!(label, "Match default in every option");
+        assert_eq!(label, "Match main in every option");
+    }
+
+    #[test]
+    fn an_option_of_a_built_in_variant_makes_one_that_is_shown_in_its_place() {
+        let shading = ListedOption {
+            name: "shading".to_owned(),
+            kind: StyleOptionKind::Listed,
+            label: None,
+            checkbox: None,
+            checked: None,
+            group: None,
+            default: "deep".to_owned(),
+            chosen: "deep".to_owned(),
+            choices: vec!["deep".to_owned(), "soft".to_owned()],
+            groups: BTreeMap::new(),
+        };
+        let items = VariantOptions {
+            listed: vec![shading],
+            variant: StyleVariantName::default(),
+            made_instead: Some(MadeVariant {
+                name: StyleVariantName::named("default", "custom"),
+                scope: Scope::output("DP-2"),
+            }),
+            ..VariantOptions::default()
+        }
+        .items();
+        let [MenuItem::Submenu { menu, .. }] = items.as_slice() else {
+            panic!("the option, and nothing to reset: {items:?}");
+        };
+        let commands: Vec<String> = menu
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                MenuItem::Choice { choice, .. } => {
+                    assert!(choice.keeps_menus_open(), "{choice:?}");
+                    Some(command_of(choice))
+                }
+                MenuItem::Submenu { .. } | MenuItem::Inert { .. } | MenuItem::Separator => None,
+            })
+            .collect();
+        assert_eq!(
+            commands,
+            [
+                "set-style --output DP-2 default",
+                "set-setting style_variants.default.custom.style_options.shading \"soft\", then \
+                 set-style --output DP-2 --style-variant custom default",
+            ],
+            "what it has already makes none"
+        );
     }
 
     /// Returns `items` as text: what each does, or the items of its submenu.
@@ -738,16 +856,12 @@ mod tests {
             .flat_map(|item| match item {
                 MenuItem::Choice {
                     label,
-                    choice:
-                        MenuChoice::Run {
-                            command: Command::Run(action),
-                            ..
-                        },
+                    choice: choice @ MenuChoice::Run { .. },
                     mark,
                     ..
                 } => {
                     let check = if *mark == Some(true) { "*" } else { "" };
-                    vec![format!("{check}{label}: {action}")]
+                    vec![format!("{check}{label}: {}", command_of(choice))]
                 }
                 MenuItem::Submenu { label, menu, .. } => std::iter::once(format!("{label} >"))
                     .chain(
@@ -766,21 +880,21 @@ mod tests {
 
     #[test]
     fn variants_follow_their_style_and_an_output_has_a_list_of_its_own() {
-        let red = StyleBase::variant("default", "red tint");
-        let bases = vec![
-            StyleBase::plain("default"),
+        let red = StyleVariantName::named("default", "red tint");
+        let variants = vec![
+            StyleVariantName::built_in("default"),
             red.clone(),
-            StyleBase::plain("nord"),
+            StyleVariantName::built_in("nord"),
         ];
         let of_output = StyleChoices {
-            bases: bases.clone(),
+            variants: variants.clone(),
             wider_title: Some("Match default".to_owned()),
             scope: Scope::output("DP-1"),
             ..StyleChoices::default()
         };
         let styles = StyleChoices {
-            bases,
-            starts_from: Some(red),
+            variants,
+            assigned: Some(red),
             narrower: vec![NarrowerStyles {
                 label: "Only this output (DP-1)".to_owned(),
                 choices: of_output,

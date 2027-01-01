@@ -6,8 +6,8 @@
 use serde_json::Value;
 use vaht_ipc::interface::{self, InterfaceKey};
 use vaht_ipc::{
-    Background, Color, GradientDirection, InterfaceSettings, Look, LookChoice, LookWithVariants,
-    Scope, Scoped, ScopedChoice, WallpaperChoice, WallpaperFit, Wallpapers,
+    Background, Color, GradientDirection, InterfaceSettings, Look, Scope, Scoped, ScopedChoice,
+    WallpaperChoice, WallpaperFit, Wallpapers,
 };
 
 use super::scoped::scope_name;
@@ -31,28 +31,14 @@ pub struct SummaryLine {
     pub pieces: Vec<Piece>,
 }
 
-/// Returns a line for each style chosen in `look`, the Default's first.
-///
-/// It names what the scope starts from, then what it says beside that.
+/// Returns a line for each style variant `look` assigns, the Default's first.
 #[must_use]
 pub fn look_lines(look: &Look) -> Vec<SummaryLine> {
-    // Names are all that is said, so the variants themselves are not needed.
-    let look = LookWithVariants {
-        look: look.clone(),
-        ..LookWithVariants::default()
-    };
-    look.look
-        .choices()
+    look.choices()
         .into_iter()
-        .map(|ScopedChoice { scope, choice }| {
-            let start = match look.next_wider(&scope) {
-                Some(wider) if !choice.names_base() => format!("as {}", scope_name(&wider)),
-                Some(_) | None => look.base_of(&scope).to_string(),
-            };
-            SummaryLine {
-                title: scope_name(&scope),
-                pieces: vec![Piece::Text(look_words(&start, &choice))],
-            }
+        .map(|ScopedChoice { scope, choice }| SummaryLine {
+            title: scope_name(&scope),
+            pieces: vec![Piece::Text(choice.variant().to_string())],
         })
         .collect()
 }
@@ -123,26 +109,6 @@ fn value_words(value: &Value) -> String {
             .join("; "),
         Value::Number(_) | Value::Null => value.to_string(),
     }
-}
-
-/// Returns a look in words, as `dark, with accent blue, size large`.
-///
-/// That is `start`, what it starts from, and the choices `choice` itself makes.
-fn look_words(start: &str, choice: &LookChoice) -> String {
-    let theme = choice
-        .dialog_theme
-        .as_ref()
-        .map(|theme| format!("window theme {}", theme.title()));
-    let options: Vec<String> = choice
-        .style_options
-        .iter()
-        .map(|(option, chosen)| format!("{option} {chosen}"))
-        .chain(theme)
-        .collect();
-    if options.is_empty() {
-        return start.to_owned();
-    }
-    format!("{start}, with {}", options.join(", "))
 }
 
 /// Returns a wallpaper as words and colors, as `sky.png, fill, on ■ #1a1a1a`.
@@ -242,31 +208,17 @@ mod tests {
     }
 
     #[test]
-    fn each_style_is_a_line_naming_it_and_its_options_and_none_named_is_the_default() {
+    fn each_style_variant_is_a_line_and_none_named_is_the_default_style() {
         let look: Look = serde_json::from_value(serde_json::json!({
-            "style_options": { "accent": "blue", "size": "large" },
-            "outputs": {
-                "DP-1": { "style_options": { "accent": "red" } },
-                "DP-2": { "style": "light", "style_variant": "night" },
-            },
+            "outputs": { "DP-2": { "style": "light", "style_variant": "night" } },
         }))
         .expect("the test's JSON has the type's shape");
         assert_eq!(
             look_lines(&look),
-            [
-                SummaryLine {
-                    title: "Default".to_owned(),
-                    pieces: vec![text("default, with accent blue, size large")],
-                },
-                SummaryLine {
-                    title: "DP-1".to_owned(),
-                    pieces: vec![text("as Default, with accent red")],
-                },
-                SummaryLine {
-                    title: "DP-2".to_owned(),
-                    pieces: vec![text("light (night)")],
-                },
-            ]
+            [("Default", "default"), ("DP-2", "light (night)")].map(|(title, words)| SummaryLine {
+                title: title.to_owned(),
+                pieces: vec![text(words)],
+            })
         );
     }
 

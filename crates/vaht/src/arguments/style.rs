@@ -121,7 +121,7 @@ pub enum StyleCommand {
         /// Its new name.
         to: String,
     },
-    /// Removes a style variant, unless something starts from it: `vaht style
+    /// Removes a style variant, unless something uses it: `vaht style
     /// remove-variant default "red tint"`.
     ///
     /// It is written at once, so save or revert what is changed first.
@@ -134,8 +134,8 @@ pub enum StyleCommand {
     /// Lists the options a style declares, each with its choices, the one
     /// chosen marked `*`.
     ///
-    /// `vaht config set style_options.palette blue` chooses one of the style in
-    /// use.
+    /// `vaht config set style_variants.default.mine.style_options.palette blue`
+    /// chooses one in the variant `mine` of the style `default`.
     Options {
         /// The style, which need not be in use; the one in use without it.
         name: Option<String>,

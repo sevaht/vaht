@@ -4,18 +4,22 @@
 # The style (colors, fonts, textures): styles/<name>.toml in this directory,
 # or in /usr/share/vaht/styles. Without it, `default`, the default style.
 # style = "name"
-# The GTK theme vaht's own windows (settings, dialogs) are drawn in:
-# "match_system", the desktop's (as gsettings sets it), or a
-# theme's name, such as "Adwaita" or "HighContrast".
-# dialog_theme = "match_system"
-# A style variant is a style's options under a name, to start from:
-# style_variant = "red tint"
-# [style_variants.default."red tint"]
-# style_options = { palette = "red" }
-# An output, by connector, can have choices of its own. Naming no style, they
-# go on top of those above; naming one, they start from it instead:
-# [outputs.HDMI-A-1]
+# A style variant is a style with choices of its options, under a name:
+# style_variant = "main"
+# [style_variants.default.main]
 # style_options = { shading = "soft" }
+# It can also say the GTK theme vaht's own windows (settings, dialogs) are
+# drawn in: "match_system", the desktop's (as gsettings sets it), or a theme's
+# name, such as "Adwaita" or "HighContrast".
+# dialog_theme = "match_system"
+# One can be based on another of its style, and say only what differs:
+# [style_variants.default."red tint"]
+# based_on = "main"
+# style_options = { palette = "red" }
+# An output, by connector, can show another:
+# [outputs.HDMI-A-1]
+# style = "default"
+# style_variant = "red tint"
 
 [focus]
 # click: a window takes focus when clicked. sloppy: when the pointer

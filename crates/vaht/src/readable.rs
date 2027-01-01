@@ -8,8 +8,8 @@ use vaht_compositor::ActionDescription;
 use vaht_ipc::{
     BindingList, ConfigChange, ConfigFileStatus, ConfigPath, ConfigState, Event,
     InputDeviceDescription, KeyModePopup, MenuListing, MenuOpening, OutputDescription,
-    OutputTransform, PickedWindow, ProfileDescription, Reply, SessionStatus, StyleBase,
-    StyleFileDescription, StyleOptionChoice, StyleOptionKind, TrayItemDescription, Vrr,
+    OutputTransform, PickedWindow, ProfileDescription, Reply, SessionStatus, StyleFileDescription,
+    StyleOptionChoice, StyleOptionKind, StyleVariantName, TrayItemDescription, Vrr,
     WallpaperPreview, WantedMode, WindowDescription, WindowPlacement, WorkspaceDescription,
 };
 
@@ -190,7 +190,7 @@ impl Readable {
     }
 
     /// Appends the styles there are, and their variants if there are any.
-    fn styles(&mut self, styles: &[String], variants: &[StyleBase]) {
+    fn styles(&mut self, styles: &[String], variants: &[StyleVariantName]) {
         self.line(format_args!("\nstyles: {}", styles.join(", ")));
         if !variants.is_empty() {
             let titles: Vec<String> = variants.iter().map(ToString::to_string).collect();

@@ -3,72 +3,15 @@
 //! How it is written in a command, which file's table it is made in, and what
 //! it changes.
 
-use std::collections::BTreeMap;
 use std::fmt;
-use std::path::Path;
 
 use vaht_ipc::interface::InterfaceKey;
-use vaht_ipc::{ConfigEdit, ConfigPath, InterfaceSettings, Look, Scope, StyleBase, Wallpapers};
+use vaht_ipc::{
+    ConfigEdit, ConfigPath, InterfaceSettings, Look, Scope, StyleVariantName, StyleVariants,
+    Wallpapers,
+};
 
-use super::{Settings, Style, StyleFile, schema};
-
-/// What a setting is where nothing says it.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Unsaid<'config> {
-    /// The settings' defaults, in the file's shape.
-    built_in: &'config toml::Table,
-    /// The configuration directory, where styles are found.
-    directory: &'config Path,
-}
-
-impl<'config> Unsaid<'config> {
-    /// The settings' defaults `built_in`, and the styles of the
-    /// configuration `directory`.
-    pub(crate) const fn new(built_in: &'config toml::Table, directory: &'config Path) -> Self {
-        Self {
-            built_in,
-            directory,
-        }
-    }
-
-    /// Returns whether `said`, at `key` of `table`, is what every output's style
-    /// has for it unsaid.
-    ///
-    /// A choice of a style option that is its default, or a table of such
-    /// choices; not where they start from a variant, which may say others. An
-    /// output's or a workspace's choice, unsaid, matches a wider
-    /// one instead.
-    fn is_style_default(&self, key: &[String], table: &toml::Table, said: &toml::Value) -> bool {
-        const OPTIONS: &str = "style_options";
-        let option = match key {
-            [options] if options == OPTIONS => None,
-            [options, option] if options == OPTIONS => Some(option),
-            _ => return false,
-        };
-        if table.contains_key("style_variant") {
-            return false;
-        }
-        let name = table
-            .get("style")
-            .and_then(toml::Value::as_str)
-            .unwrap_or(Style::DEFAULT_NAME);
-        let Ok(style) = StyleFile::load(self.directory, name, &BTreeMap::new()) else {
-            return false;
-        };
-        let is_default = |option: &str, choice: &toml::Value| {
-            style.options().options.iter().any(|declared| {
-                declared.name == option && choice.as_str() == Some(declared.default.as_str())
-            })
-        };
-        match (option, said) {
-            (Some(option), choice) => is_default(option, choice),
-            (None, toml::Value::Table(choices)) => choices
-                .iter()
-                .all(|(option, choice)| is_default(option, choice)),
-            (None, _) => false,
-        }
-    }
-}
+use super::{Settings, schema};
 
 /// One setting changed: its key and value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,10 +53,14 @@ impl SettingChange {
         Ok(change)
     }
 
-    /// Returns whether the change is of how outputs look: the style, its
-    /// options, or an output's own.
+    /// Returns whether the change is of which style variant is shown where.
     pub(crate) fn is_of_look(&self) -> bool {
         self.key.is_of_look()
+    }
+
+    /// Returns whether the change is of a style variant.
+    pub(crate) fn is_of_style_variant(&self) -> bool {
+        self.key.is_of_style_variant()
     }
 
     /// Returns whether the change is of the wallpapers.
@@ -158,7 +105,7 @@ impl SettingChange {
 
     /// Returns the changes that make the settings say `look` and nothing
     /// else of how outputs look.
-    pub(crate) fn of_whole_look(look: &Look) -> [Self; 6] {
+    pub(crate) fn of_whole_look(look: &Look) -> [Self; 4] {
         let change = |key: &'static [&'static str], value: Option<toml::Value>| {
             let key = ConfigPath::of_static(key);
             match value {
@@ -174,16 +121,6 @@ impl SettingChange {
             change(
                 &["style_variant"],
                 look.style_variant.clone().map(toml::Value::String),
-            ),
-            change(
-                &["style_options"],
-                table(toml::Value::try_from(&look.style_options)),
-            ),
-            change(
-                &["dialog_theme"],
-                look.dialog_theme
-                    .as_ref()
-                    .and_then(|colors| table(toml::Value::try_from(colors))),
             ),
             change(
                 &["workspace_styles"],
@@ -204,12 +141,9 @@ impl SettingChange {
         Some(Self::unset(scope.look_key(&[])?))
     }
 
-    /// Returns the changes that have `scope` start from `base`, or without one
-    /// from the next wider choice.
-    ///
-    /// The choices of options it had go: they were made on what it started
-    /// from before.
-    pub(crate) fn of_base(scope: &Scope, base: Option<&StyleBase>) -> [Self; 3] {
+    /// Returns the changes that have `scope` show the style variant `variant`,
+    /// or without one the next wider scope's.
+    pub(crate) fn assigning(scope: &Scope, variant: Option<&StyleVariantName>) -> [Self; 2] {
         let change = |setting: &str, name: Option<&String>| {
             let key = scope
                 .look_key(&[setting])
@@ -220,35 +154,38 @@ impl SettingChange {
             }
         };
         [
-            change("style", base.map(|base| &base.style)),
+            change("style", variant.map(|variant| &variant.style)),
             change(
                 "style_variant",
-                base.and_then(|base| base.style_variant.as_ref()),
+                variant.and_then(|variant| variant.style_variant.as_ref()),
             ),
-            Self::resetting_options(scope),
         ]
     }
 
-    /// Returns the change of `scope`'s choice of the style's option `option`
-    /// to `choice`; none for an option with no name, which no key can say.
-    pub(crate) fn of_style_option(scope: &Scope, option: &str, choice: &str) -> Option<Self> {
-        let key = scope.look_key(&["style_options", option])?;
-        Some(Self::set(key, &toml::Value::String(choice.to_owned())))
+    /// Returns the change of the choice the style variant `variant` makes of
+    /// the option `option`: to `choice`, or without one to what it is based on.
+    ///
+    /// None for a built-in variant, which cannot be changed, and for an option
+    /// with no name, which no key can say.
+    pub(crate) fn of_style_option(
+        variant: &StyleVariantName,
+        option: &str,
+        choice: Option<&str>,
+    ) -> Option<Self> {
+        let key = StyleVariants::key_of(variant, &["style_options", option])?;
+        Some(match choice {
+            Some(choice) => Self::set(key, &toml::Value::String(choice.to_owned())),
+            None => Self::unset(key),
+        })
     }
 
-    /// Returns the change leaving `scope`'s choice of the style's option
-    /// `option` to match a wider one; none for an option with no name.
-    pub(crate) fn matching_style_option(scope: &Scope, option: &str) -> Option<Self> {
-        Some(Self::unset(scope.look_key(&["style_options", option])?))
-    }
-
-    /// Returns the change putting every option of `scope` back to its default,
-    /// or, but for every output's, to match a wider choice.
-    pub(crate) fn resetting_options(scope: &Scope) -> Self {
-        let key = scope
-            .look_key(&["style_options"])
-            .expect("`style_options` names a setting within any scope's choice");
-        Self::unset(key)
+    /// Returns the change that has `variant` say nothing of any option; none for
+    /// a built-in one.
+    pub(crate) fn resetting_options(variant: &StyleVariantName) -> Option<Self> {
+        Some(Self::unset(StyleVariants::key_of(
+            variant,
+            &["style_options"],
+        )?))
     }
 
     /// Returns the change of `key`, a key written in vaht's code, to `value`.
@@ -327,17 +264,12 @@ impl SettingChange {
     /// Returns whether the change puts its key back to what the file says.
     ///
     /// That is what `table` says there; where it says nothing, leaving the key
-    /// unsaid or setting it to what `unsaid` has for it. Taking out a style
-    /// option that says the style's own default for every output changes
-    /// nothing either.
-    pub(super) fn is_back_to(&self, table: &toml::Table, unsaid: Unsaid<'_>) -> bool {
+    /// unsaid or setting it to what vaht has built in for it (`built_in`).
+    pub(super) fn is_back_to(&self, table: &toml::Table, built_in: &toml::Table) -> bool {
         let value = self.value();
         match self.read_from(table) {
-            Some(said) => {
-                value.as_ref() == Some(said)
-                    || (value.is_none() && unsaid.is_style_default(self.key.parts(), table, said))
-            }
-            None => value.is_none() || value.as_ref() == self.read_from(unsaid.built_in),
+            Some(said) => value.as_ref() == Some(said),
+            None => value.is_none() || value.as_ref() == self.read_from(built_in),
         }
     }
 

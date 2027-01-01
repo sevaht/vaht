@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use vaht_ipc::{
     ConfigChange, ConfigFile, ConfigFileStatus, ConfigPath, ConfigState, ErrorCode, Event,
-    EventKind, LookChoice, Reply, Request, Scope, StyleOptionChoice, WorkspaceNumber,
+    EventKind, Reply, Request, ResolvedStyleVariant, Scope, StyleOptionChoice, WorkspaceNumber,
 };
 use vaht_ui::Style;
 
@@ -17,7 +17,7 @@ use crate::Compositor;
 use crate::config::options::OptionLibrary;
 use crate::config::schema_node::SchemaNode;
 use crate::config::{
-    Config, InPlaceChanges, KnownNames, Looks, MenuChanges, MenuGenerator, Settings, StyleFile,
+    Config, InPlaceChanges, KnownNames, MenuChanges, MenuGenerator, Settings, StyleFile,
     StyleFiles, WindowToggle, complete, key_comparison, schema,
 };
 use crate::config_state::ConfigState as ConfigurationState;
@@ -309,7 +309,7 @@ impl Compositor {
                 .settings
                 .style_variants
                 .iter()
-                .map(|(base, _)| base)
+                .map(|(name, _)| name)
                 .collect(),
             style_options: self.style_option_choices(self.config.style()),
             problems: self.config_problem_texts(),
@@ -406,15 +406,15 @@ impl Compositor {
         }
     }
 
-    /// Returns the style `in_use` names and its options' choices, `choices`
+    /// Returns the style of the variant `in_use` and its options' choices, `choices`
     /// made over them.
     fn with_choices(
-        in_use: &LookChoice,
+        in_use: &ResolvedStyleVariant,
         choices: BTreeMap<String, String>,
     ) -> (String, BTreeMap<String, String>) {
         let mut chosen = in_use.style_options.clone();
         chosen.extend(choices);
-        (Looks::style_name(in_use).to_owned(), chosen)
+        (in_use.name.style.clone(), chosen)
     }
 
     /// Returns the options `style` declares, as clients are told of them.
@@ -724,7 +724,7 @@ impl Compositor {
                 .settings
                 .style_variants
                 .iter()
-                .map(|(base, _)| base)
+                .map(|(name, _)| name)
                 .collect(),
             profiles: config
                 .outputs

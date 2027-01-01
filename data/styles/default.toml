@@ -33,9 +33,10 @@
 # variables, and the values below refer to them as "$name"; a variable may be
 # made of others (`fc_face` is made of `fc_accent`), so a choice that gives
 # `fc_accent` anew changes everything made of it. Each option's `default` is
-# written here, so this file works alone. Choose with `style_options` in
+# written here, so this file works alone. Choose in a style variant in
 # settings.toml:
-# style_options = { palette = "blue", focused_palette = "bronze", shading = "soft" }.
+# [style_variants.default.mine]
+# style_options = { palette = "blue", focused_palette = "bronze", shading = "soft" }
 #
 # The look is made of four parts, each its own palette, outline and shading:
 #   the taskbar          its bar, the workspace name and arrows, the tray and the

@@ -45,7 +45,7 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use vaht_ipc::{LookChoice, StyleBase};
+use vaht_ipc::{ResolvedStyleVariant, StyleVariantName, StyleVariantProblem};
 use vaht_ui::Style;
 
 pub(crate) use self::bindings::{
@@ -76,7 +76,7 @@ pub(crate) use self::overrides::{ProfileSettings, SettingOverrides};
 pub(crate) use self::profile_list::ProfileList;
 pub(crate) use self::rules::RuleChanges;
 pub(crate) use self::rules::{FocusStealing, RuleFrame, RuleOutput, RuleSettings, Rules};
-pub(crate) use self::setting_change::{SettingChange, Unsaid};
+pub(crate) use self::setting_change::SettingChange;
 pub(crate) use self::settings::{
     AccelProfile, AccelSpeed, BlurSettings, ButtonName, ClickCommand, ClickMethod, DeviceSettings,
     FileCount, FocusModel, FrameSettings, FrameShown, FramesShown, InputSettings, InterfaceId,
@@ -261,12 +261,14 @@ impl Config {
     ) -> Result<Self, ConfigError> {
         let [bindings, settings, rules, menus, outputs] = Self::FILES;
         let settings = Self::strict_settings(settings, directory, &changes.settings)?;
-        let looks = Looks::read(settings.look_with_variants(), |_, choice| {
-            Self::strict_style(directory, choice)
-        })?;
-        if let Some((_, base)) = looks.missing_variants().into_iter().next() {
-            return Err(ConfigError::MissingStyleVariant { base });
+        let look = settings.look_with_variants();
+        if let Some((_, variant)) = look.missing_variants().into_iter().next() {
+            return Err(ConfigError::MissingStyleVariant { variant });
         }
+        if let Some(problem) = look.variants.problems().into_iter().next() {
+            return Err(problem.into());
+        }
+        let looks = Looks::read(look, |_, variant| Self::strict_style(directory, variant))?;
         let config = Self {
             bindings: if changes.bindings.is_empty() {
                 bindings.read(directory)?
@@ -310,14 +312,18 @@ impl Config {
         Ok(config)
     }
 
-    /// Reads the style `choice` names; the first problem is an error.
-    fn strict_style(directory: &Path, choice: &LookChoice) -> Result<Style, ConfigError> {
+    /// Reads the style of `variant` with its options; the first problem is an
+    /// error.
+    fn strict_style(
+        directory: &Path,
+        variant: &ResolvedStyleVariant,
+    ) -> Result<Style, ConfigError> {
         // No style chosen is the default style, which is a file like any other
         // (a user's, or the installed one) and only falls back to the copy built in.
-        let style = StyleFile::load(directory, Looks::style_name(choice), &choice.style_options)?;
+        let style = StyleFile::load(directory, &variant.name.style, &variant.style_options)?;
         match style.option_problems().first() {
             Some(problem) => Err(ConfigError::StyleOption {
-                style: Looks::style_name(choice).to_owned(),
+                variant: variant.name.clone(),
                 message: problem.clone(),
             }),
             None => Ok(style),
@@ -604,20 +610,24 @@ pub enum ConfigError {
     },
 
     /// A choice of a style's option cannot be used.
-    #[error("style `{style}`: {message}")]
+    #[error("style `{variant}`: {message}")]
     StyleOption {
-        /// The style's name.
-        style: String,
+        /// The style variant that makes it.
+        variant: StyleVariantName,
         /// What is wrong.
         message: String,
     },
 
     /// The settings name a style variant there is none of.
-    #[error("there is no style variant {base}")]
+    #[error("there is no style variant {variant}")]
     MissingStyleVariant {
         /// What is named.
-        base: StyleBase,
+        variant: StyleVariantName,
     },
+
+    /// A style variant is based on what it cannot be.
+    #[error(transparent)]
+    StyleVariant(#[from] StyleVariantProblem),
 
     /// The settings name a style by something other than a plain
     /// name.

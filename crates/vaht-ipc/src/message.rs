@@ -971,7 +971,7 @@ pub enum Reply {
         styles: Vec<String>,
         /// The style variants that can be chosen, by style, then by name.
         #[serde(default)]
-        style_variants: Vec<crate::StyleBase>,
+        style_variants: Vec<crate::StyleVariantName>,
         /// The options the style in use declares, each with the choice in
         /// effect; empty for a style with none.
         #[serde(default)]

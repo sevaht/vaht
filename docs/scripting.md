@@ -234,10 +234,14 @@ Each output has a style and a wallpaper by its name, as any has:
 
 ```toml
 [outputs.left]
-style_options = { palette = "blue" }
+style_variant = "blue"
 
 [outputs.right]
-style_options = { palette = "orange" }
+style_variant = "orange"
+
+[style_variants.default]
+blue = { style_options = { palette = "blue" } }
+orange = { style_options = { palette = "orange" } }
 ```
 
 `examples/tutorial` (`/usr/share/doc/vaht/examples/tutorial` when installed) is a
@@ -337,8 +341,9 @@ it.
 
 ```sh
 vaht style options
-vaht config set style_options.palette blue
-vaht config set style_options.font "Adwaita Sans"
+vaht config set style_variants.default.main.style_options.font "Adwaita Sans"
+vaht run set-style --style-variant main default
+vaht config set 'style_variants.default."red tint".based_on' main
 vaht config set 'style_variants.default."red tint".style_options.palette' crimson
 vaht run set-style --output DP-2 --style-variant "red tint" default
 vaht run set-style --output DP-2 --match-wider
@@ -353,8 +358,9 @@ vaht style preview frame.png mine --option palette=blue --size 480x300
 window's content goes. Style files are written at once, unlike the configuration;
 so is a style variant renamed or removed.
 
-A style variant is a style and choices of its options under a name, for the
-settings, an output, a workspace or a profile to start from.
+A style variant is a style with choices of its options, under a name. Variants
+are what every output, one output, a workspace or a profile shows; each style as
+it comes is one too. One based on another says only what differs.
 
 ## Without the command
 

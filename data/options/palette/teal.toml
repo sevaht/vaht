@@ -3,7 +3,8 @@
 # the default style defines; `dim` (unfocused text and pictures) is left alone.
 # Installed as /usr/share/vaht/options/palette/teal.toml; copy it to
 # ~/.config/vaht/options/palette/<name>.toml and change it to make your own, and
-# choose it with `style_options = { palette = "<name>" }` in settings.toml.
+# choose it with `style_options = { palette = "<name>" }` in a style variant in
+# settings.toml.
 
 group = "Greens"
 dark = "#071212"

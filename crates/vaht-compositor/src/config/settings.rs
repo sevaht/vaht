@@ -25,9 +25,7 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use smithay::utils::{Logical, Point, Size};
 use vaht_ipc::Wallpapers;
-use vaht_ipc::{
-    DialogTheme, Look, LookChoice, LookWithVariants, OutputLook, StyleVariants, WorkspaceNumber,
-};
+use vaht_ipc::{Look, LookChoice, LookWithVariants, OutputLook, StyleVariants, WorkspaceNumber};
 
 pub(crate) use self::blur::BlurSettings;
 pub(crate) use self::input::{
@@ -61,29 +59,21 @@ pub(crate) struct Settings {
     #[schemars(extend("x-vaht-names" = "styles"))]
     pub(crate) style: Option<String>,
     /// The variant of the style, by its name in `style_variants`; the style as
-    /// it is when absent.
+    /// it comes when absent.
     pub(crate) style_variant: Option<String>,
-    /// The choice made of each option the style declares (02 §10.5), by option,
-    /// such as `{ scheme = "blue" }`.
-    ///
-    /// An option left out is as the variant has it, else has its default
-    /// choice.
-    pub(crate) style_options: BTreeMap<String, String>,
-    /// The GTK theme vaht's own windows (GTK 4) are drawn in: the desktop's
-    /// (`match_system`, the default) or one named.
-    pub(crate) dialog_theme: Option<DialogTheme>,
-    /// The workspaces with a style and options of their own, by number:
+    /// The workspaces that show another style variant, by number:
     /// `[workspace_styles.2]`.
     pub(crate) workspace_styles: BTreeMap<WorkspaceNumber, LookChoice>,
-    /// The outputs, by connector, with a style and options of their own,
-    /// perhaps others on some workspaces: `[outputs.HDMI-A-1]`,
+    /// The outputs, by connector, that show another style variant, perhaps
+    /// others on some workspaces: `[outputs.HDMI-A-1]`,
     /// `[outputs.HDMI-A-1.workspaces.2]`.
     pub(crate) outputs: BTreeMap<String, OutputLook>,
-    /// The style variants: choices of a style's options under a name, by style,
-    /// then by name: `[style_variants.default."red tint"]`.
+    /// The style variants: choices of a style's options, and the GTK theme of
+    /// vaht's windows, under a name; by style, then by name:
+    /// `[style_variants.default."red tint"]`.
     ///
-    /// A look names one to start from it, be it these settings' or an output
-    /// profile's. The Output settings window edits them.
+    /// These settings and the output profiles say which is shown where. The
+    /// Output settings window edits them.
     #[schemars(extend("x-vaht-window" = "outputs"))]
     pub(crate) style_variants: StyleVariants,
     /// The taskbar's settings: whether it is on, its edge and rows, and what it holds.
@@ -142,8 +132,6 @@ impl Settings {
         Look {
             style: self.style.clone(),
             style_variant: self.style_variant.clone(),
-            style_options: self.style_options.clone(),
-            dialog_theme: self.dialog_theme.clone(),
             workspace_styles: self.workspace_styles.clone(),
             outputs: self.outputs.clone(),
         }

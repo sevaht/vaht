@@ -5,10 +5,16 @@
 
 [outputs.left]
 style = "default"
-style_options = { palette = "blue" }
+style_variant = "blue"
 
 [outputs.right]
 style = "default"
+style_variant = "orange"
+
+[style_variants.default.blue]
+style_options = { palette = "blue" }
+
+[style_variants.default.orange]
 style_options = { palette = "orange", shading = "soft", titlebar_size = "large" }
 
 [wallpaper.outputs.left]

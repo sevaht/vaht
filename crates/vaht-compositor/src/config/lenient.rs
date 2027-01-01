@@ -11,11 +11,12 @@
 //! [`ConfigProblem`], which vaht shows on every output until the files are
 //! fixed.
 
+use std::collections::BTreeSet;
 use std::convert::Infallible;
 use std::fmt;
 use std::path::Path;
 
-use vaht_ipc::{LookChoice, Scope};
+use vaht_ipc::{LookWithVariants, ResolvedStyleVariant, Scope, StyleVariants};
 use vaht_ui::Style;
 
 use super::in_place::ChangedInPlace;
@@ -313,66 +314,84 @@ impl Reading<'_> {
     /// Reads the styles `settings` name.
     ///
     /// One that cannot be read is the built-in one, and a choice of an option
-    /// it has not is left out. What a narrower choice takes from a wider one is
-    /// noted once, against the wider.
+    /// it has not is left out. What several variants have from the one they are
+    /// based on is noted once.
     fn looks(&mut self, settings: &Settings) -> Looks {
         let directory = self.directory;
+        let look = settings.look_with_variants();
+        self.style_variants(&look);
         let problems = &mut self.problems;
-        let mut note = |problem: ConfigProblem| {
-            let is_noted = problems
-                .iter()
-                .any(|noted| noted.file == problem.file && noted.message == problem.message);
-            if !is_noted {
+        let mut noted = BTreeSet::new();
+        let mut note = |style: &str, problem: ConfigProblem| {
+            if noted.insert((style.to_owned(), problem.message.clone())) {
                 problems.push(problem);
             }
         };
-        let read = |scope: &Scope, choice: &LookChoice| {
-            let name = Looks::style_name(choice);
-            let key = |setting: &str| {
-                scope
-                    .look_key(&[setting])
-                    .map_or_else(|| setting.to_owned(), |key| key.to_string())
-            };
+        let read = |scope: &Scope, variant: &ResolvedStyleVariant| {
+            let name = &variant.name.style;
             // No style chosen is the default style, which is a file like any
             // other and only falls back to the copy built in.
             let style =
-                StyleFile::load(directory, name, &choice.style_options).unwrap_or_else(|error| {
-                    note(ConfigProblem {
-                        file: format!("style {name}"),
-                        key: (*scope != Scope::default()).then(|| key("style")),
-                        message: error.to_string(),
-                        instead: Instead::BuiltIn,
-                    });
+                StyleFile::load(directory, name, &variant.style_options).unwrap_or_else(|error| {
+                    note(
+                        name,
+                        ConfigProblem {
+                            file: format!("style {name}"),
+                            key: scope
+                                .look_key(&["style"])
+                                .filter(|_| !scope.is_everywhere())
+                                .map(|key| key.to_string()),
+                            message: error.to_string(),
+                            instead: Instead::BuiltIn,
+                        },
+                    );
                     Style::built_in()
                 });
             for message in style.option_problems() {
-                // The variant may be what makes the choice, so no key is said
-                // to be wrong.
-                let is_of_variant = choice.style_variant.is_some();
-                note(ConfigProblem {
-                    file: format!("style {}", choice.base()),
-                    key: (!is_of_variant).then(|| key("style_options")),
-                    message: message.clone(),
-                    instead: Instead::Left,
-                });
+                note(
+                    name,
+                    ConfigProblem {
+                        file: format!("style {}", variant.name),
+                        key: None,
+                        message: message.clone(),
+                        instead: Instead::Left,
+                    },
+                );
             }
             Ok::<_, Infallible>(style)
         };
-        let looks = match Looks::read(settings.look_with_variants(), read) {
+        match Looks::read(look, read) {
             Ok(looks) => looks,
             Err(never) => match never {},
-        };
-        for (scope, base) in looks.missing_variants() {
-            self.problems.push(ConfigProblem {
+        }
+    }
+
+    /// Notes what `look` names of style variants that is not there, and what is
+    /// wrong with what they are based on.
+    fn style_variants(&mut self, look: &LookWithVariants) {
+        let missing = look
+            .missing_variants()
+            .into_iter()
+            .map(|(scope, variant)| ConfigProblem {
                 file: "settings.toml or the output profile in use".to_owned(),
                 key: scope
                     .look_key(&["style_variant"])
                     .map(|key| key.to_string()),
-                message: format!("there is no style variant {base}"),
+                message: format!("there is no style variant {variant}"),
                 instead: Instead::Left,
             });
-        }
-        looks
+        let misplaced = look
+            .variants
+            .problems()
+            .into_iter()
+            .map(|problem| ConfigProblem {
+                file: "settings.toml".to_owned(),
+                key: StyleVariants::key_of(problem.variant(), &["based_on"])
+                    .map(|key| key.to_string()),
+                message: problem.to_string(),
+                instead: Instead::Left,
+            });
+        self.problems.extend(missing.chain(misplaced));
     }
 
     /// Takes out of `table` each setting that does not deserialize, noting
@@ -599,18 +618,47 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_no_option_has_is_noted_once_though_an_outputs_look_matches_it() {
+    fn a_choice_no_option_has_is_noted_once_though_two_variants_have_it() {
         let loaded = load(&directory(&[(
             "settings.toml",
-            "style_options = { shading = \"none such\" }\n\
-             [outputs.DP-2]\nstyle_options = { outline = \"off\" }\n",
+            "style_variant = \"main\"\n[outputs.DP-2]\nstyle_variant = \"plain\"\n\
+             [style_variants.default.main]\nstyle_options = { shading = \"none such\" }\n\
+             [style_variants.default.plain]\nbased_on = \"main\"\n",
+        )]));
+        let files: Vec<_> = loaded
+            .problems
+            .iter()
+            .map(|problem| problem.file.as_str())
+            .collect();
+        assert_eq!(files, ["style default (main)"], "{:?}", loaded.problems);
+    }
+
+    #[test]
+    fn variants_based_on_each_other_are_a_problem_and_what_they_say_is_used() {
+        let loaded = load(&directory(&[(
+            "settings.toml",
+            "style_variant = \"a\"\n[style_variants.default.a]\nbased_on = \"b\"\n\
+             [style_variants.default.b]\nbased_on = \"a\"\nstyle_options = { font = \"Serif\" }\n",
         )]));
         let keys: Vec<_> = loaded
             .problems
             .iter()
             .map(|problem| problem.key.as_deref())
             .collect();
-        assert_eq!(keys, [Some("style_options")], "{:?}", loaded.problems);
+        assert_eq!(
+            keys,
+            [
+                Some("style_variants.default.a.based_on"),
+                Some("style_variants.default.b.based_on")
+            ]
+        );
+        let options = &loaded.config.looks.common().options().options;
+        assert!(
+            options
+                .iter()
+                .any(|option| option.name == "font" && option.chosen == "Serif"),
+            "{options:?}"
+        );
     }
 
     #[test]

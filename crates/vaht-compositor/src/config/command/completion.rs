@@ -6,7 +6,7 @@
 use strum::VariantNames as _;
 
 use super::action_list::ACTIONS;
-use vaht_ipc::StyleBase;
+use vaht_ipc::StyleVariantName;
 
 use super::{ResizeFrom, StyleAssignment};
 use crate::screenshot::ScreenshotTarget;
@@ -18,7 +18,7 @@ pub(crate) struct KnownNames {
     /// The styles that can be set.
     pub(crate) styles: Vec<String>,
     /// The style variants that can be set.
-    pub(crate) style_variants: Vec<StyleBase>,
+    pub(crate) style_variants: Vec<StyleVariantName>,
     /// The output profiles.
     pub(crate) profiles: Vec<String>,
     /// The outputs' connectors, in the order vaht found them.
@@ -173,8 +173,8 @@ mod tests {
         KnownNames {
             styles: vec!["Dark".to_owned(), "Light".to_owned()],
             style_variants: vec![
-                StyleBase::variant("Dark", "night"),
-                StyleBase::variant("Dark", "red tint"),
+                StyleVariantName::named("Dark", "night"),
+                StyleVariantName::named("Dark", "red tint"),
             ],
             profiles: vec!["office".to_owned(), "single".to_owned()],
             connectors: vec!["DP-2".to_owned(), "HDMI-A-1".to_owned()],

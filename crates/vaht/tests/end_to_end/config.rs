@@ -192,20 +192,22 @@ fn a_change_in_place_is_made_with_the_set_setting_action_too() {
 }
 
 #[test]
-fn unsetting_the_style_options_puts_every_choice_back_at_once() {
-    let vaht = start("");
-    config(&vaht, &["set", "style_options.taskbar_size", "large"]);
-    config(&vaht, &["set", "style_options.shading", "soft"]);
+fn unsetting_a_variants_options_puts_every_choice_back_at_once() {
+    let vaht = start("[style_variants.default.mine]\n");
+    let options = "style_variants.default.mine.style_options";
+    let taskbar_size = format!("{options}.taskbar_size");
+    config(&vaht, &["set", &taskbar_size, "large"]);
+    config(&vaht, &["set", &format!("{options}.shading"), "soft"]);
     let changed = config(&vaht, &["get"]);
     assert!(
-        changed.contains("* style_options.taskbar_size = \"large\""),
+        changed.contains(&format!("* {taskbar_size} = \"large\"")),
         "{changed}"
     );
-    let output = message(&vaht, &["run", "unset-setting", "style_options"]);
+    let output = message(&vaht, &["run", "unset-setting", options]);
     assert!(output.status.success(), "{output:?}");
     let reset = config(&vaht, &["get"]);
-    assert!(!reset.contains("style_options.taskbar_size"), "{reset}");
-    assert!(!reset.contains("* style_options"), "{reset}");
+    assert!(!reset.contains(&taskbar_size), "{reset}");
+    assert!(!reset.contains(&format!("* {options}")), "{reset}");
 }
 
 /// Collects the dotted path of every setting `value` holds.

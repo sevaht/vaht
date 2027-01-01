@@ -211,11 +211,16 @@ impl MenuChoice {
         let Self::Run { command, .. } = self else {
             return false;
         };
-        matches!(command, Command::Run(Action::SetStyle(_)))
-            || matches!(
-                command,
-                Command::Run(Action::SetSetting(change)) if change.is_of_look()
-            )
+        let is_of_style = |action: &Action| {
+            matches!(action, Action::SetStyle(_))
+                || matches!(
+                    action,
+                    Action::SetSetting(change)
+                        if change.is_of_look() || change.is_of_style_variant()
+                )
+        };
+        let actions = command.actions();
+        (!actions.is_empty() && actions.into_iter().all(is_of_style))
             || InterfaceList::keeps_menus_open(command)
     }
 }
@@ -702,7 +707,7 @@ impl<'state> MenuBuilder<'state> {
                 .collect(),
             MenuGenerator::WindowList => self.window_list(),
             MenuGenerator::Styles => self.styles.styles.styles(),
-            MenuGenerator::StyleOptions => self.styles.in_effect.options(),
+            MenuGenerator::StyleOptions => self.styles.in_effect.options.items(),
             MenuGenerator::Interface => InterfaceList::new(self.settings).items(),
             MenuGenerator::Profiles => self.profile_items(),
             MenuGenerator::Outputs => self.output_items(),

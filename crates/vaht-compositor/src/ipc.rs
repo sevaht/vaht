@@ -66,10 +66,6 @@ pub(crate) struct IpcClient {
 
 /// How a request is answered.
 #[derive(Debug, Clone, PartialEq)]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "one is made for each request, and none is kept"
-)]
 pub(crate) enum Answer {
     /// With this reply, now.
     Now(Reply),

@@ -19,13 +19,20 @@ fn listed(vaht: &HeadlessVaht, name: &str) -> Option<StyleFileDescription> {
 
 #[test]
 fn a_palette_is_added_used_changed_and_removed() {
-    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[(
+            "settings.toml",
+            "style_variant = \"mine\"\n[style_variants.default.mine]\n",
+        )],
+    );
+    let option = "style_variants.default.mine.style_options.palette";
     let palette = vaht.config_directory().join("given.json");
     std::fs::write(&palette, r##"{"mid": "#334455", "group": "Mine"}"##)
         .expect("a test's temporary directory takes files");
     let palette = palette.to_str().expect("the test's paths are UTF-8");
     done(&vaht, &["style", "put", "palette/dusk", palette]);
-    done(&vaht, &["config", "set", "style_options.palette", "dusk"]);
+    done(&vaht, &["config", "set", option, "dusk"]);
     let file = listed(&vaht, "palette/dusk").expect("it was written");
     assert!(file.is_yours && file.is_in_use && !file.is_installed);
     let options = done(&vaht, &["style", "options"]);
@@ -41,7 +48,7 @@ fn a_palette_is_added_used_changed_and_removed() {
 
     let error = refused(&vaht, &["style", "remove", "palette/dusk"]);
     assert!(error.contains("palette/dusk is in use"), "{error}");
-    done(&vaht, &["config", "unset", "style_options.palette"]);
+    done(&vaht, &["config", "unset", option]);
     done(&vaht, &["style", "remove", "palette/dusk"]);
     assert_eq!(listed(&vaht, "palette/dusk"), None);
 }

@@ -566,7 +566,7 @@ fn the_configuration_files_are_listed_with_their_state_and_the_styles() {
     );
     assert_eq!(
         style_variants,
-        [vaht_ipc::StyleBase::variant("mine", "night")]
+        [vaht_ipc::StyleVariantName::named("mine", "night")]
     );
     let declared: Vec<&str> = style_options
         .iter()
@@ -857,8 +857,14 @@ fn a_style_is_shown_with_its_options_applied_whether_or_not_it_is_in_use() {
 }
 
 #[test]
-fn a_window_is_told_the_desktops_theme_unless_the_settings_name_one() {
-    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+fn a_window_is_told_the_desktops_theme_unless_the_style_variant_names_one() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[(
+            "settings.toml",
+            "style_variant = \"mine\"\n[style_variants.default.mine]\n",
+        )],
+    );
     let mut events =
         Client::connect(&vaht.ipc_socket()).expect("a started test vaht takes IPC connections");
     events
@@ -870,7 +876,8 @@ fn a_window_is_told_the_desktops_theme_unless_the_settings_name_one() {
         }
     };
     let set = |value: &str| {
-        let arguments = ["config", "set", "dialog_theme", value];
+        let key = "style_variants.default.mine.dialog_theme";
+        let arguments = ["config", "set", key, value];
         message(&vaht, &arguments).status.success()
     };
     assert_eq!(told(), DialogTheme::MatchSystem);

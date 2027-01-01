@@ -3,12 +3,12 @@
 use std::collections::BTreeSet;
 
 use vaht_ipc::{
-    Look, LookChoice, LookWithVariants, Scoped as _, StyleFileDescription, StyleFileEdit,
-    StyleFileName,
+    Look, ResolvedStyleVariant, Scoped as _, StyleFileDescription, StyleFileEdit, StyleFileName,
+    StyleVariantName,
 };
 
 use crate::Compositor;
-use crate::config::{Looks, StyleFile, StyleFiles};
+use crate::config::{StyleFile, StyleFiles};
 
 impl Compositor {
     /// Returns every style and every choice of an option there is a file of.
@@ -62,25 +62,19 @@ impl Compositor {
                 .iter()
                 .filter_map(|profile| profile.look()),
         );
-        let shown = looks.flat_map(|look: &Look| {
-            let look = LookWithVariants {
-                look: look.clone(),
-                variants: variants.clone(),
-            };
-            let scopes = look.look.scopes();
-            scopes.into_iter().map(move |scope| look.resolved(&scope))
-        });
-        let offered = variants.iter().map(|(base, variant)| LookChoice {
-            style: Some(base.style),
-            style_options: variant.style_options.clone(),
-            ..LookChoice::default()
-        });
+        let assigned = looks
+            .flat_map(Look::choices)
+            .map(|made| made.choice.variant());
         let mut names = BTreeSet::new();
-        for choice in shown.chain(offered) {
-            let style_name = Looks::style_name(&choice);
-            names.extend(StyleFileName::of_style(style_name));
+        for variant in assigned.chain(variants.iter().map(|(name, _)| name)) {
+            let ResolvedStyleVariant {
+                name: StyleVariantName { style, .. },
+                style_options,
+                ..
+            } = variants.resolved(&variant);
+            names.extend(StyleFileName::of_style(&style));
             // One that cannot be read uses no choices.
-            if let Ok(style) = StyleFile::load(directory, style_name, &choice.style_options) {
+            if let Ok(style) = StyleFile::load(directory, &style, &style_options) {
                 names.extend(style.options().options.iter().filter_map(|option| {
                     StyleFileName::of_choice(option.library_name(), &option.chosen)
                 }));

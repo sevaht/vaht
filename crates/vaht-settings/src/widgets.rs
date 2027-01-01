@@ -169,6 +169,16 @@ pub(crate) fn labeled_by(widget: &impl IsA<gtk::Accessible>, label: &impl IsA<gt
     )])]);
 }
 
+/// Returns a row of `name` and the `control` it names.
+pub(crate) fn named_row(name: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let line = row();
+    let label = label(name);
+    labeled_by(control.upcast_ref::<gtk::Widget>(), &label);
+    line.append(&label);
+    line.append(control);
+    line
+}
+
 /// Names `widget` `name` for a screen reader, where no label shows.
 pub(crate) fn named(widget: &impl IsA<gtk::Accessible>, name: &str) {
     widget.update_property(&[gtk::accessible::Property::Label(name)]);

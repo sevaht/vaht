@@ -6,7 +6,9 @@
 //! until what takes its place arrives, so nothing flickers.
 
 use gtk::gdk;
-use vaht_ipc::{AreaDescription, ConfigEdit, FramePreviewRequest, LookChoice};
+use vaht_ipc::{
+    AreaDescription, ConfigEdit, FramePreviewRequest, ResolvedStyleVariant, StyleVariantName,
+};
 use vaht_settings_model::outputs::OutlineNow;
 
 use super::super::link::{Command, Link};
@@ -116,12 +118,11 @@ impl<L: Link> Outputs<L> {
         let wanted = places
             .iter()
             .flat_map(|place| {
-                let LookChoice {
-                    style,
+                let ResolvedStyleVariant {
+                    name: StyleVariantName { style, .. },
                     style_options,
                     ..
                 } = look.shown_on(&place.connector, workspace).choice;
-                let style = style.unwrap_or_else(|| LookChoice::DEFAULT_STYLE.to_owned());
                 [true, false].map(|is_focused| FramePreviewRequest {
                     style: Some(style.clone()),
                     style_options: style_options.clone(),

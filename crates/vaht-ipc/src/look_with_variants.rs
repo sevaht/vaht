@@ -1,99 +1,49 @@
-//! What each scope of a look shows, its style variants applied.
-//!
-//! A [`LookChoice`] that names a style or a variant starts from that, its
-//! *base*, and takes no option from a wider choice. One that names neither
-//! matches the next wider choice, base and all. Either way what it says itself
-//! goes on top.
-
-use std::collections::BTreeSet;
+//! What each scope of a look shows, with all its style variant has.
 
 use crate::{
-    DialogTheme, Look, LookChoice, Scope, Scoped as _, ScopedChoice, StyleBase, StyleVariants,
-    WorkspaceNumber,
+    DialogTheme, Look, ResolvedStyleVariant, Scope, Scoped as _, ScopedChoice, StyleVariantName,
+    StyleVariants, WorkspaceNumber,
 };
 
 /// A look, and the style variants it may name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LookWithVariants {
-    /// The choice made for each scope.
+    /// The variant each scope is assigned.
     pub look: Look,
     /// Every style variant there is.
     pub variants: StyleVariants,
 }
 
-/// What a choice matches where it says nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MatchedSource {
-    /// The style variant of this name, which it starts from.
-    Variant(String),
-    /// The next wider scope with a choice.
-    Scope(Scope),
-}
-
-impl MatchedSource {
-    /// Returns what to call matching it: `Match default`, `Match DP-2`,
-    /// `Match workspace 2`, `Match red tint`.
-    #[must_use]
-    pub fn title(&self) -> String {
-        match self {
-            Self::Variant(name) => format!("Match {name}"),
-            Self::Scope(Scope {
-                output: Some(connector),
-                ..
-            }) => format!("Match {connector}"),
-            Self::Scope(Scope {
-                workspace: Some(number),
-                ..
-            }) => format!("Match workspace {number}"),
-            Self::Scope(_) => "Match default".to_owned(),
-        }
-    }
-}
-
-/// What a scope shows of the options its own choice leaves out.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedLook {
-    /// What it matches.
-    pub source: MatchedSource,
-    /// What it shows of all it leaves out.
-    pub choice: LookChoice,
-    /// The options it says itself, which match nothing.
-    pub own_options: BTreeSet<String>,
-}
-
-impl MatchedLook {
-    /// Returns whether the option `name` is left to match.
-    #[must_use]
-    pub fn is_matching(&self, name: &str) -> bool {
-        !self.own_options.contains(name)
-    }
-}
-
-/// The GTK theme of vaht's windows a scope has where it says none.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedTheme {
-    /// What it matches.
-    pub source: MatchedSource,
-    /// The theme.
-    pub theme: DialogTheme,
-}
-
 impl LookWithVariants {
-    /// Returns what `scope` shows, every choice made that is not the style's
-    /// default.
+    /// Returns the variant `scope` shows: its own, or the next wider scope's.
     #[must_use]
-    pub fn resolved(&self, scope: &Scope) -> LookChoice {
-        self.laid_over(&scope.widening())
+    pub fn variant_of(&self, scope: &Scope) -> StyleVariantName {
+        scope
+            .widening()
+            .iter()
+            .find_map(|scope| self.look.choice_of(scope))
+            .unwrap_or_default()
+            .variant()
     }
 
-    /// Returns what `scope` starts from: its own base, or the one it matches.
+    /// Returns the variant assigned to `scope` itself; none where it shows the
+    /// next wider scope's.
     #[must_use]
-    pub fn base_of(&self, scope: &Scope) -> StyleBase {
-        self.resolved(scope).base()
+    pub fn assigned_to(&self, scope: &Scope) -> Option<StyleVariantName> {
+        self.look
+            .has_own(scope)
+            .then(|| self.variant_of(scope))
+            .or_else(|| scope.is_everywhere().then(StyleVariantName::default))
     }
 
-    /// Returns what the output `connector` shows on `workspace`, and the
-    /// narrowest scope there with a choice of its own.
+    /// Returns all that the variant `scope` shows has.
+    #[must_use]
+    pub fn resolved(&self, scope: &Scope) -> ResolvedStyleVariant {
+        self.variants.resolved(&self.variant_of(scope))
+    }
+
+    /// Returns what the output `connector` shows on `workspace`, and the scope
+    /// it is assigned to.
     ///
     /// With no workspace it is a workspace without choices of its own.
     #[must_use]
@@ -101,14 +51,11 @@ impl LookWithVariants {
         &self,
         connector: &str,
         workspace: Option<WorkspaceNumber>,
-    ) -> ScopedChoice<LookChoice> {
-        let there = Scope {
-            output: Some(connector.to_owned()),
-            workspace,
-        };
+    ) -> ScopedChoice<ResolvedStyleVariant> {
+        let shown = self.look.shown_on(connector, workspace);
         ScopedChoice {
-            scope: self.look.shown_on(connector, workspace).scope,
-            choice: self.resolved(&there),
+            scope: shown.scope,
+            choice: self.variants.resolved(&shown.choice.variant()),
         }
     }
 
@@ -120,55 +67,11 @@ impl LookWithVariants {
         connector: &str,
         workspace: Option<WorkspaceNumber>,
     ) -> DialogTheme {
-        self.shown_on(connector, workspace)
-            .choice
-            .dialog_theme
-            .unwrap_or_default()
+        self.shown_on(connector, workspace).choice.dialog_theme
     }
 
-    /// Returns the choices of `scopes`, the narrowest first, each laid over
-    /// those after it.
-    fn laid_over(&self, scopes: &[Scope]) -> LookChoice {
-        scopes
-            .iter()
-            .rev()
-            .filter_map(|scope| self.look.choice_of(scope))
-            .fold(LookChoice::default(), |wider, own| {
-                let mut shown = self.beneath(&own, wider);
-                shown.style_options.extend(own.style_options);
-                shown.dialog_theme = own.dialog_theme.or(shown.dialog_theme);
-                shown
-            })
-    }
-
-    /// Returns what `own` shows of all it leaves out: what its base has, or
-    /// without one, `wider`.
-    ///
-    /// A variant named without a style is of the one `wider` has. The theme of
-    /// vaht's windows is no style's, so a base that says none leaves it as
-    /// `wider` has it.
-    fn beneath(&self, own: &LookChoice, wider: LookChoice) -> LookChoice {
-        if !own.names_base() {
-            return wider;
-        }
-        let base = StyleBase {
-            style: own
-                .style
-                .clone()
-                .unwrap_or_else(|| wider.style_name().to_owned()),
-            style_variant: own.style_variant.clone(),
-        };
-        let variant = self.variants.get(&base).cloned().unwrap_or_default();
-        LookChoice {
-            style: Some(base.style),
-            style_variant: base.style_variant,
-            style_options: variant.style_options,
-            dialog_theme: variant.dialog_theme.or(wider.dialog_theme),
-        }
-    }
-
-    /// Returns the next wider scope than `scope` with a choice; none for every
-    /// output on every workspace.
+    /// Returns the scope whose variant `scope` shows without one of its own;
+    /// none for every output on every workspace.
     #[must_use]
     pub fn next_wider(&self, scope: &Scope) -> Option<Scope> {
         scope
@@ -178,87 +81,41 @@ impl LookWithVariants {
             .find(|wider| self.look.has_own(wider))
     }
 
-    /// Returns what to call matching the next wider scope than `scope`, base and
-    /// all; none for every output on every workspace.
+    /// Returns what to call showing what the next wider scope than `scope` does
+    /// (`Match default`, `Match DP-2`, `Match workspace 2`); none for every
+    /// output on every workspace.
     #[must_use]
     pub fn wider_title(&self, scope: &Scope) -> Option<String> {
-        Some(MatchedSource::Scope(self.next_wider(scope)?).title())
-    }
-
-    /// Returns what `scope` shows of the options its own choice leaves out.
-    ///
-    /// None where that is the style as it is: for a scope that starts from
-    /// one, and for every output's without a base.
-    #[must_use]
-    pub fn matched_by(&self, scope: &Scope) -> Option<MatchedLook> {
-        let own = self.look.choice_of(scope).unwrap_or_default();
-        let source = match &own.style_variant {
-            Some(name) => MatchedSource::Variant(name.clone()),
-            None if own.style.is_some() => return None,
-            None => MatchedSource::Scope(self.next_wider(scope)?),
-        };
-        let wider = self.laid_over(&scope.widening()[1..]);
-        Some(MatchedLook {
-            source,
-            choice: self.beneath(&own, wider),
-            own_options: own.style_options.into_keys().collect(),
+        let wider = self.next_wider(scope)?;
+        Some(match (wider.output, wider.workspace) {
+            (Some(connector), _) => format!("Match {connector}"),
+            (None, Some(number)) => format!("Match workspace {number}"),
+            (None, None) => "Match default".to_owned(),
         })
     }
 
-    /// Returns the GTK theme of vaht's windows `scope` has where its own
-    /// choice says none.
+    /// Returns the scopes the variant `name` is assigned to.
     ///
-    /// None where that is the desktop's, no variant or wider scope being there
-    /// to say another.
+    /// Every output's shows the default style's built-in one with none
+    /// assigned.
     #[must_use]
-    pub fn theme_matched_by(&self, scope: &Scope) -> Option<MatchedTheme> {
-        let own = self.look.choice_of(scope).unwrap_or_default();
-        let base = StyleBase {
-            style_variant: own.style_variant.clone(),
-            ..self.base_of(scope)
-        };
-        let of_variant = self
-            .variants
-            .get(&base)
-            .and_then(|variant| variant.dialog_theme.clone());
-        if let (Some(name), Some(theme)) = (own.style_variant, of_variant) {
-            return Some(MatchedTheme {
-                source: MatchedSource::Variant(name),
-                theme,
-            });
-        }
-        let source = MatchedSource::Scope(self.next_wider(scope)?);
-        let wider = self.laid_over(&scope.widening()[1..]);
-        Some(MatchedTheme {
-            source,
-            theme: wider.dialog_theme.unwrap_or_default(),
-        })
-    }
-
-    /// Returns the scopes whose own choice starts from the style variant
-    /// `base`.
-    #[must_use]
-    pub fn scopes_starting_from(&self, base: &StyleBase) -> Vec<Scope> {
+    pub fn scopes_assigned(&self, name: &StyleVariantName) -> Vec<Scope> {
         self.look
             .choices()
             .into_iter()
-            .filter(|made| made.choice.style_variant.is_some())
+            .filter(|made| made.choice.variant() == *name)
             .map(|made| made.scope)
-            .filter(|scope| self.base_of(scope) == *base)
             .collect()
     }
 
-    /// Returns each scope whose own choice names a style variant there is none
-    /// of, and what it names.
+    /// Returns each scope assigned a variant there is none of, and its name.
     #[must_use]
-    pub fn missing_variants(&self) -> Vec<(Scope, StyleBase)> {
+    pub fn missing_variants(&self) -> Vec<(Scope, StyleVariantName)> {
         self.look
             .choices()
             .into_iter()
-            .filter(|made| made.choice.style_variant.is_some())
-            .map(|made| (self.base_of(&made.scope), made.scope))
-            .filter(|(base, _)| self.variants.get(base).is_none())
-            .map(|(base, scope)| (scope, base))
+            .map(|made| (made.scope, made.choice.variant()))
+            .filter(|(_, name)| !self.variants.contains(name))
             .collect()
     }
 }
@@ -277,235 +134,109 @@ mod tests {
         WorkspaceNumber::new(NonZeroUsize::new(number).expect("the number is not zero"))
     }
 
-    /// Returns the look and variants written as `look` and `variants`.
-    fn dressed(look: serde_json::Value, variants: serde_json::Value) -> LookWithVariants {
-        LookWithVariants {
-            look: serde_json::from_value(look).expect("the look has the type's shape"),
-            variants: serde_json::from_value(variants).expect("the variants have the type's shape"),
-        }
-    }
-
-    /// Returns the options of `choice`, as `font=Serif`.
-    fn options(choice: &LookChoice) -> Vec<String> {
-        choice
-            .style_options
-            .iter()
-            .map(|(name, chosen)| format!("{name}={chosen}"))
-            .collect()
-    }
-
-    /// Four outputs, two starting from each of two variants of two styles, and
-    /// one of them with an option of its own.
+    /// Four outputs, two showing each of two variants of two styles, and one of
+    /// them another on workspace 3.
     fn four_outputs() -> LookWithVariants {
-        dressed(
-            json!({
+        LookWithVariants {
+            look: serde_json::from_value(json!({
                 "style": "default",
-                "style_variant": "red tint",
+                "style_variant": "main",
+                "workspace_styles": { "2": { "style": "default" } },
                 "outputs": {
                     "DP-3": { "style": "other", "style_variant": "night" },
                     "DP-4": {
                         "style": "other",
                         "style_variant": "night",
-                        "style_options": { "shading": "soft" },
+                        "workspaces": { "3": { "style_variant": "crimson" } },
                     },
                 },
-            }),
-            json!({
-                "default": { "red tint": {
-                    "style_options": { "palette": "crimson", "font": "Adwaita Sans" },
-                } },
-                "other": { "night": {
-                    "style_options": { "shading": "deep", "size": "large" },
-                    "dialog_theme": "HighContrast",
-                } },
-            }),
-        )
-    }
-
-    #[rstest]
-    #[case::default("DP-1", "default (red tint)", &["font=Adwaita Sans", "palette=crimson"])]
-    #[case::another("DP-2", "default (red tint)", &["font=Adwaita Sans", "palette=crimson"])]
-    #[case::the_other("DP-3", "other (night)", &["shading=deep", "size=large"])]
-    #[case::the_other_changed("DP-4", "other (night)", &["shading=soft", "size=large"])]
-    fn four_outputs_share_two_variants_with_nothing_said_twice(
-        #[case] connector: &str,
-        #[case] base: &str,
-        #[case] expected: &[&str],
-    ) {
-        let shown = four_outputs().shown_on(connector, None).choice;
-        assert_eq!(shown.base().to_string(), base);
-        assert_eq!(options(&shown), expected);
-    }
-
-    #[test]
-    fn a_variant_changed_changes_each_output_that_starts_from_it() {
-        let mut dressed = four_outputs();
-        dressed.variants = serde_json::from_value(json!({
-            "other": { "night": { "style_options": { "shading": "deep", "size": "small" } } },
-        }))
-        .expect("the variants have the type's shape");
-        for (connector, expected) in [
-            ("DP-3", ["shading=deep", "size=small"]),
-            ("DP-4", ["shading=soft", "size=small"]),
-        ] {
-            assert_eq!(options(&dressed.shown_on(connector, None).choice), expected);
+            }))
+            .expect("the look has the type's shape"),
+            variants: serde_json::from_value(json!({
+                "default": {
+                    "main": { "style_options": { "font": "Serif" } },
+                    "crimson": { "based_on": "main", "style_options": { "palette": "crimson" } },
+                },
+                "other": { "night": { "dialog_theme": "HighContrast" } },
+            }))
+            .expect("the variants have the type's shape"),
         }
     }
 
-    /// A look whose outputs' choices leave much out.
-    fn sparse() -> LookWithVariants {
-        dressed(
-            json!({
-                "style_options": { "font": "Adwaita Sans", "shading": "deep" },
-                "workspace_styles": { "2": { "style_options": { "shading": "soft" } } },
-                "outputs": {
-                    "DP-1": { "style": "default", "style_options": { "palette": "blue" } },
-                    "DP-2": {
-                        "style_options": { "palette": "crimson" },
-                        "workspaces": { "3": { "style_options": { "font": "Serif" } } },
-                    },
-                },
-            }),
-            json!({}),
-        )
-    }
-
     #[rstest]
-    #[case::what_it_leaves_out_is_every_outputs(
-        "DP-2", 1, &["font=Adwaita Sans", "palette=crimson", "shading=deep"])]
-    #[case::or_every_outputs_on_the_workspace(
-        "DP-2", 2, &["font=Adwaita Sans", "palette=crimson", "shading=soft"])]
-    #[case::a_workspaces_is_the_outputs(
-        "DP-2", 3, &["font=Serif", "palette=crimson", "shading=deep"])]
-    #[case::one_that_names_a_style_starts_from_it_alone("DP-1", 1, &["palette=blue"])]
-    #[case::on_every_workspace("DP-1", 2, &["palette=blue"])]
-    fn a_choice_without_a_base_matches_the_wider_ones(
+    #[case::default("DP-1", 1, "default (main)", &["font"])]
+    #[case::one_never_heard_of("HDMI-A-9", 1, "default (main)", &["font"])]
+    #[case::the_default_on_a_workspace("DP-1", 2, "default", &[])]
+    #[case::its_own("DP-3", 1, "other (night)", &[])]
+    #[case::its_own_before_a_workspaces("DP-3", 2, "other (night)", &[])]
+    #[case::its_own_on_a_workspace("DP-4", 3, "default (crimson)", &["font", "palette"])]
+    fn an_output_shows_the_variant_of_the_narrowest_scope_with_one(
         #[case] connector: &str,
         #[case] number: usize,
-        #[case] expected: &[&str],
+        #[case] variant: &str,
+        #[case] options: &[&str],
     ) {
-        let shown = sparse().shown_on(connector, Some(workspace(number)));
-        assert_eq!(options(&shown.choice), expected);
-    }
-
-    #[test]
-    fn a_choice_without_a_base_has_the_wider_ones_and_its_own_options_on_top() {
-        let mut dressed = four_outputs();
-        dressed.look.outputs.insert(
-            "DP-2".to_owned(),
-            serde_json::from_value(json!({ "style_options": { "palette": "blue" } }))
-                .expect("the look has the type's shape"),
-        );
-        let shown = dressed.shown_on("DP-2", None);
-        assert_eq!(shown.scope, Scope::output("DP-2"));
-        assert_eq!(shown.choice.base().to_string(), "default (red tint)");
-        assert_eq!(
-            options(&shown.choice),
-            ["font=Adwaita Sans", "palette=blue"]
-        );
-    }
-
-    #[test]
-    fn what_a_scope_matches_is_its_variant_or_the_next_wider_choice() {
-        let four = four_outputs();
-        let matched = four
-            .matched_by(&Scope::output("DP-4"))
-            .expect("it starts from a variant");
-        assert_eq!(matched.source.title(), "Match night");
-        assert!(matched.is_matching("size"));
-        assert!(!matched.is_matching("shading"));
-        assert_eq!(matched.choice.style_options["shading"], "deep");
-        let everywhere = four.matched_by(&Scope::default()).expect("a variant too");
-        assert_eq!(everywhere.source.title(), "Match red tint");
-
-        let sparse = sparse();
-        assert_eq!(sparse.matched_by(&Scope::default()), None);
-        assert_eq!(
-            sparse.matched_by(&Scope::output("DP-1")),
-            None,
-            "a style as it is"
-        );
-        let title = |connector: &str, number| {
-            let scope = Scope {
-                output: Some(connector.to_owned()),
-                workspace: number,
-            };
-            sparse
-                .matched_by(&scope)
-                .map(|matched| matched.source.title())
+        let look = four_outputs();
+        let shown = look.shown_on(connector, Some(workspace(number))).choice;
+        assert_eq!(shown.name.to_string(), variant);
+        assert_eq!(shown.style_options.keys().collect::<Vec<_>>(), options);
+        let there = Scope {
+            output: Some(connector.to_owned()),
+            workspace: Some(workspace(number)),
         };
-        assert_eq!(title("DP-2", None).as_deref(), Some("Match default"));
-        assert_eq!(
-            title("DP-2", Some(workspace(3))).as_deref(),
-            Some("Match DP-2")
-        );
-        assert_eq!(
-            title("DP-5", Some(workspace(2))).as_deref(),
-            Some("Match workspace 2")
-        );
+        assert_eq!(look.resolved(&there), shown);
     }
 
     #[test]
-    fn the_theme_of_vahts_windows_is_the_variants_or_the_wider_ones() {
-        let mut dressed = four_outputs();
-        dressed.look.dialog_theme = Some(DialogTheme::Named("Adwaita".into()));
-        let themed = |scope: &Scope| {
-            dressed
-                .theme_matched_by(scope)
-                .map(|matched| (matched.source.title(), matched.theme.title().to_owned()))
-        };
-        assert_eq!(themed(&Scope::default()), None, "red tint says none");
+    fn the_theme_of_vahts_windows_is_the_variants() {
+        let look = four_outputs();
         assert_eq!(
-            themed(&Scope::output("DP-3")),
-            Some(("Match night".to_owned(), "HighContrast".to_owned()))
-        );
-        assert_eq!(
-            themed(&Scope::output("DP-2")),
-            Some(("Match default".to_owned(), "Adwaita".to_owned()))
-        );
-        assert_eq!(
-            dressed.dialog_theme_on("DP-3", None),
-            DialogTheme::Named("HighContrast".into())
-        );
-        assert_eq!(
-            dressed.dialog_theme_on("DP-2", None),
-            DialogTheme::Named("Adwaita".into())
-        );
-    }
-
-    #[test]
-    fn a_missing_variant_leaves_the_plain_style_and_is_told_of() {
-        let mut dressed = four_outputs();
-        dressed.variants = StyleVariants::default();
-        let shown = dressed.shown_on("DP-4", None).choice;
-        assert_eq!(shown.style_name(), "other");
-        assert_eq!(options(&shown), ["shading=soft"]);
-        assert_eq!(
-            dressed.missing_variants(),
             [
-                (Scope::default(), StyleBase::variant("default", "red tint")),
-                (Scope::output("DP-3"), StyleBase::variant("other", "night")),
-                (Scope::output("DP-4"), StyleBase::variant("other", "night")),
+                look.dialog_theme_on("DP-3", None),
+                look.dialog_theme_on("DP-1", None)
+            ],
+            [
+                DialogTheme::Named("HighContrast".into()),
+                DialogTheme::MatchSystem
             ]
         );
     }
 
     #[test]
-    fn the_scopes_that_start_from_a_variant_are_told_by_its_style_too() {
-        let mut dressed = four_outputs();
-        // A variant named without a style is of the one matched.
-        dressed.look.outputs.insert(
-            "DP-2".to_owned(),
-            serde_json::from_value(json!({ "style_variant": "night" }))
-                .expect("the look has the type's shape"),
-        );
+    fn a_scope_without_a_variant_matches_the_next_wider_one() {
+        let look = four_outputs();
+        let titled = |output: Option<&str>, number: Option<usize>| {
+            let scope = Scope {
+                output: output.map(str::to_owned),
+                workspace: number.map(workspace),
+            };
+            (look.wider_title(&scope), look.assigned_to(&scope).is_some())
+        };
+        let title = |title: &str| Some(title.to_owned());
+        assert_eq!(titled(None, None), (None, true));
+        assert_eq!(titled(Some("DP-1"), None), (title("Match default"), false));
+        assert_eq!(titled(Some("DP-3"), None), (title("Match default"), true));
+        assert_eq!(titled(Some("DP-3"), Some(3)), (title("Match DP-3"), false));
         assert_eq!(
-            dressed.scopes_starting_from(&StyleBase::variant("other", "night")),
+            titled(Some("DP-1"), Some(2)),
+            (title("Match workspace 2"), false)
+        );
+    }
+
+    #[test]
+    fn the_scopes_of_a_variant_and_those_of_a_missing_one_are_told() {
+        let mut look = four_outputs();
+        let night = StyleVariantName::named("other", "night");
+        assert_eq!(
+            look.scopes_assigned(&night),
             [Scope::output("DP-3"), Scope::output("DP-4")]
         );
+        assert_eq!(look.missing_variants(), []);
+        look.look.style_variant = Some("gone".to_owned());
         assert_eq!(
-            dressed.scopes_starting_from(&StyleBase::variant("default", "night")),
-            [Scope::output("DP-2")]
+            look.missing_variants(),
+            [(Scope::default(), StyleVariantName::named("default", "gone"))]
         );
+        assert!(look.resolved(&Scope::default()).style_options.is_empty());
     }
 }

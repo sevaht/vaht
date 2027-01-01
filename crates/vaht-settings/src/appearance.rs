@@ -1,5 +1,5 @@
-//! The GTK theme vaht's own windows are drawn in, as vaht says
-//! (`dialog_theme`).
+//! The GTK theme vaht's own windows are drawn in, as vaht says (a style
+//! variant's `dialog_theme`).
 //!
 //! GTK draws them, at a size of vaht's in every case (tighter than GTK's own
 //! theme). The desktop's theme, and its dark or light preference, are what

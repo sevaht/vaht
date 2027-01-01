@@ -79,8 +79,11 @@ fn a_named_theme_stays_as_the_desktop_goes_from_dark_to_light() {
             .await
     })
     .expect("the test's bus takes the portal");
-    let desktop =
-        Desktop::start_with_config(&[("settings.toml", "dialog_theme = \"HighContrast\"\n")]);
+    let desktop = Desktop::start_with_config(&[(
+        "settings.toml",
+        "style_variant = \"mine\"\n\
+             [style_variants.default.mine]\ndialog_theme = \"HighContrast\"\n",
+    )]);
     let window = desktop.open_with_environment(
         "vaht-settings",
         &[],

@@ -24,4 +24,4 @@
 # [[profile]]
 # name = "television"
 # outputs = [{ match = { connector = "HDMI-A-1" } }]
-# look = { style = "default", style_options = { palette = "red" } }
+# look = { style = "default", style_variant = "red tint" }

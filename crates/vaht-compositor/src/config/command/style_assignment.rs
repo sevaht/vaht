@@ -1,8 +1,10 @@
-//! `set-style`'s arguments: what outputs are to start from, and which.
+//! `set-style`'s arguments: which style variant, and the outputs to show it.
 
 use std::fmt;
 
-use vaht_ipc::{LookWithVariants, Scope, Scoped as _, StyleBase, StyleVariants, WorkspaceNumber};
+use vaht_ipc::{
+    LookWithVariants, Scope, Scoped as _, StyleVariantName, StyleVariants, WorkspaceNumber,
+};
 
 use crate::config::SettingChange;
 
@@ -13,8 +15,8 @@ use crate::config::SettingChange;
 /// [--style-variant <name>] <style>`, or `--match-wider` in place of the style.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StyleAssignment {
-    /// What they start from; none for what the next wider choice has.
-    base: Option<StyleBase>,
+    /// What they show; none for what the next wider scope does.
+    variant: Option<StyleVariantName>,
     /// What it is for: each output named on each workspace named.
     scopes: Vec<Scope>,
 }
@@ -32,11 +34,11 @@ impl StyleAssignment {
     /// What stands for the style to have none, and match a wider choice.
     pub(crate) const MATCH_WIDER: &str = "--match-wider";
 
-    /// Returns `base` given to what `scope` says; without one, that matches
-    /// the next wider choice.
-    pub(crate) fn new(scope: Scope, base: Option<StyleBase>) -> Self {
+    /// Returns `variant` given to what `scope` says; without one, that shows
+    /// what the next wider scope does.
+    pub(crate) fn new(scope: Scope, variant: Option<StyleVariantName>) -> Self {
         Self {
-            base,
+            variant,
             scopes: vec![scope],
         }
     }
@@ -74,7 +76,7 @@ impl StyleAssignment {
             }
             rest = after;
         }
-        let base = match (rest, style_variant) {
+        let variant = match (rest, style_variant) {
             ("", _) => return Err("`set-style` needs a style's name".to_owned()),
             (Self::MATCH_WIDER, None) => None,
             (Self::MATCH_WIDER, Some(_)) => {
@@ -84,7 +86,7 @@ impl StyleAssignment {
                     Self::MATCH_WIDER
                 ));
             }
-            (style, style_variant) => Some(StyleBase {
+            (style, style_variant) => Some(StyleVariantName {
                 style: style.to_owned(),
                 style_variant,
             }),
@@ -104,36 +106,25 @@ impl StyleAssignment {
                 })
             })
             .collect();
-        Ok(Self { base, scopes })
+        Ok(Self { variant, scopes })
     }
 
     /// Returns the changes to the settings that give it, their look being
     /// `now`.
     ///
-    /// What starts from it already is not changed, so its own choices of
-    /// options stay. What then says nothing has its table taken away.
+    /// What has it already is not changed. What then has none has its table
+    /// taken away.
     pub(crate) fn changes(&self, now: &LookWithVariants) -> Vec<SettingChange> {
-        let starts_so = |scope: &Scope| {
-            let own = now.look.choice_of(scope).unwrap_or_default();
-            match &self.base {
-                None => !own.names_base(),
-                Some(base) => {
-                    (own.names_base() || scope.is_everywhere()) && now.base_of(scope) == *base
-                }
-            }
-        };
-        let says_nothing_after = |scope: &Scope| {
-            let own = now.look.choice_of(scope).unwrap_or_default();
-            self.base.is_none()
-                && own.dialog_theme.is_none()
-                && !now.look.shares_table_with_workspaces(scope)
-        };
         self.scopes
             .iter()
-            .filter(|scope| !starts_so(scope))
+            .filter(|scope| now.assigned_to(scope) != self.variant)
             .flat_map(|scope| match SettingChange::taking_away(scope) {
-                Some(taken) if says_nothing_after(scope) => vec![taken],
-                _ => SettingChange::of_base(scope, self.base.as_ref()).to_vec(),
+                Some(taken)
+                    if self.variant.is_none() && !now.look.shares_table_with_workspaces(scope) =>
+                {
+                    vec![taken]
+                }
+                _ => SettingChange::assigning(scope, self.variant.as_ref()).to_vec(),
             })
             .collect()
     }
@@ -173,17 +164,17 @@ impl fmt::Display for StyleAssignment {
         for number in workspaces {
             write!(formatter, "{} {number} ", Self::WORKSPACE_FLAG)?;
         }
-        let Some(base) = &self.base else {
+        let Some(variant) = &self.variant else {
             return formatter.write_str(Self::MATCH_WIDER);
         };
-        match &base.style_variant {
+        match &variant.style_variant {
             Some(name) if name.contains(char::is_whitespace) => {
                 write!(formatter, "{} \"{name}\" ", Self::VARIANT_FLAG)?;
             }
             Some(name) => write!(formatter, "{} {name} ", Self::VARIANT_FLAG)?,
             None => {}
         }
-        formatter.write_str(&base.style)
+        formatter.write_str(&variant.style)
     }
 }
 
@@ -238,34 +229,29 @@ mod tests {
     }
 
     #[test]
-    fn another_start_drops_the_options_chosen_and_the_same_one_changes_nothing() {
+    fn what_shows_it_already_is_not_changed_and_what_then_has_none_is_taken_away() {
         let now = json!({
             "style": "nord",
-            "style_options": { "palette": "blue" },
-            "outputs": { "DP-2": { "style_options": { "palette": "red" } } },
+            "outputs": { "DP-2": { "style": "nord", "workspaces": { "2": { "style": "dark" } } } },
         });
         assert_eq!(changes("nord", now.clone()), [""; 0]);
         assert_eq!(
             changes("--style-variant night nord", now.clone()),
-            ["style \"nord\"", "style_variant \"night\"", "style_options"]
+            ["style \"nord\"", "style_variant \"night\""]
         );
         assert_eq!(
-            changes("--output DP-2 nord", now.clone()).len(),
-            3,
-            "DP-2 matched it, and starts from it by itself after"
-        );
-        assert_eq!(
-            changes("--output DP-2 --match-wider", now),
+            changes("--output DP-3 --match-wider", now.clone()),
             [""; 0],
             "it does already"
         );
         assert_eq!(
-            changes(
-                "--output DP-2 --match-wider",
-                json!({ "outputs": { "DP-2": { "style": "nord" } } })
-            ),
-            ["outputs.DP-2"],
-            "nothing is left of it"
+            changes("--output DP-2 --match-wider", now.clone()),
+            ["outputs.DP-2.style", "outputs.DP-2.style_variant"],
+            "its workspace's stays"
+        );
+        assert_eq!(
+            changes("--output DP-2 --workspace 2 --match-wider", now),
+            ["outputs.DP-2.workspaces.2"]
         );
     }
 

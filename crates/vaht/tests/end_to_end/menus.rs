@@ -261,14 +261,21 @@ fn opening_a_menu_from_the_desktop_lets_go_of_the_focus_as_a_click_there_does() 
     );
 }
 
+/// Settings that show a variant of the default style.
+const WITH_VARIANT: &str = "style_variant = \"mine\"\n[style_variants.default.mine]\n";
+
+/// An option of that variant.
+const SHADING: &str = "style_variants.default.mine.style_options.shading";
+
 #[test]
 fn a_style_option_changed_from_the_menu_leaves_the_windows_unfocused_while_it_stays_up() {
-    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let vaht =
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", WITH_VARIANT)]);
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
     client.click(1500, 900, BUTTON_RIGHT);
     assert!(!has_a_focused_window(&vaht), "the menu is up");
-    run(&vaht, &["set-setting", "style_options.shading", "soft"]);
+    run(&vaht, &["set-setting", SHADING, "soft"]);
     assert!(
         !has_a_focused_window(&vaht),
         "the reload did not hand the focus back to a window"
@@ -277,12 +284,13 @@ fn a_style_option_changed_from_the_menu_leaves_the_windows_unfocused_while_it_st
 
 #[test]
 fn changing_a_style_option_does_not_give_the_focus_to_a_window_when_none_had_it() {
-    let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));
+    let vaht =
+        HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", WITH_VARIANT)]);
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
     client.click(1500, 900, BUTTON_LEFT);
     assert!(!has_a_focused_window(&vaht), "nothing has the focus");
-    run(&vaht, &["set-setting", "style_options.shading", "soft"]);
+    run(&vaht, &["set-setting", SHADING, "soft"]);
     assert!(
         !has_a_focused_window(&vaht),
         "the reload left nothing focused"

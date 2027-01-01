@@ -918,10 +918,10 @@ fn to_i32(extent: u32) -> i32 {
 #[cfg(test)]
 mod tests {
     use smithay::utils::Rectangle;
-    use vaht_ipc::{Look, LookChoice, LookWithVariants, MenuAction, Scope, StyleBase};
+    use vaht_ipc::{Look, LookChoice, LookWithVariants, MenuAction, Scope, StyleVariantName};
     use vaht_ui::style::StyleLayers;
 
-    use super::styles::StyleChoices;
+    use super::styles::{MadeVariant, StyleChoices, VariantOptions};
     use super::*;
     use crate::config::options::ListedOption;
     use crate::config::{Action, Command, Config, InferredIcon, MenuDefinition, StyleAssignment};
@@ -1168,7 +1168,7 @@ mod tests {
             (
                 Action::SetStyle(StyleAssignment::new(
                     Scope::default(),
-                    Some(StyleBase::plain("a")),
+                    Some(StyleVariantName::built_in("a")),
                 )),
                 true,
             ),
@@ -1418,9 +1418,16 @@ mod tests {
         let builder = MenuBuilder::new(&config.menus, &config.settings, &manager, None)
             .with_styles(StyleLists {
                 styles: StyleChoices {
-                    bases: ["dark", "light"].map(StyleBase::plain).to_vec(),
-                    starts_from: Some(StyleBase::plain(current)),
-                    options,
+                    variants: ["dark", "light"].map(StyleVariantName::built_in).to_vec(),
+                    assigned: Some(StyleVariantName::built_in(current)),
+                    options: VariantOptions {
+                        listed: options,
+                        made_instead: Some(MadeVariant {
+                            name: StyleVariantName::named(current, "custom"),
+                            scope: Scope::default(),
+                        }),
+                        ..VariantOptions::default()
+                    },
                     ..StyleChoices::default()
                 },
                 ..StyleLists::default()

@@ -512,7 +512,8 @@ fn variants_of_a_fluxbox_style_fold_into_one_style_with_options() {
     // A pair that never was a file is a choice of two options.
     std::fs::write(
         configuration.join("settings.toml"),
-        "style = \"Pack\"\nstyle_options = { base = \"red\", accent = \"red\" }\n",
+        "style = \"Pack\"\nstyle_variant = \"red\"\n\
+         [style_variants.Pack.red]\nstyle_options = { base = \"red\", accent = \"red\" }\n",
     )
     .expect("a test's temporary directory takes files");
     let checked = run_executable(

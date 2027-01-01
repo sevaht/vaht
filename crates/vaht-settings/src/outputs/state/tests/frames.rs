@@ -99,11 +99,15 @@ fn each_outputs_frame_is_asked_for_once_in_its_own_style_with_the_focus_and_with
     let mut reading = reading(&json!({ "image": "~/sky.png" }));
     let look: Look = serde_json::from_value(json!({
         "style": "dark",
-        "outputs": { "DP-2": { "style": "light", "style_options": { "palette": "blue" } } },
+        "outputs": { "DP-2": { "style": "light", "style_variant": "sea" } },
     }))
     .expect("the test's JSON has the type's shape");
     reading.settings.current_look = look.clone();
     reading.settings.general_look = look;
+    reading.settings.style_variants.all = serde_json::from_value(json!({
+        "light": { "sea": { "style_options": { "palette": "blue" } } },
+    }))
+    .expect("the test's JSON has the type's shape");
     let (mut state, link) = window_of(reading);
     let asked_for: Vec<_> = asked(&mut state, &link)
         .into_iter()

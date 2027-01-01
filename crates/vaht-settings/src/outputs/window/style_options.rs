@@ -1,16 +1,16 @@
 //! What sets each option of a style on the Style tab: a list of its choices,
 //! or a font.
 //!
-//! An output's or a workspace's own look can leave an option to match a wider
-//! scope's, which its control then says, with what that is.
+//! A style variant based on another can leave an option as that has it, which
+//! its control then says, with what that is.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use vaht_ipc::{Scope, StyleOptionKind};
-use vaht_settings_model::outputs::look_changes::{MatchedOption, ShownOption};
+use vaht_ipc::StyleOptionKind;
+use vaht_settings_model::outputs::style_variant_changes::{MatchedOption, ShownOption};
 
 use crate::font_picker::FontPicker;
 use crate::outputs::link::VahtLink;
@@ -20,7 +20,7 @@ use crate::widgets::{Choice, ChoiceList};
 /// What sets an option of a style.
 #[derive(Debug)]
 pub(super) enum OptionControl {
-    /// The choices listed, matching a wider scope's among them.
+    /// The choices listed, matching what the variant is based on among them.
     List(ChoiceList<Option<String>>),
     /// The fonts there are.
     Font(FontControl),
@@ -28,7 +28,7 @@ pub(super) enum OptionControl {
 
 impl OptionControl {
     /// Returns what sets `shown`, which calls `chosen` with what the person
-    /// chooses: none to match a wider scope's.
+    /// chooses: none to match what the variant is based on.
     pub(super) fn new(shown: &ShownOption, chosen: impl Fn(Option<String>) + 'static) -> Self {
         match shown.option.kind {
             StyleOptionKind::Listed => Self::List(ChoiceList::with_headings(chosen)),
@@ -79,7 +79,7 @@ impl OptionControl {
 pub(super) struct FontControl {
     /// Says the font, and picks another.
     picker: Rc<FontPicker>,
-    /// Has it match a wider scope's; none for every output's.
+    /// Has it match what the variant is based on; none for the style as it comes.
     matching: Option<MatchBox>,
 }
 
@@ -101,7 +101,7 @@ impl FontControl {
     }
 }
 
-/// A check box that has an option match a wider scope's.
+/// A check box that has an option match what the variant is based on.
 #[derive(Debug)]
 struct MatchBox {
     /// The box.
@@ -144,7 +144,7 @@ pub(super) struct OptionShape<'option> {
     label: Option<&'option str>,
     /// Its group.
     group: Option<&'option str>,
-    /// What matching a wider scope is called.
+    /// What matching is called.
     match_title: Option<&'option str>,
 }
 
@@ -162,25 +162,20 @@ impl<'option> OptionShape<'option> {
     }
 }
 
-/// Chooses `choice` of the option `name` of `scope`'s style in `state`: none
-/// to match a wider scope's.
-pub(super) fn choose_option(
-    state: &mut Outputs<VahtLink>,
-    scope: &Scope,
-    name: &str,
-    choice: Option<&str>,
-) {
-    let StyleOptions::Read(options) = state.style_options(scope) else {
+/// Chooses `choice` of the option `name` in the style variant `state` edits:
+/// none to match what it is based on.
+pub(super) fn choose_option(state: &mut Outputs<VahtLink>, name: &str, choice: Option<&str>) {
+    let StyleOptions::Read(options) = state.style_options() else {
         return;
     };
     if let Some(shown) = options.iter().find(|shown| shown.option.name == name) {
-        state.choose_option(scope, shown, choice);
+        state.choose_option(shown, choice);
     }
 }
 
 /// Returns the entries of `option`'s list.
 ///
-/// What matches a wider scope is first, then the default, then the choices in
+/// What matches is first, then the default, then the choices in
 /// no group, then each group under its heading.
 fn option_choices(shown: &ShownOption) -> Vec<Choice<Option<String>>> {
     let option = &shown.option;

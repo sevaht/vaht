@@ -172,12 +172,17 @@ fn print(vaht: &HeadlessVaht, arguments: &[&str]) -> String {
     String::from_utf8(output.stdout).expect("the output is UTF-8 text")
 }
 
+/// Settings that show the variant `tried` of the style `mine`, up to its
+/// choices.
+const TRIED: &str = "style = \"mine\"\nstyle_variant = \"tried\"\n\
+                     [style_variants.mine.tried.style_options]\n";
+
 #[test]
 fn a_choice_of_a_styles_option_is_made_in_settings_toml_or_in_place() {
-    let settings = "style = \"mine\"\n[style_options]\nscheme = \"cyan\"\n";
+    let settings = format!("{TRIED}scheme = \"cyan\"\n");
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
-        &[("settings.toml", settings), ("styles/mine.toml", OPTIONAL)],
+        &[("settings.toml", &settings), ("styles/mine.toml", OPTIONAL)],
     );
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
@@ -189,7 +194,13 @@ fn a_choice_of_a_styles_option_is_made_in_settings_toml_or_in_place() {
         "{files}"
     );
     // A choice made in place applies at once and leaves the file alone.
-    print(&vaht, &["run", "set-setting style_options.scheme magenta"]);
+    print(
+        &vaht,
+        &[
+            "run",
+            "set-setting style_variants.mine.tried.style_options.scheme magenta",
+        ],
+    );
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     assert_eq!(color, [255, 0, 255], "the choice in place");
     let file = vaht.config_directory().join("settings.toml");
@@ -202,16 +213,22 @@ fn a_choice_of_a_styles_option_is_made_in_settings_toml_or_in_place() {
 
 #[test]
 fn every_option_is_put_back_to_its_default_at_once_in_place() {
-    let settings = "style = \"mine\"\n[style_options]\nscheme = \"cyan\"\n";
+    let settings = format!("{TRIED}scheme = \"cyan\"\n");
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
-        &[("settings.toml", settings), ("styles/mine.toml", OPTIONAL)],
+        &[("settings.toml", &settings), ("styles/mine.toml", OPTIONAL)],
     );
     let mut client = TestClient::connect(vaht.socket());
     client.open_windows(1);
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     assert_eq!(color, [0, 255, 255], "the settings' choice");
-    print(&vaht, &["run", "unset-setting style_options"]);
+    print(
+        &vaht,
+        &[
+            "run",
+            "unset-setting style_variants.mine.tried.style_options",
+        ],
+    );
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     assert_eq!(color, [255, 0, 255], "the style's default, magenta");
     let file = vaht.config_directory().join("settings.toml");
@@ -227,7 +244,7 @@ fn a_choice_in_the_shared_library_can_be_made_and_wins_over_the_styles_own() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[
-            ("settings.toml", "style = \"mine\"\n"),
+            ("settings.toml", TRIED),
             ("styles/mine.toml", OPTIONAL),
             ("options/scheme/lime.toml", "face = \"#00ff00\"\n"),
             ("options/scheme/cyan.toml", "face = \"#0000ff\"\n"),
@@ -240,10 +257,22 @@ fn a_choice_in_the_shared_library_can_be_made_and_wins_over_the_styles_own() {
         files.contains("style option scheme: *magenta, cyan, lime"),
         "{files}"
     );
-    print(&vaht, &["run", "set-setting style_options.scheme lime"]);
+    print(
+        &vaht,
+        &[
+            "run",
+            "set-setting style_variants.mine.tried.style_options.scheme lime",
+        ],
+    );
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     assert_eq!(color, [0, 255, 0], "a choice only the library has");
-    print(&vaht, &["run", "set-setting style_options.scheme cyan"]);
+    print(
+        &vaht,
+        &[
+            "run",
+            "set-setting style_variants.mine.tried.style_options.scheme cyan",
+        ],
+    );
     let (color, _) = titlebar_above_content(&client.screenshot(), [0, 0, 0]);
     assert_eq!(
         color,
@@ -257,10 +286,7 @@ fn a_choice_nothing_has_is_reported_and_the_default_used() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[
-            (
-                "settings.toml",
-                "style = \"mine\"\n[style_options]\nscheme = \"nowhere\"\n",
-            ),
+            ("settings.toml", &format!("{TRIED}scheme = \"nowhere\"\n")),
             ("styles/mine.toml", OPTIONAL),
         ],
     );
@@ -277,10 +303,7 @@ fn editing_a_choice_file_in_the_library_restyles_the_open_windows() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[
-            (
-                "settings.toml",
-                "style = \"mine\"\n[style_options]\nscheme = \"lime\"\n",
-            ),
+            ("settings.toml", &format!("{TRIED}scheme = \"lime\"\n")),
             ("styles/mine.toml", OPTIONAL),
             ("options/scheme/lime.toml", "face = \"#00ff00\"\n"),
         ],
@@ -371,13 +394,16 @@ fn an_output_can_be_given_a_look_of_its_own_in_place_and_it_can_be_saved() {
 }
 
 #[test]
-fn a_font_chosen_for_every_output_shows_on_one_with_only_its_shading_of_its_own() {
+fn a_font_chosen_in_a_variant_shows_in_the_one_based_on_it_until_that_has_its_own() {
     let vaht = HeadlessVaht::start_with_outputs(
         Path::new(EXECUTABLE),
         "800x600,800x600",
         &[(
             "settings.toml",
-            b"[outputs.HEADLESS-2]\nstyle_options = { shading = \"soft\" }\n",
+            b"style_variant = \"main\"\n[outputs.HEADLESS-2]\nstyle_variant = \"soft\"\n\
+              [style_variants.default.main]\n\
+              [style_variants.default.soft]\nbased_on = \"main\"\n\
+              style_options = { shading = \"soft\" }\n",
         )],
     );
     let font_of = |arguments: &[&str]| {
@@ -389,15 +415,16 @@ fn a_font_chosen_for_every_output_shows_on_one_with_only_its_shading_of_its_own(
             .to_owned()
     };
     let own = ["--output", "HEADLESS-2"];
-    run(&vaht, &["set-setting", "style_options.font", "\"Serif\""]);
+    let main = "style_variants.default.main.style_options.font";
+    run(&vaht, &["set-setting", main, "\"Serif\""]);
     assert_eq!(font_of(&[]), "\"Serif\"");
     assert_eq!(font_of(&own), "\"Serif\"");
-    let key = "outputs.HEADLESS-2.style_options.font";
+    let key = "style_variants.default.soft.style_options.font";
     run(&vaht, &["set-setting", key, "\"Monospace\""]);
     assert_eq!(font_of(&own), "\"Monospace\"", "its own");
     assert_eq!(font_of(&[]), "\"Serif\"");
     run(&vaht, &["unset-setting", key]);
-    assert_eq!(font_of(&own), "\"Serif\"", "every output's again");
+    assert_eq!(font_of(&own), "\"Serif\"", "that of main again");
 }
 
 #[test]
@@ -616,14 +643,19 @@ const VARIANTS: &str = "\
     [style_variants.default.\"night\"]\nstyle_options = { shading = \"soft\" }\n\
     [style_variants.default.\"red tint\"]\nstyle_options = { font = \"Serif\" }\n";
 
+/// A third, `tall`, based on `red tint`.
+const BASED_ON_RED: &str = "[style_variants.default.tall]\nbased_on = \"red tint\"\n\
+                            style_options = { menu_size = \"large\" }\n";
+
 #[test]
-fn outputs_start_from_two_variants_and_follow_a_change_of_theirs() {
+fn outputs_show_the_variants_assigned_and_follow_a_change_of_what_those_are_based_on() {
     let settings = format!(
         "style_variant = \"red tint\"\n\
          [outputs.HEADLESS-2]\nstyle_variant = \"night\"\n\
-         [outputs.HEADLESS-3]\nstyle_variant = \"night\"\n\
-         style_options = {{ menu_size = \"large\" }}\n\
-         [outputs.UNPLUGGED-1]\nstyle_variant = \"night\"\n{VARIANTS}"
+         [outputs.HEADLESS-3]\nstyle_variant = \"late\"\n\
+         [outputs.UNPLUGGED-1]\nstyle_variant = \"night\"\n{VARIANTS}\
+         [style_variants.default.late]\nbased_on = \"night\"\n\
+         style_options = {{ menu_size = \"large\" }}\n"
     );
     let vaht = HeadlessVaht::start_with_outputs(
         Path::new(EXECUTABLE),
@@ -648,21 +680,18 @@ fn outputs_start_from_two_variants_and_follow_a_change_of_theirs() {
 }
 
 #[test]
-fn a_variant_that_is_not_there_leaves_the_plain_style_and_is_said() {
+fn a_variant_that_is_not_there_shows_the_style_as_it_comes_and_is_said() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
-        &[(
-            "settings.toml",
-            "style_variant = \"gone\"\nstyle_options = { shading = \"soft\" }\n",
-        )],
+        &[("settings.toml", "style_variant = \"gone\"\n")],
     );
-    assert_shows(&vaht, "HEADLESS-1", &["shading=soft"]);
+    assert_shows(&vaht, "HEADLESS-1", &[]);
     let files = print(&vaht, &["config", "files"]);
     assert!(files.contains("gone"), "{files}");
 }
 
 #[test]
-fn set_style_starts_an_output_from_a_variant_and_matches_the_default_again() {
+fn set_style_assigns_an_output_a_variant_and_matches_the_default_again() {
     let vaht =
         HeadlessVaht::start_with_config(Path::new(EXECUTABLE), &[("settings.toml", VARIANTS)]);
     let on_output = ["set-style", "--output", "HEADLESS-1"];
@@ -675,19 +704,19 @@ fn set_style_starts_an_output_from_a_variant_and_matches_the_default_again() {
     assert_shows(&vaht, "HEADLESS-1", &[]);
 }
 
-/// A profile whose look starts from the variant `red tint`.
+/// A profile that shows the variant `red tint`.
 const PROFILE_WITH_VARIANT: &str = "\
     [[profile]]\nname = \"tv\"\noutputs = [{ match = { connector = \"HEADLESS-1\" } }]\n\
     look = { style_variant = \"red tint\" }\n";
 
 #[test]
-fn a_renamed_variant_is_renamed_in_the_settings_and_the_profiles_that_name_it() {
+fn a_renamed_variant_is_renamed_wherever_it_is_named() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[
             (
                 "settings.toml",
-                &format!("style_variant = \"red tint\"\n{VARIANTS}"),
+                &format!("style_variant = \"red tint\"\n{VARIANTS}{BASED_ON_RED}"),
             ),
             ("outputs.toml", PROFILE_WITH_VARIANT),
         ],
@@ -705,6 +734,15 @@ fn a_renamed_variant_is_renamed_in_the_settings_and_the_profiles_that_name_it() 
             "{file}: {written}"
         );
     }
+    let settings = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the file is there");
+    assert!(settings.contains("based_on = \"serif\""), "{settings}");
+    let on_output = ["set-style", "--output", "HEADLESS-1"];
+    run(
+        &vaht,
+        &[&on_output[..], &["--style-variant", "tall", "default"]].concat(),
+    );
+    assert_shows(&vaht, "HEADLESS-1", &["font=Serif", "menu_size=large"]);
 }
 
 #[test]
@@ -747,7 +785,7 @@ fn a_rename_cut_short_leaves_every_name_that_of_a_variant_there_is() {
 }
 
 #[test]
-fn a_variant_is_removed_only_once_nothing_starts_from_it() {
+fn a_variant_is_removed_only_once_nothing_uses_it() {
     let vaht = HeadlessVaht::start_with_config(
         Path::new(EXECUTABLE),
         &[
@@ -764,6 +802,58 @@ fn a_variant_is_removed_only_once_nothing_starts_from_it() {
         settings.contains("red tint") && !settings.contains("night"),
         "{settings}"
     );
+}
+
+#[test]
+fn a_variant_others_are_based_on_is_not_removed_nor_based_on_them() {
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[("settings.toml", &format!("{VARIANTS}{BASED_ON_RED}"))],
+    );
+    let why = refused(&vaht, &["style", "remove-variant", "default", "red tint"]);
+    assert!(why.contains("default (tall)"), "{why}");
+    let base = "style_variants.default.\"red tint\".based_on";
+    let why = refused(&vaht, &["config", "set", base, "tall"]);
+    assert!(why.contains("based on"), "{why}");
+}
+
+#[test]
+fn an_option_chosen_in_the_menu_of_a_style_as_it_comes_makes_a_variant() {
+    let vaht = HeadlessVaht::start_with_outputs(
+        Path::new(EXECUTABLE),
+        "800x600,800x600",
+        &[
+            ("settings.toml", SETTINGS.as_bytes()),
+            ("styles/mine.toml", OPTIONAL.as_bytes()),
+            (
+                "menus.toml",
+                b"[menu.looks]\nitems = [{ generate = \"style-options\" }]\n",
+            ),
+        ],
+    );
+    let mut client = TestClient::connect(vaht.socket());
+    run(&vaht, &["custom-menu", "looks"]);
+    // Into the list, and its one option's: magenta, the default, then cyan.
+    for key in [
+        keys::DOWN,
+        keys::RIGHT,
+        keys::RIGHT,
+        keys::DOWN,
+        keys::ENTER,
+    ] {
+        client.type_chord(&[key]);
+    }
+    run(&vaht, &["save-settings"]);
+    let saved = std::fs::read_to_string(vaht.config_directory().join("settings.toml"))
+        .expect("the settings");
+    let saved: toml::Table = saved.parse().expect("vaht writes TOML");
+    assert_eq!(saved["style_variant"].as_str(), Some("custom"), "{saved}");
+    assert_eq!(
+        saved["style_variants"]["mine"]["custom"]["style_options"]["scheme"].as_str(),
+        Some("cyan"),
+        "{saved}"
+    );
+    assert!(!saved.contains_key("outputs"), "every output's: {saved}");
 }
 
 #[test]

@@ -51,7 +51,7 @@ pub use dialog::DialogTheme;
 pub use interface::InterfaceSettings;
 #[doc(inline)]
 pub use look::{Look, LookChoice, OutputLook};
-pub use look_with_variants::{LookWithVariants, MatchedLook, MatchedSource, MatchedTheme};
+pub use look_with_variants::LookWithVariants;
 pub use menus::{MenuAction, MenuChoice, MenuEdit, MenuImportPreview, MenuListing, MenuOpening};
 pub use message::{
     ConfigChange, ConfigEdit, ConfigFile, ConfigFileStatus, ConfigState, DefinitionExtent,
@@ -67,7 +67,8 @@ pub use rules::RuleEdit;
 pub use scope::{CommonChoices, OwnChoices, Scope, Scoped, ScopedChoice};
 pub use style_files::{NotAStyleFileName, StyleFileDescription, StyleFileEdit, StyleFileName};
 pub use style_variant::{
-    StyleBase, StyleVariant, StyleVariantEdit, StyleVariantNameError, StyleVariants,
+    ResolvedStyleVariant, StyleVariant, StyleVariantEdit, StyleVariantName, StyleVariantNameError,
+    StyleVariantProblem, StyleVariants,
 };
 pub use targets::{Target, WaitUntil, WindowMatch};
 #[doc(inline)]
