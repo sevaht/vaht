@@ -180,10 +180,10 @@ fn the_frames_are_painted_again_when_the_configuration_changed() {
 fn an_output_whose_style_hides_it_or_cannot_be_drawn_has_no_frame() {
     let (mut state, link) = window();
     let frames = asked(&mut state, &link);
-    let third = SIZE[1] / 3;
+    let half = SIZE[1] / 2;
     for (painted, shown) in [
-        (Some(picture(third)), true),
-        (Some(picture(third + 1)), false),
+        (Some(picture(half)), true),
+        (Some(picture(half + 1)), false),
         (Some(picture(10)), true),
         (None, false),
     ] {

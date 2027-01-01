@@ -1010,6 +1010,44 @@ fn a_frame_too_narrow_for_its_buttons_has_none() {
     assert!(!has_buttons("90x100"));
 }
 
+#[rstest]
+#[case::room_for_the_handle(94, 47)]
+#[case::none_for_the_handle(93, 58)]
+fn a_frame_too_short_for_its_handle_keeps_its_titlebar(
+    #[case] height: u32,
+    #[case] content_height: i32,
+) {
+    const BORDER: i32 = 3;
+    const TITLEBAR: i32 = 26;
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "settings.toml",
+                "style = \"round\"\n[windows.frame]\nhandle = true\n",
+            ),
+            ("styles/round.toml", ROUND_STYLE),
+        ],
+    );
+    let reply = request(
+        &vaht,
+        &Request::FramePreview(FramePreviewRequest {
+            style: None,
+            style_options: [].into(),
+            output: None,
+            title: String::new(),
+            size: [200, height],
+            scale: 1.0,
+            is_focused: true,
+        }),
+    );
+    let Reply::FramePreview { content, .. } = reply else {
+        panic!("not a frame: {reply:?}");
+    };
+    assert_eq!(content.y, BORDER + TITLEBAR + BORDER);
+    assert_eq!(content.height, content_height);
+}
+
 #[test]
 fn a_frame_that_cannot_be_painted_is_refused() {
     let vaht = HeadlessVaht::start(Path::new(EXECUTABLE));

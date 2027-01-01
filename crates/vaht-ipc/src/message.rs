@@ -768,7 +768,8 @@ pub struct FramePreviewRequest {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub style_options: BTreeMap<String, String>,
     /// The output, by connector, whose titlebar buttons and handle the frame
-    /// has, and whose style in use is meant without a `style`.
+    /// has, each where there is room, and whose style in use is meant without
+    /// a `style`.
     ///
     /// Every output's are used for one that is not connected, or when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -787,6 +788,15 @@ pub struct FramePreviewRequest {
 }
 
 impl FramePreviewRequest {
+    /// Returns whether a frame `frame_height` tall leaves what it is drawn
+    /// around recognizable: its content has half the height at least.
+    ///
+    /// vaht leaves the handle out of a frame that would not with it.
+    #[must_use]
+    pub fn leaves_room(frame_height: u32, content_height: i32) -> bool {
+        i64::from(content_height) * 2 >= i64::from(frame_height)
+    }
+
     /// The scale of one that says none.
     const fn default_scale() -> f64 {
         1.0

@@ -33,7 +33,8 @@ pub enum StyleCommand {
     ///
     /// It is clear where the window's content goes. The titlebar's buttons and
     /// the handle are as the settings have them; the buttons are left out where
-    /// they would take more than half of the titlebar.
+    /// they would take more than half of the titlebar, and the handle where
+    /// the content would have less than half the height with it.
     Preview {
         /// The file to write; `-` for standard output.
         to: PathBuf,

@@ -8,6 +8,7 @@
 
 use smithay::utils::{Logical, Rectangle, Size};
 use tiny_skia::{Paint, PixmapPaint, Transform};
+use vaht_ipc::FramePreviewRequest;
 use vaht_ui::color::ToSkia as _;
 use vaht_ui::{Corner, CornerArc, Pixmap, Style, StyleElement, Typesetter};
 
@@ -35,17 +36,27 @@ impl PreviewedFrame<'_> {
     /// Paints the frame in `style`, at the scale of `typesetter`.
     ///
     /// The titlebar's buttons are left out when they would take more than half
-    /// of it, so the title has room. None if the frame has no room for any
-    /// content.
+    /// of it, so the title has room, and the handle when the content would have
+    /// less than half the height with it. None if the frame has no room for
+    /// any content.
     pub(crate) fn paint(
         &self,
         style: &Style,
         typesetter: &mut Typesetter,
         ledger: &ResourceLedger,
     ) -> Option<FramePreview> {
-        let metrics = FrameHandle::of_setting(self.shown.handle).applied_to(style.metrics());
         let outer = Rectangle::from_size(self.size);
-        let content = FrameGeometry::content_within(outer, metrics, OuterLines::Shown);
+        let laid_out = |handle: FrameHandle| {
+            let metrics = handle.applied_to(style.metrics());
+            let content = FrameGeometry::content_within(outer, metrics, OuterLines::Shown);
+            (metrics, content)
+        };
+        let (metrics, content) = Some(laid_out(FrameHandle::of_setting(self.shown.handle)))
+            .filter(|(_, content)| {
+                let frame_height = outer.size.h.cast_unsigned();
+                FramePreviewRequest::leaves_room(frame_height, content.size.h)
+            })
+            .unwrap_or_else(|| laid_out(FrameHandle::Hidden));
         let geometry = FrameGeometry::around(content, metrics, FrameShape::Open, OuterLines::Shown);
         if geometry.outer != outer {
             return None;

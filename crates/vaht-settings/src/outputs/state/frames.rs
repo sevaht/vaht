@@ -26,11 +26,9 @@ pub struct FramePicture {
 }
 
 impl FramePicture {
-    /// Returns whether it leaves the output it is drawn around recognizable:
-    /// it takes a third of the height at most.
+    /// Returns whether it leaves the output it is drawn around recognizable.
     fn leaves_room(&self) -> bool {
-        let height = i64::from(self.size[1]);
-        i64::from(self.content.height) * 3 >= height * 2
+        FramePreviewRequest::leaves_room(self.size[1], self.content.height)
     }
 }
 
