@@ -374,13 +374,50 @@ fn a_wallpaper_given_by_connector_stays_so_and_wins() {
         [
             "Default",
             "HDMI-A-1",
-            "DP-2",
+            "DP-2 (the connector)",
             "Acme TV (not connected)",
             "DP-2 (Dell Inc. E2416H)",
         ],
         "each can be seen and taken away"
     );
     assert_eq!(state.wallpaper_title(&on_output("DP-2")), "connector.png");
+}
+
+#[test]
+fn an_output_is_given_its_own_wallpaper_by_its_connector_where_that_is_chosen() {
+    let (mut state, link) = window_with_a_dell(&json!({ "outputs": {
+        "Dell Inc. E2416H": { "image": "display.png" },
+    } }));
+    assert!(state.has_output_keys());
+    act(&mut state, |state| {
+        state.choose_output_key(OutputKey::Connector);
+    });
+    let by_connector = on_output("DP-2");
+    let by_display = on_output("Dell Inc. E2416H");
+    assert_eq!(
+        lines(&state)[2..],
+        [
+            (by_connector.clone(), "DP-2".to_owned()),
+            (by_display, "DP-2 (Dell Inc. E2416H)".to_owned()),
+        ],
+        "the display's can still be changed"
+    );
+    assert_eq!(state.wallpaper_title(&by_connector), "display.png");
+    act(&mut state, |state| {
+        state.choose_wallpaper_source(&by_connector, WallpaperSource::Own);
+    });
+    assert_eq!(state.edited_wallpaper(), by_connector);
+    let sent = edits_sent(&link);
+    let [ConfigEdit::Set { path, .. }] = sent.as_slice() else {
+        panic!("one edit: {sent:?}");
+    };
+    assert_eq!(path, &key("wallpaper.outputs.DP-2"));
+}
+
+#[test]
+fn displays_that_are_the_same_leave_nothing_to_choose_between() {
+    let (state, _link) = window_on_tab(&json!({}));
+    assert!(!state.has_output_keys(), "both are by connector");
 }
 
 #[test]

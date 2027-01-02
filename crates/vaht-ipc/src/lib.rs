@@ -55,7 +55,7 @@ pub use descriptions::{
     WorkspaceDescription,
 };
 pub use dialog::DialogTheme;
-pub use display_names::DisplayNames;
+pub use display_names::{DisplayNames, OutputKey};
 pub use interface::{
     ChildVariant, Interface, InterfaceChoice, InterfaceSettings, InterfaceVariant,
     InterfaceVariantEdit, InterfaceVariantName, InterfaceVariants, InterfaceWithVariants,

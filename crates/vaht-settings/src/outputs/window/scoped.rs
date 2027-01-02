@@ -8,13 +8,13 @@ use std::collections::BTreeSet;
 use std::rc::Weak;
 
 use gtk::prelude::*;
-use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
+use vaht_ipc::{OutputKey, Scope, Scoped, WorkspaceNumber};
 use vaht_settings_model::outputs::Part;
 
 use super::{OutputsWindow, changed};
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Outputs, Target};
-use crate::widgets::{self, Choice, ChoiceList, labeled_by, row};
+use crate::widgets::{self, Choice, ChoiceList, labeled, row};
 
 /// What the window calls a part, in the words its notes need.
 #[derive(Debug, Clone, Copy)]
@@ -141,32 +141,55 @@ impl TargetNote {
     }
 }
 
-/// The list of workspaces a tab is for.
+/// What an output's own choices are made for, with what the tabs call each.
+const OUTPUT_KEYS: [(OutputKey, &str); 2] = [
+    (OutputKey::Display, "Its display, on any connector"),
+    (OutputKey::Connector, "Its connector, with any display"),
+];
+
+/// What the choices listed on a tab are for: the workspace, and an output's
+/// display or its connector.
 #[derive(Debug)]
-pub(super) struct WorkspaceRow {
-    /// What holds it.
-    root: gtk::Box,
-    /// The list.
-    list: ChoiceList<Option<WorkspaceNumber>>,
+pub(super) struct ListedFor {
+    /// What holds them.
+    root: gtk::FlowBox,
+    /// The list of workspaces.
+    workspace: ChoiceList<Option<WorkspaceNumber>>,
+    /// The list of what an output's own are made for.
+    output_key: ChoiceList<OutputKey>,
+    /// What holds that and its name.
+    output_key_row: gtk::Box,
 }
 
-impl WorkspaceRow {
+impl ListedFor {
     /// Returns the row of `window`.
     pub(super) fn new(window: &Weak<OutputsWindow>) -> Self {
-        let root = row();
-        let name = widgets::label("Workspace:");
         let weak = Weak::clone(window);
-        let list = ChoiceList::new(move |workspace| {
+        let workspace = ChoiceList::new(move |workspace| {
             changed(&weak, |state| state.choose_workspace(workspace));
         });
-        labeled_by(list.widget(), &name);
-        root.append(&name);
-        root.append(list.widget());
-        Self { root, list }
+        let weak = Weak::clone(window);
+        let output_key = ChoiceList::new(move |key| {
+            changed(&weak, |state| state.choose_output_key(key));
+        });
+        output_key.widget().set_tooltip_text(Some(
+            "Which of the two a style, wallpaper or interface variant chosen for one output \
+             below is for",
+        ));
+        let output_key_row = labeled("An output's own is for:", output_key.widget());
+        let root = widgets::flow();
+        root.append(&labeled("Workspace:", workspace.widget()));
+        root.append(&output_key_row);
+        Self {
+            root,
+            workspace,
+            output_key,
+            output_key_row,
+        }
     }
 
     /// Returns what holds it, to place in a window.
-    pub(super) const fn widget(&self) -> &gtk::Box {
+    pub(super) const fn widget(&self) -> &gtk::FlowBox {
         &self.root
     }
 
@@ -178,7 +201,10 @@ impl WorkspaceRow {
             .into_iter()
             .map(|choice| Choice::of(choice.number, choice.title))
             .collect();
-        self.list.show(choices, &state.scoped_workspace());
+        self.workspace.show(choices, &state.scoped_workspace());
+        let keys = OUTPUT_KEYS.map(|(key, title)| Choice::of(key, title.to_owned()));
+        self.output_key.show(keys.into(), &state.output_key());
+        self.output_key_row.set_visible(state.has_output_keys());
     }
 }
 

@@ -66,6 +66,7 @@ pub(crate) fn complete(line: &str, known: &KnownNames) -> Vec<String> {
 fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String> {
     let flags = [
         StyleAssignment::OUTPUT_FLAG,
+        StyleAssignment::CONNECTOR_FLAG,
         StyleAssignment::WORKSPACE_FLAG,
         StyleAssignment::VARIANT_FLAG,
     ];
@@ -74,7 +75,9 @@ fn style_arguments(given: &[&str], word: &str, known: &KnownNames) -> Vec<String
         return Vec::new();
     }
     match rest {
-        [StyleAssignment::OUTPUT_FLAG] => known.connectors.clone(),
+        [StyleAssignment::OUTPUT_FLAG | StyleAssignment::CONNECTOR_FLAG] => {
+            known.connectors.clone()
+        }
         [StyleAssignment::WORKSPACE_FLAG] => (1..=known.workspaces.len())
             .map(|number| number.to_string())
             .collect(),
@@ -220,7 +223,7 @@ mod tests {
         assert_eq!(complete("set-style ", &known()), ["Dark", "Light"]);
         assert_eq!(
             complete("set-style -", &known()),
-            ["--output", "--style-variant", "--workspace"]
+            ["--connector", "--output", "--style-variant", "--workspace"]
         );
         assert_eq!(
             complete("set-style --style-variant ", &known()),
@@ -237,6 +240,10 @@ mod tests {
         );
         assert_eq!(
             complete("set-style --output ", &known()),
+            ["DP-2", "HDMI-A-1"]
+        );
+        assert_eq!(
+            complete("set-style --connector ", &known()),
             ["DP-2", "HDMI-A-1"]
         );
         assert_eq!(complete("set-style --output DP-2 L", &known()), ["Light"]);

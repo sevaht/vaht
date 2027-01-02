@@ -12,7 +12,7 @@ use vaht_ipc::{Background, Color, GradientDirection, Scope, WallpaperFit};
 use vaht_settings_model::outputs::Part;
 
 use super::scope_list::{ScopeLine, ScopeList};
-use super::scoped::{AlsoSet, TargetNote, WorkspaceRow};
+use super::scoped::{AlsoSet, ListedFor, TargetNote};
 use super::{OutputsWindow, changed};
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Outputs, WallpaperSource};
@@ -53,8 +53,8 @@ pub(super) struct WallpaperTab {
     root: gtk::Box,
     /// Where a change goes.
     target: TargetNote,
-    /// The workspace the list is for.
-    workspace: WorkspaceRow,
+    /// What the list is for.
+    listed_for: ListedFor,
     /// Where each output has its wallpaper from.
     shown: ScopeList<WallpaperSource>,
     /// The scopes not listed with their own.
@@ -112,7 +112,7 @@ impl WallpaperTab {
     pub(super) fn new(window: &Weak<OutputsWindow>) -> Self {
         let root = column();
         let target = TargetNote::new(window, Part::Wallpaper);
-        let workspace = WorkspaceRow::new(window);
+        let listed_for = ListedFor::new(window);
         let shown = ScopeList::new(
             window,
             "wallpaper",
@@ -122,14 +122,14 @@ impl WallpaperTab {
         let also_set = AlsoSet::new(window);
         let editor = WallpaperEditor::new(window);
         root.append(target.widget());
-        root.append(workspace.widget());
+        root.append(listed_for.widget());
         root.append(shown.widget());
         root.append(also_set.widget());
         root.append(&editor.root);
         Self {
             root,
             target,
-            workspace,
+            listed_for,
             shown,
             also_set,
             editor,
@@ -145,7 +145,7 @@ impl WallpaperTab {
     pub(super) fn show(&self, state: &Outputs<VahtLink>) {
         self.target.show(state);
         let wallpapers = state.model().shown_wallpapers();
-        self.workspace
+        self.listed_for
             .show(state, &wallpapers.workspaces_with_own());
         let listed = state.listed_scopes(&wallpapers);
         let lines = listed

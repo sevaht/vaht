@@ -13,8 +13,8 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use vaht_ipc::{
-    ConfigEdit, DisplayNames, OutputDescription, ProfileDescription, ProfileEdit, ProfileFields,
-    ProfileLayout, Scope, Scoped, ThisComputer,
+    ConfigEdit, DisplayNames, OutputDescription, OutputKey, ProfileDescription, ProfileEdit,
+    ProfileFields, ProfileLayout, Scope, Scoped, ThisComputer,
 };
 
 use super::scoped::scope_name;
@@ -163,24 +163,35 @@ impl OutputsWindow {
     /// Returns what the output with the table `table` in `choices` is called, if
     /// it is connected: its connector.
     ///
-    /// A table of a display is called `Every Dell Inc. DELL E2416H` where that
-    /// is on several outputs, and `DP-2 (Dell Inc. DELL E2416H)` beside one of
-    /// the connector's own, which comes before it.
+    /// `key` is what new choices are made for. A table of the other kind says
+    /// which it is: `DP-2 (Dell Inc. DELL E2416H)` for the display's, and
+    /// `DP-2 (the connector)` for the connector's. One for a display that is on
+    /// several outputs is called `Every Dell Inc. DELL E2416H`.
     #[must_use]
-    pub fn output_title(&self, table: &str, choices: &impl Scoped) -> Option<String> {
+    pub fn output_title(
+        &self,
+        table: &str,
+        choices: &impl Scoped,
+        key: OutputKey,
+    ) -> Option<String> {
         let is_there = |connector: &&str| {
             self.arranged.output(connector).is_some() && !self.is_missing(connector)
         };
-        if is_there(&table) {
-            return Some(table.to_owned());
-        }
         let displays = self.displays();
+        if is_there(&table) {
+            let is_by_display = key == OutputKey::Display && displays.table_for_new(table) != table;
+            return Some(if is_by_display {
+                format!("{table} (the connector)")
+            } else {
+                table.to_owned()
+            });
+        }
         let mut connectors = displays.connectors_of(table).filter(is_there);
         let connector = connectors.next()?;
         if connectors.next().is_some() {
             return Some(format!("Every {table}"));
         }
-        let own = choices.own_scope(&Scope::output(connector), &displays);
+        let own = choices.own_scope(&Scope::output(connector), &displays, key);
         Some(if own.output.as_deref() == Some(table) {
             connector.to_owned()
         } else {
@@ -193,7 +204,7 @@ impl OutputsWindow {
     #[must_use]
     pub fn scope_title(&self, scope: &Scope, choices: &impl Scoped) -> String {
         let output = scope.output.as_ref().map(|table| {
-            self.output_title(table, choices)
+            self.output_title(table, choices, OutputKey::Display)
                 .unwrap_or_else(|| table.clone())
         });
         scope_name(&Scope {

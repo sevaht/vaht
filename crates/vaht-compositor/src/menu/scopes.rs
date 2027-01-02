@@ -1,7 +1,7 @@
 //! The scopes a menu offers choices for: every output, and within that the
 //! output and the workspace the menu is on.
 
-use vaht_ipc::{DisplayNames, Scope, Scoped, WorkspaceNumber};
+use vaht_ipc::{DisplayNames, OutputKey, Scope, Scoped, WorkspaceNumber};
 
 /// Where a menu is, and whether there are others to tell it from.
 #[derive(Debug, Clone)]
@@ -36,7 +36,11 @@ impl MenuPlace {
             || displays
                 .tables_of(&self.connector)
                 .any(|table| made.own_choices_in(table).is_some());
-        let own_scope = made.own_scope(&Scope::output(&self.connector), displays);
+        let own_scope = made.own_scope(
+            &Scope::output(&self.connector),
+            displays,
+            OutputKey::Display,
+        );
         let is_workspace_offered =
             self.has_other_workspaces || made.workspaces_with_own().contains(&self.workspace);
         let on_workspace = |output: Option<String>| {

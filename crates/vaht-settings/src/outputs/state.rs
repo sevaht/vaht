@@ -15,7 +15,7 @@ use serde_json::Value;
 use vaht_audio::Sink;
 use vaht_ipc::{
     Background, Color, ComputerName, ConfigEdit, InterfaceVariantName, InterfaceVariants,
-    ProfileDescription, ProfileEdit, Scoped as _, StyleVariantName, WallpaperChoice,
+    OutputKey, ProfileDescription, ProfileEdit, Scoped as _, StyleVariantName, WallpaperChoice,
     WorkspaceDescription, WorkspaceNumber,
 };
 use vaht_settings_model::Form;
@@ -244,6 +244,8 @@ pub(crate) struct Outputs<L: Link> {
     directory: PathBuf,
     /// The workspace the scoped tabs are for; none for every one.
     scoped_workspace: Option<WorkspaceNumber>,
+    /// What an output's own choices on the scoped tabs are made for.
+    output_key: OutputKey,
     /// What the picture is to be told of the wallpapers painted.
     thumbnails: ThumbnailNews,
     /// The window frames the outputs are drawn in.
@@ -298,6 +300,7 @@ impl<L: Link> Outputs<L> {
             workspaces: Vec::new(),
             directory: PathBuf::new(),
             scoped_workspace: None,
+            output_key: OutputKey::default(),
             thumbnails: ThumbnailNews::default(),
             frames: Frames::default(),
             naming: None,

@@ -3,7 +3,7 @@
 //! The Default, which every output without its own shows, and each output's;
 //! all on every workspace, or on the one chosen.
 
-use vaht_ipc::{DisplayNames, Scope, Scoped, WorkspaceNumber};
+use vaht_ipc::{DisplayNames, OutputKey, Scope, Scoped, WorkspaceNumber};
 
 /// The scopes a tab lists, each in a line: every output's, then each output's,
 /// all on one workspace or every one.
@@ -14,8 +14,8 @@ impl ListedScopes {
     /// Returns those for the outputs `connectors` on `workspace` (none: every
     /// workspace), the displays being `displays`.
     ///
-    /// An output's is the one its own choice is made for, which may be its
-    /// display's ([`Scoped::own_scope`]).
+    /// An output's is the one its own choice is made for, by its display or its
+    /// connector as `key` says ([`Scoped::own_scope`]).
     ///
     /// An output with a choice of its own there in `choices` is listed too, after
     /// them, though it is not among them.
@@ -25,18 +25,18 @@ impl ListedScopes {
         workspace: Option<WorkspaceNumber>,
         choices: &S,
         displays: &DisplayNames,
+        key: OutputKey,
     ) -> Self {
         let on_workspace = |output: Option<&str>| Scope {
             output: output.map(str::to_owned),
             workspace,
         };
-        let mut scopes: Vec<Scope> = std::iter::once(on_workspace(None))
-            .chain(
-                connectors
-                    .into_iter()
-                    .map(|connector| choices.own_scope(&on_workspace(Some(connector)), displays)),
-            )
-            .collect();
+        let mut scopes: Vec<Scope> =
+            std::iter::once(on_workspace(None))
+                .chain(connectors.into_iter().map(|connector| {
+                    choices.own_scope(&on_workspace(Some(connector)), displays, key)
+                }))
+                .collect();
         for scope in choices.scopes() {
             if scope.workspace == workspace && !scopes.contains(&scope) {
                 scopes.push(scope);
@@ -110,7 +110,13 @@ mod tests {
             workspace: number.map(workspace),
         };
         let unknown = DisplayNames::default();
-        let listed = ListedScopes::of(["DP-2", "HDMI-A-1"], None, &wallpapers, &unknown);
+        let listed = ListedScopes::of(
+            ["DP-2", "HDMI-A-1"],
+            None,
+            &wallpapers,
+            &unknown,
+            OutputKey::Display,
+        );
         assert_eq!(
             listed.scopes(),
             [
@@ -125,7 +131,13 @@ mod tests {
             listed.also_set(&wallpapers),
             [on(None, Some(2)), on(Some("DP-2"), Some(3))]
         );
-        let on_third = ListedScopes::of(["HDMI-A-1"], Some(workspace(3)), &wallpapers, &unknown);
+        let on_third = ListedScopes::of(
+            ["HDMI-A-1"],
+            Some(workspace(3)),
+            &wallpapers,
+            &unknown,
+            OutputKey::Display,
+        );
         assert_eq!(
             on_third.scopes(),
             [

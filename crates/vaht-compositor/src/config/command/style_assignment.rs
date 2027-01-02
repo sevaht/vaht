@@ -3,26 +3,41 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use vaht_ipc::{LookWithVariants, Scope, Scoped as _, StyleVariantName, WorkspaceNumber};
+use vaht_ipc::{
+    LookWithVariants, OutputKey, Scope, Scoped as _, StyleVariantName, WorkspaceNumber,
+};
 
 use crate::config::SettingChange;
 
 /// A style, or a variant of it, given to every output and workspace without
 /// one of its own, or to particular ones.
 ///
-/// It is `set-style [--output <connector>]... [--workspace <number>]...
-/// [--style-variant <name>] <style>`, or `--match-wider` in place of the style.
+/// It is `set-style [--output <connector>]... [--connector <connector>]...
+/// [--workspace <number>]... [--style-variant <name>] <style>`, or
+/// `--match-wider` in place of the style.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StyleAssignment {
     /// What they show; none for what the next wider scope does.
     variant: Option<StyleVariantName>,
     /// What it is for: each output named on each workspace named.
-    scopes: Vec<Scope>,
+    scopes: Vec<AssignedScope>,
+}
+
+/// One output and workspace a style is given to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct AssignedScope {
+    /// Both, the output given by connector or by what its display is called.
+    scope: Scope,
+    /// What the output's table is named after, if it is given by connector.
+    key: OutputKey,
 }
 
 impl StyleAssignment {
-    /// The word before each output named.
+    /// The word before each output named, whose display it is for.
     pub(crate) const OUTPUT_FLAG: &str = "--output";
+
+    /// The word before each connector named, whatever display is on it.
+    pub(crate) const CONNECTOR_FLAG: &str = "--connector";
 
     /// The word before each workspace named.
     pub(crate) const WORKSPACE_FLAG: &str = "--workspace";
@@ -38,7 +53,10 @@ impl StyleAssignment {
     pub(crate) fn new(scope: Scope, variant: Option<StyleVariantName>) -> Self {
         Self {
             variant,
-            scopes: vec![scope],
+            scopes: vec![AssignedScope {
+                scope,
+                key: OutputKey::Display,
+            }],
         }
     }
 
@@ -54,14 +72,22 @@ impl StyleAssignment {
         let mut style_variant = None;
         let mut rest = arguments.trim();
         while let Some((
-            flag @ (Self::OUTPUT_FLAG | Self::WORKSPACE_FLAG | Self::VARIANT_FLAG),
+            flag @ (Self::OUTPUT_FLAG
+            | Self::CONNECTOR_FLAG
+            | Self::WORKSPACE_FLAG
+            | Self::VARIANT_FLAG),
             after,
         )) = Self::first_word(rest)
         {
             let (named, after) =
                 Self::first_word(after).ok_or_else(|| format!("`{flag}` needs a name after it"))?;
             match flag {
-                Self::OUTPUT_FLAG => outputs.push(Some(named.to_owned())),
+                Self::OUTPUT_FLAG => {
+                    outputs.push((Some(named.to_owned()), OutputKey::Display));
+                }
+                Self::CONNECTOR_FLAG => {
+                    outputs.push((Some(named.to_owned()), OutputKey::Connector));
+                }
                 Self::VARIANT_FLAG => {
                     vaht_ipc::check_variant_name(named).map_err(|error| error.to_string())?;
                     style_variant = Some(named.to_owned());
@@ -91,17 +117,20 @@ impl StyleAssignment {
             }),
         };
         if outputs.is_empty() {
-            outputs.push(None);
+            outputs.push((None, OutputKey::Display));
         }
         if workspaces.is_empty() {
             workspaces.push(None);
         }
         let scopes = outputs
             .iter()
-            .flat_map(|output| {
-                workspaces.iter().map(|workspace| Scope {
-                    output: output.clone(),
-                    workspace: *workspace,
+            .flat_map(|(output, key)| {
+                workspaces.iter().map(|workspace| AssignedScope {
+                    scope: Scope {
+                        output: output.clone(),
+                        workspace: *workspace,
+                    },
+                    key: *key,
                 })
             })
             .collect();
@@ -112,12 +141,15 @@ impl StyleAssignment {
     /// `now`.
     ///
     /// What has it already is not changed. What then has none has its table
-    /// taken away. An output named by its connector is given it where its own
-    /// choices are made ([`vaht_ipc::Scoped::own_scope`]).
+    /// taken away. An output is given it where its own choices are made
+    /// ([`vaht_ipc::Scoped::own_scope`]).
     pub(crate) fn changes(&self, now: &LookWithVariants) -> Vec<SettingChange> {
         self.scopes
             .iter()
-            .map(|scope| now.look.own_scope(scope, &now.displays))
+            .map(|assigned| {
+                now.look
+                    .own_scope(&assigned.scope, &now.displays, assigned.key)
+            })
             .filter(|scope| now.assigned_to(scope) != self.variant)
             .flat_map(|scope| match SettingChange::taking_away(&scope) {
                 Some(taken)
@@ -155,13 +187,17 @@ impl StyleAssignment {
 impl fmt::Display for StyleAssignment {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         // The scopes are each output on each workspace: each named once.
-        let mut outputs: Vec<&str> = Vec::new();
+        let mut outputs: Vec<(&str, &str)> = Vec::new();
         let mut workspaces: Vec<WorkspaceNumber> = Vec::new();
-        for scope in &self.scopes {
+        for AssignedScope { scope, key } in &self.scopes {
+            let flag = match key {
+                OutputKey::Display => Self::OUTPUT_FLAG,
+                OutputKey::Connector => Self::CONNECTOR_FLAG,
+            };
             if let Some(output) = scope.output.as_deref()
-                && !outputs.contains(&output)
+                && !outputs.contains(&(flag, output))
             {
-                outputs.push(output);
+                outputs.push((flag, output));
             }
             if let Some(number) = scope.workspace
                 && !workspaces.contains(&number)
@@ -169,8 +205,8 @@ impl fmt::Display for StyleAssignment {
                 workspaces.push(number);
             }
         }
-        for output in outputs {
-            write!(formatter, "{} {} ", Self::OUTPUT_FLAG, Self::word(output))?;
+        for (flag, output) in outputs {
+            write!(formatter, "{flag} {} ", Self::word(output))?;
         }
         for number in workspaces {
             write!(formatter, "{} {number} ", Self::WORKSPACE_FLAG)?;
@@ -220,6 +256,7 @@ mod tests {
     #[case::outputs_on_workspaces("--output DP-2 --output eDP-1 --workspace 2 --workspace 3 nord")]
     #[case::a_variant("--output DP-2 --style-variant night nord")]
     #[case::a_variant_with_spaces("--style-variant \"red tint\" classic")]
+    #[case::a_connector("--output DP-2 --connector HDMI-A-1 --workspace 2 nord")]
     #[case::matching("--output DP-2 --match-wider")]
     #[case::a_display("--output \"Acme Inc. TV\" --workspace 2 nord")]
     fn it_is_written_as_it_is_read(#[case] written: &str) {
@@ -246,19 +283,20 @@ mod tests {
     }
 
     #[rstest]
-    #[case::a_new_one_for_its_display(json!({}), "HDMI-A-1", "outputs.\"Acme Inc. TV\".style \"nord\"")]
-    #[case::the_display_by_its_name(json!({}), "\"Acme Inc. TV\"", "outputs.\"Acme Inc. TV\".style \"nord\"")]
+    #[case::a_new_one_for_its_display(json!({}), "--output HDMI-A-1", "outputs.\"Acme Inc. TV\".style \"nord\"")]
+    #[case::the_connector_asked_for(json!({}), "--connector HDMI-A-1", "outputs.HDMI-A-1.style \"nord\"")]
+    #[case::the_display_by_its_name(json!({}), "--output \"Acme Inc. TV\"", "outputs.\"Acme Inc. TV\".style \"nord\"")]
     #[case::where_its_connector_has_one(
         json!({ "outputs": { "HDMI-A-1": { "style": "dark" } } }),
-        "HDMI-A-1",
+        "--output HDMI-A-1",
         "outputs.HDMI-A-1.style \"nord\""
     )]
-    fn an_output_gets_it_by_what_its_display_is(
+    fn an_output_gets_it_by_its_display_or_its_connector(
         #[case] look: serde_json::Value,
         #[case] output: &str,
         #[case] written: &str,
     ) {
-        let made = changes(&format!("--output {output} nord"), look);
+        let made = changes(&format!("{output} nord"), look);
         assert_eq!(made.first().map(String::as_str), Some(written));
     }
 

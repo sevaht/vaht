@@ -10,7 +10,7 @@ use vaht_ipc::Scoped as _;
 
 use super::OutputsWindow;
 use super::scope_list::{ScopeLine, ScopeList};
-use super::scoped::{AlsoSet, TargetNote, WorkspaceRow};
+use super::scoped::{AlsoSet, ListedFor, TargetNote};
 use super::top_bar::{NamingRow, Place};
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::{Outputs, TabVariant, VariantChoice};
@@ -21,8 +21,8 @@ use crate::widgets::Choice;
 pub(super) struct VariantAssignment<Name> {
     /// Where a change goes.
     target: TargetNote,
-    /// The workspace the list is for.
-    workspace: WorkspaceRow,
+    /// What the list is for.
+    listed_for: ListedFor,
     /// The variant each output shows.
     shown: ScopeList<VariantChoice<Name>>,
     /// Where the name of a new one is typed.
@@ -36,7 +36,7 @@ impl<Name: TabVariant> VariantAssignment<Name> {
     /// after `name`.
     pub(super) fn new(window: &Weak<OutputsWindow>, holder: &gtk::Box, name: &'static str) -> Self {
         let target = TargetNote::new(window, Name::PART);
-        let workspace = WorkspaceRow::new(window);
+        let listed_for = ListedFor::new(window);
         let shown = ScopeList::new(
             window,
             name,
@@ -46,13 +46,13 @@ impl<Name: TabVariant> VariantAssignment<Name> {
         let naming = NamingRow::new(window, Place::VariantList(Name::PART));
         let also_set = AlsoSet::new(window);
         holder.append(target.widget());
-        holder.append(workspace.widget());
+        holder.append(listed_for.widget());
         holder.append(shown.widget());
         holder.append(naming.widget());
         holder.append(also_set.widget());
         Self {
             target,
-            workspace,
+            listed_for,
             shown,
             naming,
             also_set,
@@ -64,7 +64,7 @@ impl<Name: TabVariant> VariantAssignment<Name> {
         self.target.show(state);
         let shown = Name::shown_in(state.model());
         let choices = Name::choices(&shown);
-        self.workspace.show(state, &choices.workspaces_with_own());
+        self.listed_for.show(state, &choices.workspaces_with_own());
         let listed = state.listed_scopes(choices);
         let lines = listed
             .scopes()

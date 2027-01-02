@@ -10,6 +10,17 @@ use std::collections::BTreeMap;
 
 use crate::OutputDescription;
 
+/// What the table of a new choice for one output is named after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OutputKey {
+    /// Its display where that tells it from the others, so that the choice
+    /// follows the display to any connector.
+    #[default]
+    Display,
+    /// Its connector, whatever display is on it.
+    Connector,
+}
+
 /// What the display on each output is called, for those that say what they are.
 ///
 /// Without any, an output is known by its connector alone.

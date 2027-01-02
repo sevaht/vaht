@@ -623,7 +623,7 @@ A command is written in one of three forms:
 | Screenshots | `screenshot [all\|output\|window\|framed-window] [<directory>]`: saves, in sRGB, every output that is on as one image laid out as the outputs are arranged (`all`, the default; each output turned upright, all drawn at the largest scale among them, what no output covers transparent), the output the pointer is on (`output`), the focused window's content alone (`window`), or the focused window as it looks with its frame (`framed-window`, nothing over or under it); as `vaht-YYYY-MM-DD-HHMMSS.png` in the directory, which is made if needed (the directory given; else `[screenshots] directory` of `settings.toml`; else `Screenshots` in the pictures directory, `XDG_PICTURES_DIR` from the environment or `user-dirs.dirs`, else `~/Pictures`); never replaces a file; the pointer is not drawn; a notification says where it went (the user's notification daemon shows it, `org.freedesktop.Notifications`, as it does vaht's brightness level; without one vaht draws it itself). Bound to `Print` (all) and `Alt+Print` (framed window) by default. Regions are for `grim` and `slurp`, which work through `wlr-screencopy` |
 | Brightness | `brightness up [<percent>]`, `brightness down [<percent>]`, `brightness set <percent>` (the laptop screen; steps of 5% by default; percents are of how bright it looks, not of the raw level; a notification shows the result, for `[notifications] brightness_seconds` (2); the Global settings window has a slider for it, which changes it at once and is no setting, and `vaht subscribe brightness` tells of each change; `XF86MonBrightnessUp` and `Down` are bound to `up` and `down` by default; logind writes the level, so no root or udev rule is needed) |
 | Screens | `screens-off`: puts every screen to sleep now, as `wlopm --off` does (still connected, nothing rearranged); any input wakes them. Unbound by default |
-| Style | `set-style <name>`, or for particular outputs and workspaces `set-style [--output <connector>]... [--workspace <number>]... [--style-variant <variant>] <name>`; a variant's name with spaces in quotation marks (`set-style --style-variant "red tint" default`), and `--match-wider` in place of the name to have none of their own (§10.4) |
+| Style | `set-style <name>`, or for particular outputs and workspaces `set-style [--output <connector>]... [--connector <connector>]... [--workspace <number>]... [--style-variant <variant>] <name>`; a variant's name with spaces in quotation marks (`set-style --style-variant "red tint" default`), and `--match-wider` in place of the name to have none of their own (§10.4) |
 
 The complete table is generated from the `Action` enum's documentation, so it
 cannot drift (D1).
@@ -1976,6 +1976,14 @@ what that leaves unsaid is its display's. The wallpaper's and the interface's
 already, another display connected is the same, or the display does not say what
 it is. A setting named by its key is written where the key says.
 
+A connector's can be asked for too: `set-style --connector DP-2`, and in the
+window "An output's own is for: Its connector, with any display", which stands
+by the workspace on the Style, Wallpaper and Interface tabs while an output's
+display tells it from the others. It is how the window makes new choices, not a
+setting, and is the display each time the window opens. A line of the window's
+list that is a connector's while the display's are chosen says so, "DP-2 (the
+connector)".
+
 A window has the look of the output showing the most of it and of *its own*
 workspace (one on every workspace, of the one shown), so switching workspaces
 redraws and moves no window. The taskbar, menus and overlays have the look of
@@ -1988,8 +1996,10 @@ framed like any other.
 `set-style <name>` sets the common style. `--output <connector>` and
 `--workspace <number>`, each as often as wanted, set the choice of each output
 named on each workspace named instead. An output may also be named by its
-display, in quotation marks. `--style-variant <name>` names a variant of the style, and `--match-wider` in place of the style has them name none, and
-match the next choice again.
+display, in quotation marks. `--connector <connector>` in place of `--output`
+names whatever display is on it. `--style-variant <name>` names a variant of the
+style, and `--match-wider` in place of the style has them name none, and match
+the next choice again.
 
 The `styles` list has each style, with its variants after it, for every output.
 Before them are a submenu for the menu's output ("Only this output (DP-2)", with

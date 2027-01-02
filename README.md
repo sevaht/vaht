@@ -135,10 +135,11 @@ them when a pull changes them.
 - **Displays are known by make and model**, never by serial number. Saving a
   profile writes `match = { make = "Dell Inc.", model = "DELL E2416H" }`, and a
   style, wallpaper or interface variant for one output is written under that name
-  too, as in `[outputs."Dell Inc. DELL E2416H"]`. Both are right on any connector, and say
-  nothing of another computer's `DP-2`. A connector's name is written only for a
-  display that does not say what it is, or beside another that is the same; one
-  you wrote yourself is kept, and applies on every computer.
+  too, as in `[outputs."Dell Inc. DELL E2416H"]`. Both are right on any
+  connector, and say nothing of another computer's `DP-2`. A connector's name is
+  written only for a display that does not say what it is, beside another that is
+  the same, or where you ask for it (**An output's own is for** in the window,
+  `set-style --connector`); it then applies on every computer.
 - **A profile can be for some computers only:** `computers = ["legion"]`, or **Used
   on** in the Output settings window's Profile tab. The others skip it, but it can
   be changed, renamed and deleted from any of them.

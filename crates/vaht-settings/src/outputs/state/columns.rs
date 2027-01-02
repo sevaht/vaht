@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;
 
-use vaht_ipc::{Scope, Scoped, WorkspaceNumber};
+use vaht_ipc::{OutputKey, Scope, Scoped, WorkspaceNumber};
 use vaht_settings_model::outputs::scoped::ListedScopes;
 use vaht_settings_model::outputs::{ArrangedOutput, ChangeTarget, Part};
 
@@ -67,6 +67,7 @@ impl<L: Link> Outputs<L> {
             self.scoped_workspace,
             choices,
             &self.model.displays(),
+            self.output_key,
         )
     }
 
@@ -77,7 +78,7 @@ impl<L: Link> Outputs<L> {
             || "Default".to_owned(),
             |table| {
                 self.model
-                    .output_title(table, choices)
+                    .output_title(table, choices, self.output_key)
                     .unwrap_or_else(|| format!("{table} (not connected)"))
             },
         )
@@ -167,6 +168,28 @@ impl<L: Link> Outputs<L> {
     /// Has the lists be for `workspace`; none for every one.
     pub(crate) const fn choose_workspace(&mut self, workspace: Option<WorkspaceNumber>) {
         self.scoped_workspace = workspace;
+    }
+
+    /// Returns what an output's own choices in the lists are made for.
+    pub(crate) const fn output_key(&self) -> OutputKey {
+        self.output_key
+    }
+
+    /// Has an output's own choices in the lists be made for what `key` says.
+    pub(crate) const fn choose_output_key(&mut self, key: OutputKey) {
+        self.output_key = key;
+    }
+
+    /// Returns whether an output has a display to make its choices for, so that
+    /// there is something to choose between.
+    pub(crate) fn has_output_keys(&self) -> bool {
+        let displays = self.model.displays();
+        self.model
+            .arrangement()
+            .outputs()
+            .iter()
+            .map(ArrangedOutput::connector)
+            .any(|connector| displays.table_for_new(connector) != connector)
     }
 
     /// Shows `scope` in the lists: its output selected, and its workspace

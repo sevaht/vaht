@@ -355,6 +355,8 @@ vaht config set 'style_variants.classic."red tint".parent' main
 vaht config set 'style_variants.classic."red tint".style_options.palette' crimson
 vaht run set-style --output DP-2 --style-variant "red tint" classic
 vaht run set-style --output DP-2 --match-wider
+# Whatever display is on the connector, not only the one there now:
+vaht run set-style --connector DP-2 classic
 vaht style rename-variant classic "red tint" crimson
 vaht style absorb-parent classic crimson
 vaht style remove-variant --use-parent classic crimson

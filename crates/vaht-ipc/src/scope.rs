@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{ConfigPath, DisplayNames, Interface, Wallpapers, WorkspaceNumber};
+use crate::{ConfigPath, DisplayNames, Interface, OutputKey, Wallpapers, WorkspaceNumber};
 
 /// Where a choice applies: every output or one, on every workspace or one.
 /// The default is every output on every workspace.
@@ -183,16 +183,17 @@ pub trait Scoped {
     /// Returns where the own choice of `scope` is made, its output being given
     /// by connector and the displays being `displays`.
     ///
-    /// That is in its connector's table if that says anything, else where a new
-    /// one goes ([`DisplayNames::table_for_new`]). A scope of a display by its
+    /// By its display, that is in its connector's table if that says anything,
+    /// else where a new one goes ([`DisplayNames::table_for_new`]). By its
+    /// connector it is always in the connector's. A scope of a display by its
     /// name, or of every output, is itself.
     #[must_use]
-    fn own_scope(&self, scope: &Scope, displays: &DisplayNames) -> Scope {
+    fn own_scope(&self, scope: &Scope, displays: &DisplayNames, key: OutputKey) -> Scope {
         let Some(connector) = &scope.output else {
             return scope.clone();
         };
-        let has_choices = self.scopes().iter().any(|made| made.output == scope.output);
-        let table = if has_choices {
+        let has_choices = || self.scopes().iter().any(|made| made.output == scope.output);
+        let table = if key == OutputKey::Connector || has_choices() {
             connector
         } else {
             displays.table_for_new(connector)
@@ -493,9 +494,18 @@ mod tests {
         #[case] without: &str,
     ) {
         let (wallpapers, displays) = by_connector_and_display();
-        let own = wallpapers.own_scope(&Scope::output(connector), &displays);
+        let own = wallpapers.own_scope(&Scope::output(connector), &displays, OutputKey::Display);
         assert_eq!(own, Scope::output(table));
-        assert_eq!(wallpapers.own_scope(&own, &displays), own);
+        assert_eq!(
+            wallpapers.own_scope(&own, &displays, OutputKey::Display),
+            own
+        );
         assert_eq!(wallpapers.wider_title(&own, &displays), Some(without));
+        let by_connector = Scope::output(connector);
+        assert_eq!(
+            wallpapers.own_scope(&by_connector, &displays, OutputKey::Connector),
+            by_connector,
+            "the connector's where that is asked for"
+        );
     }
 }
