@@ -186,13 +186,17 @@ impl OutputsWindow {
     /// It must be called before the wakeups are followed: they change the
     /// window too.
     fn wait_for_frames(&self, deadline: Instant) {
-        self.ask_for_what_is_shown(&mut self.state.borrow_mut());
-        while self.state.borrow().awaits_frames() {
-            let update = self.state.borrow().wait(deadline);
-            let Some(update) = update else {
-                return;
-            };
-            self.state.borrow_mut().take(update);
+        // The first frames tell how large the picture has to be for them, and
+        // the second are painted for that.
+        for _ in 0..2 {
+            self.ask_for_what_is_shown(&mut self.state.borrow_mut());
+            while self.state.borrow().awaits_frames() {
+                let update = self.state.borrow().wait(deadline);
+                let Some(update) = update else {
+                    return;
+                };
+                self.state.borrow_mut().take(update);
+            }
         }
     }
 
@@ -381,7 +385,10 @@ impl OutputsWindow {
     /// and the frames around the outputs.
     fn ask_for_what_is_shown(&self, state: &mut Outputs<VahtLink>) {
         state.ask_for_shown_options();
-        let places = self.picture.frame_places(state.model().arrangement());
+        let arrangement = state.model().arrangement();
+        self.picture
+            .make_room(arrangement, &state.complete_places());
+        let places = self.picture.frame_places(arrangement);
         state.ask_for_frames(&places, self.picture.pixel_scale());
     }
 

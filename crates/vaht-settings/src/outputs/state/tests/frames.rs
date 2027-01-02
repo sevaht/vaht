@@ -61,6 +61,7 @@ fn picture(titlebar_height: u32) -> FramePicture {
             width: width.cast_signed(),
             height: (height - titlebar_height).cast_signed(),
         },
+        complete_size: [100 + titlebar_height, 2 * titlebar_height],
     }
 }
 
@@ -143,6 +144,24 @@ fn the_output_selected_looks_focused_and_selecting_another_asks_for_nothing() {
     assert_eq!(titlebar(&state, "HDMI-A-1"), Some(21));
     assert_eq!(titlebar(&state, "DP-2"), Some(20));
     assert_eq!(asked(&mut state, &link), []);
+}
+
+#[test]
+fn an_output_has_to_be_as_large_as_either_look_of_its_frame_needs() {
+    let (mut state, link) = window();
+    let frames = asked(&mut state, &link);
+    assert_eq!(state.complete_places(), [], "nothing painted yet");
+    paint(&mut state, &link, frames);
+    // The look without the focus has the taller titlebar.
+    let places = ["HDMI-A-1", "DP-2"].map(|connector| FramePlace {
+        connector: connector.to_owned(),
+        size: [121, 42],
+    });
+    assert_eq!(state.complete_places(), places);
+    // Kept while the frames are painted for that size, so it does not shrink.
+    asked_at(&mut state, &link, [121, 42]);
+    assert!(state.awaits_frames());
+    assert_eq!(state.complete_places(), places);
 }
 
 #[test]

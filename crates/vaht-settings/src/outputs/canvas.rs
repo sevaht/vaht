@@ -7,6 +7,8 @@
 use vaht_ipc::AreaDescription;
 use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 
+use super::state::FramePlace;
+
 /// The room left around the outputs, in pixels.
 const MARGIN: f64 = 24.0;
 
@@ -89,12 +91,7 @@ impl View {
     /// Returns the view that fits all of `arrangement` in the middle of a
     /// picture `size` across and down.
     pub(super) fn fitting(arrangement: &Arrangement, size: [f64; 2]) -> Self {
-        let bounds = arrangement
-            .outputs()
-            .iter()
-            .map(|output| Self::layout_area(output, arrangement))
-            .reduce(Area::union);
-        let Some(bounds) = bounds else {
+        let Some(bounds) = Self::bounds(arrangement) else {
             return Self {
                 origin: [0.0, 0.0],
                 zoom: 0.1,
@@ -115,6 +112,35 @@ impl View {
             ],
             zoom,
         }
+    }
+
+    /// Returns how large a picture has to be for [`View::fitting`] to draw each
+    /// output of `arrangement` at least as large as `places` has it.
+    pub(super) fn size_for(arrangement: &Arrangement, places: &[FramePlace]) -> [f64; 2] {
+        let zoom = places
+            .iter()
+            .filter_map(|place| Some((place, arrangement.output(&place.connector)?)))
+            .filter(|(_, output)| output.setup.is_enabled)
+            .map(|(place, output)| {
+                let area = Self::layout_area(output, arrangement);
+                let [width, height] = place.size.map(f64::from);
+                (width / area.width).max(height / area.height)
+            })
+            .filter(|zoom| zoom.is_finite())
+            .fold(0.0, f64::max);
+        Self::bounds(arrangement).map_or([0.0; 2], |bounds| {
+            [bounds.width, bounds.height].map(|side| side * zoom + MARGIN * 2.0)
+        })
+    }
+
+    /// Returns the smallest area of the layout that holds every output; none if
+    /// there are none.
+    fn bounds(arrangement: &Arrangement) -> Option<Area> {
+        arrangement
+            .outputs()
+            .iter()
+            .map(|output| Self::layout_area(output, arrangement))
+            .reduce(Area::union)
     }
 
     /// Returns where `output` is in the layout; one that is off sits in a
@@ -276,6 +302,27 @@ mod tests {
         assert_eq!(first.width, 1920.0, "full size: the width fits exactly");
         assert_eq!(first.x, MARGIN);
         assert_eq!(first.y, MARGIN + 100.0, "centered down");
+    }
+
+    #[test]
+    fn a_picture_is_as_large_as_the_output_needing_the_most_has_it() {
+        let arrangement = side_by_side();
+        let place = |connector: &str, size: [u32; 2]| FramePlace {
+            connector: connector.to_owned(),
+            size,
+        };
+        // The first needs a tenth of its size for its width, the second a
+        // fifth for its height.
+        let places = [
+            place("DP-1", [192, 50]),
+            place("DP-2", [100, 216]),
+            place("unplugged", [9000, 9000]),
+        ];
+        let size = View::size_for(&arrangement, &places);
+        assert_eq!(size, [768.0 + 48.0, 216.0 + 48.0]);
+        let view = View::fitting(&arrangement, size);
+        let second = view.on_screen(View::layout_area(&arrangement.outputs()[1], &arrangement));
+        assert_eq!([second.width, second.height], [384.0, 216.0]);
     }
 
     #[test]

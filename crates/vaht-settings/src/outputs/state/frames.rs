@@ -23,6 +23,8 @@ pub struct FramePicture {
     pub size: [u32; 2],
     /// Where the wallpaper goes in it, in logical pixels.
     pub content: AreaDescription,
+    /// The smallest it can be with nothing left out, in logical pixels.
+    pub complete_size: [u32; 2],
 }
 
 impl FramePicture {
@@ -37,7 +39,7 @@ impl FramePicture {
 pub(crate) struct FramePlace {
     /// The output, by connector.
     pub(crate) connector: String,
-    /// How large it is drawn, in pixels of the window.
+    /// How large it is drawn, or has to be, in pixels of the window.
     pub(crate) size: [u32; 2],
 }
 
@@ -158,10 +160,33 @@ impl<L: Link> Outputs<L> {
             .filter(|frame| frame.leaves_room())
     }
 
-    /// Returns whether vaht has yet to paint a frame that nothing stands in
-    /// for.
+    /// Returns how large each output with a frame has to be drawn for the frame
+    /// to have everything, looking focused or not.
+    pub(crate) fn complete_places(&self) -> Vec<FramePlace> {
+        let mut places: Vec<FramePlace> = Vec::new();
+        for frame in &self.frames.0 {
+            let (Some(connector), Some(picture)) = (&frame.asked.output, &frame.picture) else {
+                continue;
+            };
+            let [width, height] = picture.complete_size;
+            if let Some(place) = places
+                .iter_mut()
+                .find(|place| place.connector == *connector)
+            {
+                place.size = [place.size[0].max(width), place.size[1].max(height)];
+            } else {
+                places.push(FramePlace {
+                    connector: connector.clone(),
+                    size: picture.complete_size,
+                });
+            }
+        }
+        places
+    }
+
+    /// Returns whether vaht has yet to paint a frame it was asked for.
     pub(crate) fn awaits_frames(&self) -> bool {
-        self.frames.0.iter().any(Frame::is_missing)
+        self.frames.0.iter().any(|frame| frame.is_awaited)
     }
 
     /// Has the picture outline the selected output's frame, or not.

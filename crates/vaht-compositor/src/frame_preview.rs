@@ -40,9 +40,9 @@ pub(crate) struct PreviewedFrame<'frame> {
 impl PreviewedFrame<'_> {
     /// Paints the frame in `style`, at the scale of `typesetter`.
     ///
-    /// The titlebar's buttons are left out when they would take more than half
-    /// of it, so the title has room, the icon when it would itself, and the handle when the content would have
-    /// less than half the height with it. None if the frame has no room for
+    /// The titlebar's buttons are left out where they have no room
+    /// ([`has_room_for`]), as is the icon, and the handle when the content would
+    /// have less than half the height with it. None if the frame has no room for
     /// any content.
     pub(crate) fn paint(
         &self,
@@ -56,7 +56,8 @@ impl PreviewedFrame<'_> {
             let content = FrameGeometry::content_within(outer, metrics, OuterLines::Shown);
             (metrics, content)
         };
-        let (metrics, content) = Some(laid_out(FrameHandle::of_setting(self.shown.handle)))
+        let with_all = laid_out(FrameHandle::of_setting(self.shown.handle));
+        let (metrics, content) = Some(with_all)
             .filter(|(_, content)| {
                 let frame_height = outer.size.h.cast_unsigned();
                 FramePreviewRequest::leaves_room(frame_height, content.size.h)
@@ -67,34 +68,61 @@ impl PreviewedFrame<'_> {
             return None;
         }
         let buttons = &self.shown.titlebar_buttons;
-        // A button is about as wide as the titlebar is tall.
-        let count = i32::try_from(buttons.left.len() + buttons.right.len()).unwrap_or(i32::MAX);
-        let have_room =
-            |count: i32| geometry.titlebar.size.h.saturating_mul(count) * 2 <= content.size.w;
-        let buttons = if have_room(count) {
-            buttons.clone()
-        } else {
-            TitlebarButtons {
-                left: Vec::new(),
-                right: Vec::new(),
-            }
-        };
+        let titlebar = Size::from((content.size.w, geometry.titlebar.size.h));
+        let button_count = buttons.left.len() + buttons.right.len();
         let look = FrameLook {
             id: LookId::default(),
             metrics,
             interface: InterfaceId::default(),
         };
-        let mut frame = Frame::new(buttons, look, ledger);
-        frame.set_title(self.title);
-        frame.set_focused(self.is_focused);
-        // An icon is as wide as the titlebar is tall, too.
-        if self.shown.icon && have_room(1) {
-            frame.set_icon(Self::icon(metrics.titlebar_height, typesetter.scale()));
-        }
+        let icon = self
+            .shown
+            .icon
+            .then(|| Self::icon(metrics.titlebar_height, typesetter.scale()))
+            .flatten();
+        let framed = |buttons: TitlebarButtons, icon: Option<Icon>| {
+            let mut frame = Frame::new(buttons, look, ledger);
+            frame.set_title(self.title);
+            frame.set_focused(self.is_focused);
+            frame.set_icon(icon);
+            frame
+        };
+        let complete = framed(buttons.clone(), icon.clone());
+        let complete_size = {
+            let (metrics, _) = with_all;
+            let content = Rectangle::from_size((100, 100).into());
+            let whole =
+                FrameGeometry::around(content, metrics, FrameShape::Open, OuterLines::Shown).outer;
+            let titlebar_width = complete
+                .complete_titlebar_width(titlebar.h.cast_unsigned(), style, typesetter)
+                .cast_signed()
+                .max(room_for(button_count, titlebar.h));
+            let around = whole.size - content.size;
+            // The content has half the height, or the handle is left out.
+            Size::from((titlebar_width + around.w, around.h * 2))
+        };
+        let has_buttons = has_room_for(button_count, titlebar);
+        let has_icon = has_room_for(1, titlebar);
+        let mut frame = if has_buttons && has_icon {
+            complete
+        } else {
+            let none = TitlebarButtons {
+                left: Vec::new(),
+                right: Vec::new(),
+            };
+            framed(
+                if has_buttons { buttons.clone() } else { none },
+                icon.filter(|_| has_icon),
+            )
+        };
         frame.paint(&geometry, style, typesetter);
         let pixels =
             Sheet::new(outer.size, typesetter.scale())?.with_frame(&frame, &geometry, style);
-        Some(FramePreview { pixels, content })
+        Some(FramePreview {
+            pixels,
+            content,
+            complete_size,
+        })
     }
 
     /// Returns [`ICON`] for a titlebar `titlebar_height` tall, with as many
@@ -110,6 +138,24 @@ impl PreviewedFrame<'_> {
     }
 }
 
+/// Returns whether `count` buttons, or icons, leave a fourth of a titlebar
+/// `titlebar` large to the rest of it.
+///
+/// Each is about as wide as the titlebar is tall.
+fn has_room_for(count: usize, titlebar: Size<i32, Logical>) -> bool {
+    titlebar.w >= room_for(count, titlebar.h)
+}
+
+/// Returns how wide a titlebar `height` tall is at least to have room for
+/// `count` buttons ([`has_room_for`]).
+fn room_for(count: usize, height: i32) -> i32 {
+    let buttons = i32::try_from(count)
+        .unwrap_or(i32::MAX)
+        .saturating_mul(height);
+    // A fourth of the whole is a third of what the buttons take.
+    buttons.saturating_add(buttons.saturating_add(2) / 3)
+}
+
 /// A frame painted, clear where a window's content goes.
 #[derive(Debug)]
 pub(crate) struct FramePreview {
@@ -117,6 +163,8 @@ pub(crate) struct FramePreview {
     pub(crate) pixels: Pixmap,
     /// Where the content goes in it.
     pub(crate) content: Rectangle<i32, Logical>,
+    /// The smallest the frame can be with nothing left out.
+    pub(crate) complete_size: Size<i32, Logical>,
 }
 
 /// The image a frame's parts are put on.
@@ -220,5 +268,25 @@ impl Sheet {
             stretch.post_translate(area.x(), area.y()),
             None,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::a_laptops_screen_beside_larger_ones(3, (110, 20), true)]
+    #[case::a_fourth_left(3, (80, 20), true)]
+    #[case::less_left(3, (79, 20), false)]
+    #[case::none(0, (1, 20), true)]
+    fn buttons_are_shown_while_they_leave_a_fourth_of_the_titlebar(
+        #[case] count: usize,
+        #[case] titlebar: (i32, i32),
+        #[case] has_room: bool,
+    ) {
+        assert_eq!(has_room_for(count, titlebar.into()), has_room);
     }
 }

@@ -18,8 +18,15 @@ use vaht_settings_model::outputs::{ArrangedOutput, Arrangement};
 use super::canvas::{Area, DRAG_THRESHOLD, Drag, View};
 use super::state::{Face, FramePicture, FramePlace};
 
-/// How tall the picture is, in pixels.
+/// How tall the picture is at least, in pixels.
 const HEIGHT_PIXELS: i32 = 260;
+
+/// How large the picture makes itself at most for the frames in it to have
+/// everything, in pixels across and down.
+///
+/// The window is no narrower than the picture, and the tabs need room below
+/// it. Past this, frames leave out what has no room.
+const LARGEST_PIXELS: [i32; 2] = [1200, 480];
 
 /// How round the corners of an output are, in pixels.
 const CORNER_RADIUS: f32 = 4.0;
@@ -109,9 +116,7 @@ mod imp {
     use gtk::prelude::*;
     use gtk::subclass::prelude::*;
 
-    use super::{
-        Arrangement, Cell, Drag, Drawn, HEIGHT_PIXELS, Pressed, RefCell, Resized, Tile, Told, View,
-    };
+    use super::{Arrangement, Cell, Drag, Drawn, Pressed, RefCell, Resized, Tile, Told, View};
 
     /// What the picture holds.
     #[derive(Default)]
@@ -132,6 +137,8 @@ mod imp {
         pub(super) gestured: RefCell<Option<Told>>,
         /// What is told that it has another size.
         pub(super) resized: RefCell<Option<Resized>>,
+        /// The smallest it can be, in pixels across and down.
+        pub(super) smallest: Cell<[i32; 2]>,
         /// The size last told of, or the one expected before it is laid out.
         pub(super) size: Cell<[i32; 2]>,
     }
@@ -166,11 +173,13 @@ mod imp {
 
     impl WidgetImpl for OutputPicture {
         fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
-            if orientation == gtk::Orientation::Vertical {
-                (HEIGHT_PIXELS, HEIGHT_PIXELS, -1, -1)
+            let [width, height] = self.smallest.get();
+            let side = if orientation == gtk::Orientation::Vertical {
+                height
             } else {
-                (0, 0, -1, -1)
-            }
+                width
+            };
+            (side, side, -1, -1)
         }
 
         fn size_allocate(&self, width: i32, height: i32, _baseline: i32) {
@@ -206,6 +215,7 @@ impl OutputPicture {
     pub(super) fn new(width: i32, gestured: impl Fn(Gesture) + 'static) -> Self {
         let picture: Self = glib::Object::new();
         picture.imp().size.set([width, HEIGHT_PIXELS]);
+        picture.imp().smallest.set([0, HEIGHT_PIXELS]);
         picture.set_hexpand(true);
         picture.imp().gestured.replace(Some(Box::new(gestured)));
         picture.follow_presses();
@@ -252,6 +262,35 @@ impl OutputPicture {
         imp.faces.replace(faces);
         self.queue_allocate();
         self.queue_draw();
+    }
+
+    /// Makes the picture large enough to draw each output of `arrangement` at
+    /// least as large as `places` has it, within [`LARGEST_PIXELS`].
+    ///
+    /// It keeps its size while an output is dragged, so nothing moves under the
+    /// pointer but that.
+    pub(super) fn make_room(&self, arrangement: &Arrangement, places: &[FramePlace]) {
+        let imp = self.imp();
+        if imp.drag.borrow().is_some() {
+            return;
+        }
+        let [width, height] = View::size_for(arrangement, places);
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a size past the largest is cut to it"
+        )]
+        let [width, height] = [width, height].map(|side| side.ceil() as i32);
+        let [widest, tallest] = LARGEST_PIXELS;
+        let smallest = [width.min(widest), height.clamp(HEIGHT_PIXELS, tallest)];
+        if imp.smallest.replace(smallest) == smallest {
+            return;
+        }
+        if self.width() == 0 {
+            // Not laid out yet: what it is expected to be.
+            let [expected, _] = imp.size.get();
+            imp.size.set([expected.max(smallest[0]), smallest[1]]);
+        }
+        self.queue_resize();
     }
 
     /// Gives the tile of the output on `connector` the focus.
@@ -460,6 +499,8 @@ impl OutputPicture {
                 imp.drag.replace(None);
                 picture.queue_allocate();
                 picture.queue_draw();
+                // The outputs may need more or less room where they are now.
+                picture.tell_resized();
             }
         });
         self.add_controller(presses);

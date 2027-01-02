@@ -1002,7 +1002,7 @@ fn a_frames_preview_is_what_a_window_of_its_size_has(
             is_focused,
         }),
     );
-    let Reply::FramePreview { path, content } = reply else {
+    let Reply::FramePreview { path, content, .. } = reply else {
         panic!("not a frame: {reply:?}");
     };
     assert_eq!(
@@ -1062,13 +1062,13 @@ fn a_frame_too_narrow_for_its_buttons_has_none() {
             .any(|pixel| (pixel.red(), pixel.green(), pixel.blue()) == (0, 255, 0))
     };
     assert!(has_buttons("300x100"));
-    assert!(!has_buttons("90x100"));
+    assert!(!has_buttons("70x100"));
 }
 
 #[rstest]
 #[case::shown(true, 300, true)]
 #[case::not_shown(false, 300, false)]
-#[case::no_room(true, 50, false)]
+#[case::no_room(true, 30, false)]
 fn a_previewed_frame_has_a_stand_in_icon_where_windows_show_theirs(
     #[case] icon: bool,
     #[case] width: u32,
@@ -1116,6 +1116,71 @@ fn a_previewed_frame_has_a_stand_in_icon_where_windows_show_theirs(
         lightest - darkest > 32
     });
     assert_eq!(is_colored, has_icon);
+}
+
+#[test]
+fn a_frame_as_large_as_it_says_it_has_to_be_has_everything() {
+    const MARKED: &str = "[window.titlebar]\nheight = 20\n\
+                          [window.label]\ntext_color = \"#ff0000\"\n\
+                          [window.button]\nglyph_color = \"#00ff00\"\n\
+                          [window.handle]\nheight = 6\n";
+    let vaht = HeadlessVaht::start_with_config(
+        Path::new(EXECUTABLE),
+        &[
+            (
+                "settings.toml",
+                &format!(
+                    "style = \"marked\"\n{}",
+                    interface_variant("windows.frame = { icon = true, handle = true }")
+                ),
+            ),
+            ("styles/marked.toml", MARKED),
+        ],
+    );
+    let painted = |size: [u32; 2]| {
+        let reply = request(
+            &vaht,
+            &Request::FramePreview(FramePreviewRequest {
+                style: None,
+                style_options: [].into(),
+                output: None,
+                title: "HDMI-A-1".to_owned(),
+                size,
+                scale: 1.0,
+                is_focused: true,
+            }),
+        );
+        let Reply::FramePreview {
+            path,
+            content,
+            complete_size,
+        } = reply
+        else {
+            panic!("not a frame: {reply:?}");
+        };
+        let png = std::fs::read(&path).expect("the file was written before it is told of");
+        let frame = vaht_ui::raster::decode(&png, Path::new(&path)).expect("it is a PNG");
+        let count = |is_it: fn([u8; 3]) -> bool| {
+            frame
+                .pixels()
+                .iter()
+                .filter(|pixel| is_it([pixel.red(), pixel.green(), pixel.blue()]))
+                .count()
+        };
+        let title = count(|[red, green, blue]| red > 128 && green < 64 && blue < 64);
+        let buttons = count(|[red, green, blue]| green > 128 && red < 64 && blue < 64);
+        let below = size[1].cast_signed() - content.y - content.height;
+        (complete_size, title, buttons, below)
+    };
+    let large = painted([400, 300]);
+    let (complete_size, title, buttons, _) = large;
+    assert!(title > 0 && buttons > 0, "{large:?}");
+    assert_eq!(painted(complete_size), large, "as in a large one");
+    let [width, height] = complete_size;
+    let (_, narrower, ..) = painted([width - 4, height]);
+    assert!(narrower < title, "the title is cut");
+    let (.., lower) = painted([width, height - 2]);
+    assert!(lower < large.3, "the handle is left out");
 }
 
 #[rstest]

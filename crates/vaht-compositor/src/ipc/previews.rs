@@ -177,6 +177,8 @@ impl Compositor {
         Ok(Reply::FramePreview {
             path: path.to_string_lossy().into_owned(),
             content: area_info(painted.content),
+            complete_size: [painted.complete_size.w, painted.complete_size.h]
+                .map(i32::cast_unsigned),
         })
     }
 

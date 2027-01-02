@@ -378,8 +378,12 @@ async fn painted_frame(
     asked: &FramePreviewRequest,
 ) -> Result<FramePicture, String> {
     let request = Request::FramePreview(asked.clone());
-    let (path, content) = match connection.request(&request).await {
-        Ok(Reply::FramePreview { path, content }) => (path, content),
+    let (path, content, complete_size) = match connection.request(&request).await {
+        Ok(Reply::FramePreview {
+            path,
+            content,
+            complete_size,
+        }) => (path, content, complete_size),
         Ok(Reply::Error { message, .. }) => return Err(message),
         Ok(other) => return Err(unexpected(&other)),
         Err(error) => return Err(error.to_string()),
@@ -393,6 +397,7 @@ async fn painted_frame(
         texture,
         size: asked.size,
         content,
+        complete_size,
     })
 }
 

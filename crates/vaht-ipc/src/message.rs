@@ -909,6 +909,9 @@ pub enum Reply {
         path: String,
         /// Where the content goes in it, in logical pixels from its top left.
         content: crate::AreaDescription,
+        /// The smallest it can be, in logical pixels across and down, with
+        /// nothing left out: its whole title, icon, buttons and handle.
+        complete_size: [u32; 2],
     },
     /// The request was carried out.
     Done {},

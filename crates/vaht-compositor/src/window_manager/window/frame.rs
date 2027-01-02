@@ -717,6 +717,36 @@ impl Frame {
         self.handle.invalidate();
     }
 
+    /// Returns how wide the titlebar has to be, `height` tall, to show its
+    /// whole title beside its icon and buttons.
+    pub(crate) fn complete_titlebar_width(
+        &self,
+        height: u32,
+        style: &Style,
+        typesetter: &mut Typesetter,
+    ) -> u32 {
+        /// Wide enough for the buttons, which come before the title: what is
+        /// left is the title's.
+        const TRIED_WIDTH: u32 = 4096;
+        let titlebar = self.titlebar.content();
+        let size = vaht_ui::Size::new(TRIED_WIDTH, height);
+        let layout = Panel::lay_out(titlebar, size, style, typesetter);
+        let label = layout
+            .placed()
+            .iter()
+            .find(|placed| placed.element == StyleElement::Label)
+            .map_or(vaht_ui::Size::new(0, 0), |placed| placed.rect.size());
+        let label_style = style.element_style(StyleElement::Label, titlebar.state());
+        let icon = titlebar
+            .icon
+            .as_ref()
+            .map_or(0, |_| WidgetIcon::span(label.height));
+        let needed = typesetter.text_width(&titlebar.title, &label_style.text.font)
+            + label_style.padding.horizontal()
+            + icon;
+        TRIED_WIDTH - label.width + needed
+    }
+
     /// Paints the titlebar and the handle to fit `geometry`, if anything
     /// changed.
     pub(crate) fn paint(
