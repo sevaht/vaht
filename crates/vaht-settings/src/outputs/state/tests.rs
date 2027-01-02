@@ -762,7 +762,7 @@ fn outputs_kept_otherwise_than_the_profile_in_use_says_are_saved_or_set_back() {
 fn the_tabs_go_round_either_way() {
     let (mut state, _link) = window();
     act(&mut state, |state| state.show_tab(state.tab().after(1)));
-    assert_eq!(state.tab(), Tab::Style);
+    assert_eq!(state.tab(), Tab::Wallpaper);
     act(&mut state, |state| {
         state.show_tab(state.tab().after(Tab::ALL.len() - 1));
     });

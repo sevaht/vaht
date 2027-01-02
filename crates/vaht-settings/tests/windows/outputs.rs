@@ -29,14 +29,14 @@ fn the_tabs_go_round_with_control_and_tab_or_page_keys_and_control_w_closes() {
     window.wait_for_said(OPENED);
     let mut keyboard = desktop.keyboard();
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
-    window.wait_for_said("the Style tab is shown");
+    window.wait_for_said("the Wallpaper tab is shown");
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::PAGE_UP]);
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::PAGE_UP]);
     window.wait_for_said("the Profile tab is shown");
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::PAGE_DOWN]);
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::PAGE_DOWN]);
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::PAGE_DOWN]);
-    window.wait_for_said("the Wallpaper tab is shown");
+    window.wait_for_said("the Style tab is shown");
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::LETTER_W]);
     assert!(window.wait_for_exit().success(), "nothing to save");
 }
@@ -85,6 +85,7 @@ fn a_styles_font_opens_the_window_of_fonts_and_canceling_it_chooses_nothing() {
     desktop.wait_for_first_window();
     window.wait_for_said(OPENED);
     let mut keyboard = desktop.keyboard();
+    keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
     keyboard.type_chord(&[keys::LEFT_CONTROL, keys::TAB]);
     window.wait_for_said("the Style tab is shown");
     window.wait_for_said("the options of a style can be set");

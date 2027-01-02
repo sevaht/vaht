@@ -58,10 +58,10 @@ pub(crate) enum Tab {
     /// arranges them all.
     #[default]
     Layout,
-    /// The style.
-    Style,
     /// The wallpapers.
     Wallpaper,
+    /// The style.
+    Style,
     /// The interface variants.
     Interface,
     /// What the profile says besides its layout.
@@ -72,8 +72,8 @@ impl Tab {
     /// Every tab, in the order shown.
     pub(crate) const ALL: [Self; 5] = [
         Self::Layout,
-        Self::Style,
         Self::Wallpaper,
+        Self::Style,
         Self::Interface,
         Self::Profile,
     ];
@@ -82,8 +82,8 @@ impl Tab {
     pub(crate) const fn title(self) -> &'static str {
         match self {
             Self::Layout => "Layout",
-            Self::Style => "Style",
             Self::Wallpaper => "Wallpaper",
+            Self::Style => "Style",
             Self::Interface => "Interface",
             Self::Profile => "Profile",
         }

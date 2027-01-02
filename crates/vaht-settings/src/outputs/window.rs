@@ -284,8 +284,8 @@ impl OutputsWindow {
     fn pages(&self) -> [(Tab, &gtk::Box); 5] {
         [
             (Tab::Layout, self.layout.widget()),
-            (Tab::Style, self.style.widget()),
             (Tab::Wallpaper, self.wallpaper.widget()),
+            (Tab::Style, self.style.widget()),
             (Tab::Interface, self.interface.widget()),
             (Tab::Profile, self.profile.widget()),
         ]

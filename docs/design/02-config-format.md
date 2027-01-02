@@ -1370,7 +1370,8 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   it keeps its size during a drag. Past that, buttons are left out that would
   leave less than a fourth of the titlebar, and the handle where the frame would
   take more than half of the output's height with it. An output whose frame
-  would without it too, or cannot be painted, is a plain rectangle. Five tabs follow:
+  would without it too, or cannot be painted, is a plain rectangle.
+  Five tabs follow, in the order Layout, Wallpaper, Style, Interface and Profile:
   - **Layout:** the output selected: on or off, mode, scale, rotation,
     position and the primary place; with the picture, how the profile sets
     the outputs up.
