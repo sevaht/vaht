@@ -137,6 +137,12 @@ fn a_profile_is_made_changed_and_removed_keeping_the_files_comments() {
     assert!(error.contains("cycel"), "{error}");
 
     done(&vaht, &["profiles", "remove", "television"]);
+    let find_by = |key| done(&vaht, &["profiles", "find-by", "desk", "HEADLESS-1", key]);
+    find_by("display");
+    let shown = done(&vaht, &["profiles", "show"]);
+    assert!(shown.contains("\"make\""), "{shown}");
+    assert!(!shown.contains("\"connector\""), "{shown}");
+    find_by("connector");
     let text = std::fs::read_to_string(vaht.config_directory().join("outputs.toml"))
         .expect("outputs.toml is there");
     assert_eq!(

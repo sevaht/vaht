@@ -7,6 +7,7 @@
 //! about it). Reordering and removing profiles move only the second.
 
 mod computers;
+mod found_by;
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, Value};
 use vaht_ipc::{ConfigEdit, ConfigFile, ProfileFields, ProfileOutput};
@@ -150,6 +151,7 @@ impl<'document> ProfileList<'document> {
         Self::set_carried(table, "wallpaper", fields.wallpaper.as_deref())?;
         Self::set_carried(table, "interface", fields.interface.as_deref())?;
         Self::set_connections(table, &fields.when_connected, matches);
+        found_by::set_by_connector(table, &fields.by_connector, matches);
         Ok(())
     }
 
@@ -213,21 +215,7 @@ impl<'document> ProfileList<'document> {
             table.remove("when_connected");
             return;
         }
-        let read = |key: &str| -> Vec<Option<OutputMatcher>> {
-            table
-                .get(key)
-                .and_then(Item::as_array)
-                .into_iter()
-                .flatten()
-                .map(|entry| {
-                    let entry = entry.as_inline_table()?;
-                    let matcher = entry
-                        .get("match")
-                        .map_or(Some(entry), Value::as_inline_table);
-                    OutputMatcher::of_written(matcher?)
-                })
-                .collect()
-        };
+        let read = |key: &str| found_by::matchers(table, key);
         let listed = read("when_connected");
         let written: Vec<OutputMatcher> = listed
             .iter()
@@ -469,6 +457,8 @@ impl<'document> ProfileList<'document> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use vaht_ipc::{Look, Wallpapers};
 
     use super::*;
@@ -526,6 +516,7 @@ profile_applied = \"true\"
             computers: None,
             is_cycled: true,
             when_connected: when_connected.iter().map(|&name| name.to_owned()).collect(),
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -655,6 +646,7 @@ profile_applied = \"true\"
             computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: Some(Look {
                 style: Some("red".to_owned()),
@@ -679,6 +671,7 @@ profile_applied = \"true\"
             computers: None,
             is_cycled: false,
             when_connected: vec!["HDMI-A-1".to_owned()],
+            by_connector: BTreeSet::new(),
             audio: vec!["alsa_output\\.usb-.*".to_owned()],
             look: None,
             wallpaper: None,
@@ -696,6 +689,7 @@ profile_applied = \"true\"
             computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -753,6 +747,7 @@ profile_applied = \"true\"
             computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: Some(Box::new(wallpapers.clone())),

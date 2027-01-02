@@ -103,6 +103,12 @@ impl OutputProfile {
                     .iter()
                     .map(OutputMatcher::to_string)
                     .collect(),
+                by_connector: self
+                    .outputs
+                    .iter()
+                    .filter_map(|entry| entry.matcher.connector_alone())
+                    .map(str::to_owned)
+                    .collect(),
                 audio: self.audio.clone(),
                 look: self.look.clone(),
                 wallpaper: self.wallpaper.clone().map(Box::new),

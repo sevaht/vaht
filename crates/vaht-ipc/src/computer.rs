@@ -349,6 +349,8 @@ impl KnownComputer {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use rstest::rstest;
 
     use super::*;
@@ -417,6 +419,7 @@ mod tests {
                 computers: names.map(computers),
                 is_cycled: true,
                 when_connected: Vec::new(),
+                by_connector: BTreeSet::new(),
                 audio: Vec::new(),
                 look: None,
                 wallpaper: None,

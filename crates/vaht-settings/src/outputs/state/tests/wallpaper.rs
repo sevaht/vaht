@@ -78,7 +78,7 @@ fn an_output_made_as_the_default_has_its_own_wallpaper_taken_away() {
 fn a_workspace_is_chosen_from_the_list_and_given_its_own_wallpaper() {
     let (mut state, link) = window_on_tab(&json!({}));
     let titles: Vec<String> = state
-        .workspace_choices(&std::collections::BTreeSet::new())
+        .workspace_choices(&BTreeSet::new())
         .into_iter()
         .map(|choice| choice.title)
         .collect();

@@ -334,6 +334,8 @@ vaht outputs set DP-1 --mode 2560x1440@144 --scale 1.25 --primary
 vaht outputs set DP-1 --transform 90 --revert-after 15
 vaht profiles save desk
 vaht profiles apply desk
+# Whatever display is on HDMI-A-1, such as a projector; `display` undoes it:
+vaht profiles find-by desk HDMI-A-1 connector
 # For a configuration several computers share: which ones a profile is for.
 vaht profiles set desk computers '["legion"]'
 vaht computer name legion-office

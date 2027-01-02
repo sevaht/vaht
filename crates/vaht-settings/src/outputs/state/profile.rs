@@ -2,7 +2,7 @@
 //! applies itself, its audio sinks and what it carries.
 
 use vaht_audio::{Sink, select};
-use vaht_ipc::ProfileFields;
+use vaht_ipc::{OutputKey, ProfileFields};
 use vaht_settings_model::outputs::summary::{self, SummaryLine};
 use vaht_settings_model::outputs::{Carry, Part};
 
@@ -77,6 +77,13 @@ impl<L: Link> Outputs<L> {
                 fields.when_connected.push(name.to_owned());
             }
         });
+    }
+
+    /// Has the selected profile find the selected output by what `key` says.
+    pub(crate) fn find_selected_by(&mut self, key: OutputKey) {
+        if let Some(connector) = self.output.clone() {
+            self.model.set_found_by(&connector, key);
+        }
     }
 
     /// Returns what the output the selected profile names `name` is called: with

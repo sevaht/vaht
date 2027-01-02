@@ -21,7 +21,7 @@ use vaht_ipc::DisplayNames;
 use self::arrangement::Arrangement;
 use crate::config::{
     HdrRequest, LidClosed, LiveOutput, OutputEntry, OutputIdentity, OutputPlan, OutputProfile,
-    OutputSettings, OutputTransform, SmithayTransform, Vrr, WantedMode,
+    OutputSettings, OutputTransform, OwnedIdentity, SmithayTransform, Vrr, WantedMode,
 };
 
 /// What only the backend can do to an output.
@@ -1098,31 +1098,6 @@ impl Outputs {
             to.x.clamp(area.loc.x, right),
             to.y.clamp(area.loc.y, bottom),
         ))
-    }
-}
-
-/// What identifies an output, owned: see [`OutputIdentity`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct OwnedIdentity {
-    /// The connector's name.
-    pub(crate) connector: String,
-    /// The display's manufacturer.
-    pub(crate) make: String,
-    /// The display's model.
-    pub(crate) model: String,
-    /// The display's serial number.
-    pub(crate) serial: String,
-}
-
-impl OwnedIdentity {
-    /// Returns it borrowed, as a matcher takes it.
-    pub(crate) fn as_identity(&self) -> OutputIdentity<'_> {
-        OutputIdentity {
-            connector: &self.connector,
-            make: &self.make,
-            model: &self.model,
-            serial: &self.serial,
-        }
     }
 }
 

@@ -3,12 +3,13 @@
 //! That is outputs' modes and turns, arrangements to try, and output profiles
 //! to change.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Computers, ConfigEdit, Interface, Look, ModeDescription, Wallpapers};
+use crate::{Computers, ConfigEdit, Interface, Look, ModeDescription, OutputKey, Wallpapers};
 
 /// How an output is turned, clockwise, and whether it is mirrored first.
 ///
@@ -355,6 +356,13 @@ pub struct ProfileFields {
     /// for this computer whose outputs are all connected, the one listing most
     /// applies, and of those listing as many, one naming this computer.
     pub when_connected: Vec<String>,
+    /// The connectors it turns on whatever display is on them.
+    ///
+    /// Each is one that an entry of its `outputs` names alone. It finds the
+    /// others by what their display is. One not connected that is taken out
+    /// stays, as there is no display to find it by.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub by_connector: BTreeSet<String>,
     /// The audio sinks it prefers, as patterns on their names, best first.
     pub audio: Vec<String>,
     /// How the outputs look while it is in use; without it, as the settings
@@ -382,7 +390,7 @@ pub enum ProfileEdit {
         /// The profile's name.
         name: String,
         /// What it says besides its layout.
-        fields: ProfileFields,
+        fields: Box<ProfileFields>,
         /// Its layout.
         layout: ProfileLayout,
     },
@@ -405,6 +413,16 @@ pub enum ProfileEdit {
         /// What to change, in order. A key is one of the profile's own, such as
         /// `audio`; its name is changed with [`ProfileEdit::Rename`].
         edits: Vec<ConfigEdit>,
+    },
+    /// Has the profile `name` find the connected output `connector`, one it
+    /// turns on, by what `key` says.
+    FindBy {
+        /// The profile's name.
+        name: String,
+        /// The output.
+        connector: String,
+        /// Its display or its connector.
+        key: OutputKey,
     },
     /// Gives the profile `from` the name `to`.
     Rename {

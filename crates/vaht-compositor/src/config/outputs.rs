@@ -21,7 +21,7 @@ use vaht_ipc::ThisComputer;
 use super::schema::bounded_integer;
 
 pub(crate) use self::document::OutputChanges;
-pub(crate) use self::matching::{OutputIdentity, OutputMatcher, OutputMatches};
+pub(crate) use self::matching::{OutputIdentity, OutputMatcher, OutputMatches, OwnedIdentity};
 pub(crate) use self::profile::{OutputHooks, OutputProfile};
 pub(crate) use vaht_ipc::{OutputTransform, Vrr, WantedMode};
 

@@ -9,7 +9,7 @@
 //! that profile, as it would set the outputs up: nothing changes until it is
 //! saved, and the outputs stay as they are.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use vaht_ipc::{
@@ -22,6 +22,7 @@ use super::{Arrangement, ProfileArrangement};
 
 mod auto_apply;
 mod computers;
+mod found_by;
 mod saving;
 
 pub use auto_apply::{AutoApply, Outranking};
@@ -250,6 +251,7 @@ impl OutputsWindow {
             .selected
             .as_ref()
             .is_some_and(|name| !profiles.iter().any(|profile| &profile.name == name));
+        self.follow_outputs_in_draft(&profiles);
         self.profiles = profiles;
         self.applied.clone_from(&applied);
         if is_newly_applied || is_gone {
@@ -365,6 +367,7 @@ impl OutputsWindow {
             computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -403,6 +406,8 @@ impl OutputsWindow {
                     .filter(|output| output.setup.is_enabled)
                     .map(|output| output.connector().to_owned())
                     .collect(),
+                // It finds the outputs as the one shown does.
+                by_connector: self.fields().by_connector,
                 ..Self::default_fields()
             },
             NewSettings::Shown => {
@@ -428,7 +433,7 @@ impl OutputsWindow {
         self.draft = None;
         Some(ProfileEdit::Save {
             name: name.to_owned(),
-            fields,
+            fields: Box::new(fields),
             layout,
         })
     }

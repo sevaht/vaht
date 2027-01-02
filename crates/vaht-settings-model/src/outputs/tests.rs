@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use vaht_ipc::{
@@ -131,6 +132,7 @@ fn profile(name: &str, is_applied: bool, missing: &[&str]) -> ProfileDescription
             computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -574,13 +576,14 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
         computers: None,
         is_cycled: false,
         when_connected: Vec::new(),
+        by_connector: BTreeSet::new(),
         audio: vec!["bluez".to_owned()],
         look: None,
         wallpaper: None,
         interface: None,
     });
     let saved = |edit: Option<ProfileEdit>| match edit {
-        Some(ProfileEdit::Save { name, fields, .. }) => (name, fields),
+        Some(ProfileEdit::Save { name, fields, .. }) => (name, *fields),
         other => panic!("a save: {other:?}"),
     };
     let (name, fields) = saved(outputs.save_new("plain", NewSettings::Default));
@@ -591,6 +594,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
             computers: None,
             is_cycled: true,
             when_connected: vec!["A".to_owned(), "B".to_owned()],
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
@@ -602,6 +606,7 @@ fn a_new_profile_starts_with_default_settings_or_a_copy_of_those_shown() {
         computers: None,
         is_cycled: false,
         when_connected: Vec::new(),
+        by_connector: BTreeSet::new(),
         audio: vec!["bluez".to_owned()],
         look: None,
         wallpaper: None,

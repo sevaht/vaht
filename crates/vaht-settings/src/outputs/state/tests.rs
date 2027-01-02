@@ -4,7 +4,7 @@
 //! what is sent, and what the window then shows.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -107,7 +107,7 @@ fn saved_fields(link: &FakeLink) -> (String, ProfileFields) {
     let ProfileEdit::Save { name, fields, .. } = last_profile_edit(link) else {
         panic!("a save: {:?}", link.sent.borrow());
     };
-    (name, fields)
+    (name, *fields)
 }
 
 /// Returns the path written as `text`.
@@ -193,6 +193,7 @@ fn profile(name: &str, is_applied: bool, audio: &[&str]) -> ProfileDescription {
             computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
+            by_connector: BTreeSet::new(),
             audio: audio.iter().map(|&pattern| pattern.to_owned()).collect(),
             look: None,
             wallpaper: None,
@@ -640,6 +641,80 @@ fn the_outputs_that_apply_a_profile_are_ticked_and_those_it_turns_on_are_fixed()
     for name in ["HDMI-A-1", "TV-1"] {
         assert_eq!(state.connection(name), (true, true), "{name} is turned on");
     }
+}
+
+/// Returns what vaht says with a display of its own kind on DP-2, the profile in
+/// use finding it by what `label` calls it.
+fn reading_with_a_dell(label: &str) -> Reading {
+    let mut told = reading(&json!({}));
+    for output in &mut told.outputs {
+        if output.connector == "DP-2" {
+            "Dell Inc.".clone_into(&mut output.make);
+        }
+    }
+    let office = &mut told.profiles[0];
+    office.layout[1].label = label.to_owned();
+    office.fields.when_connected = vec!["HDMI-A-1".to_owned(), label.to_owned()];
+    if label == "DP-2" {
+        office.fields.by_connector.insert(label.to_owned());
+    }
+    told
+}
+
+#[test]
+fn a_profile_finds_an_output_by_its_connector_once_that_is_chosen_and_saved() {
+    let (mut state, link) = window_of(reading_with_a_dell("Dell Inc. Model"));
+    act(&mut state, |state| state.select_output("DP-2"));
+    assert_eq!(state.model().found_by("DP-2"), Some(OutputKey::Display));
+    act(&mut state, |state| {
+        state.find_selected_by(OutputKey::Connector);
+    });
+    assert_eq!(state.model().found_by("DP-2"), Some(OutputKey::Connector));
+    assert_eq!(state.unsaved_list(), "profile settings");
+    act(&mut state, Outputs::save);
+    let (_, fields) = saved_fields(&link);
+    assert_eq!(fields.by_connector, BTreeSet::from(["DP-2".to_owned()]));
+
+    link.tell(Update::Reading(Box::new(reading_with_a_dell("DP-2"))));
+    act(&mut state, |_| {});
+    assert_eq!(state.unsaved_list(), "", "as the file now says");
+    assert_eq!(state.model().found_by("DP-2"), Some(OutputKey::Connector));
+}
+
+#[test]
+fn an_output_found_by_its_connector_leaves_nothing_unsaved_once_it_is_off() {
+    let (mut state, link) = window_of(reading_with_a_dell("DP-2"));
+    act(&mut state, |state| {
+        state.edit_fields(|fields| fields.is_cycled = false);
+    });
+    let mut saved = reading_with_a_dell("DP-2");
+    saved.outputs[1].is_enabled = false;
+    let office = &mut saved.profiles[0];
+    office.fields.is_cycled = false;
+    office.fields.by_connector.clear();
+    office.layout[1].entry = None;
+    office.layout[1].is_enabled = false;
+    link.tell(Update::Reading(Box::new(saved)));
+    act(&mut state, |_| {});
+    assert_eq!(state.unsaved_list(), "");
+}
+
+#[test]
+fn what_a_profile_finds_an_output_by_is_offered_only_where_there_is_a_choice() {
+    let (mut state, _link) = window_of(reading(&json!({})));
+    assert_eq!(
+        state.model().found_by("DP-2"),
+        None,
+        "two that are the same"
+    );
+    (state, _) = window_of(reading_with_a_dell("DP-2"));
+    assert!(state.model().found_by("DP-2").is_some());
+    act(&mut state, |state| {
+        state.arrange(|arrangement| arrangement.set_enabled("DP-2", false));
+    });
+    assert_eq!(state.model().found_by("DP-2"), None, "turned off");
+    act(&mut state, |state| state.choose_profile(None));
+    assert_eq!(state.model().found_by("HDMI-A-1"), None, "no profile");
 }
 
 #[test]

@@ -216,6 +216,16 @@ impl Compositor {
             ProfileEdit::Change { name, edits } => {
                 self.change_profiles(|profiles| profiles.change(&name, &edits))?;
             }
+            ProfileEdit::FindBy {
+                name,
+                connector,
+                key,
+            } => {
+                let matches = self.output_matches(&name);
+                self.change_profiles(|profiles| {
+                    profiles.find_by(&name, &connector, key, &matches)
+                })?;
+            }
             ProfileEdit::Rename { from, to } => {
                 let to = to.trim();
                 self.change_profiles(|profiles| profiles.rename(&from, to))?;

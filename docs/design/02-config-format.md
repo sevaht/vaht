@@ -1513,7 +1513,14 @@ primary_output_changed = "~/bin/on-primary"    # the output's connector as $1
   taken for this one's. The connector is added only where another connected
   display is the same, and is used alone for one that does not say its make or
   model. The serial number is never written: it is personal, and the file may be
-  published. A match already written stays as it is.
+  published. A match already written stays as it is, until the other kind is
+  chosen: the Layout tab's "Profile finds it by", which is written when the
+  profile is saved, and `vaht profiles find-by desk HDMI-A-1 connector` (or
+  `display`), which writes at once. Found by its connector, `{ connector =
+  "HDMI-A-1" }`, an output is whatever display is there, on any computer that
+  reads the file. Both change the output's match in `outputs`, `when_connected`
+  and `primary`, and only for one connected whose display tells it from the
+  others. Over IPC it is the profile's `by_connector`, and the edit `find-by`.
 - **Over IPC (built).** `profiles` describes them, each with its `layout`
   (every entry of its `outputs` with the connected output it matches, if one
   does, then each connected output it turns off), and the look and wallpapers

@@ -8,10 +8,15 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use crate::OutputDescription;
 
-/// What the table of a new choice for one output is named after.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// What one output is known by: in the name of the table of a new choice for it,
+/// and in what a profile finds it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 pub enum OutputKey {
     /// Its display where that tells it from the others, so that the choice
     /// follows the display to any connector.
@@ -19,6 +24,20 @@ pub enum OutputKey {
     Display,
     /// Its connector, whatever display is on it.
     Connector,
+}
+
+impl OutputKey {
+    /// Both.
+    pub const ALL: [Self; 2] = [Self::Display, Self::Connector];
+
+    /// Returns how a command writes this one.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Display => "display",
+            Self::Connector => "connector",
+        }
+    }
 }
 
 /// What the display on each output is called, for those that say what they are.

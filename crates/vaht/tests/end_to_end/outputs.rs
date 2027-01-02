@@ -3,6 +3,7 @@
 //! Each shows its own part of the layout, which runs from the left in the order
 //! the backend finds them, and windows move from one to the next.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -1223,6 +1224,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
         computers: None,
         is_cycled: false,
         when_connected: Vec::new(),
+        by_connector: BTreeSet::new(),
         audio: vec!["hdmi".to_owned()],
         look: None,
         wallpaper: None,
@@ -1242,7 +1244,7 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
     });
     edit(ProfileEdit::Save {
         name: "desk".to_owned(),
-        fields: fields.clone(),
+        fields: Box::new(fields.clone()),
         layout: ProfileLayout::Unchanged,
     });
     edit(ProfileEdit::Move {
@@ -1267,15 +1269,16 @@ fn profiles_are_described_applied_and_changed_in_place_over_ipc() {
     assert_eq!(request(&vaht, &turn_second_off(None)), Reply::Done {});
     edit(ProfileEdit::Save {
         name: "left".to_owned(),
-        fields: ProfileFields {
+        fields: Box::new(ProfileFields {
             computers: None,
             is_cycled: true,
             when_connected: Vec::new(),
+            by_connector: BTreeSet::new(),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
             interface: None,
-        },
+        }),
         layout: ProfileLayout::AsTheOutputsAre,
     });
     assert_eq!(outputs_on(&vaht), ["*HEADLESS-1"]);
@@ -1320,15 +1323,16 @@ fn an_arrangement_made_by_hand_and_saved_keeps_what_the_profile_asked_of_the_out
     }
     let edit = ProfileEdit::Save {
         name: "desk".to_owned(),
-        fields: ProfileFields {
+        fields: Box::new(ProfileFields {
             computers: None,
             is_cycled: true,
             when_connected: vec!["HEADLESS-1".to_owned()],
+            by_connector: BTreeSet::from(["HEADLESS-1".to_owned()]),
             audio: Vec::new(),
             look: None,
             wallpaper: None,
             interface: None,
-        },
+        }),
         layout: ProfileLayout::AsTheOutputsAre,
     };
     assert_eq!(
@@ -1513,7 +1517,7 @@ fn wallpapers_saved_into_a_profile_are_what_it_sets_the_next_time_it_is_used() {
     let save = Request::EditProfiles {
         edit: ProfileEdit::Save {
             name: "tv".to_owned(),
-            fields,
+            fields: Box::new(fields),
             layout: ProfileLayout::Unchanged,
         },
     };
@@ -1634,7 +1638,7 @@ fn interface_variants_saved_into_a_profile_are_written_to_it() {
     let save = Request::EditProfiles {
         edit: ProfileEdit::Save {
             name: "tv".to_owned(),
-            fields: fields.clone(),
+            fields: Box::new(fields.clone()),
             layout: ProfileLayout::Unchanged,
         },
     };
@@ -1699,7 +1703,7 @@ fn a_profile_not_in_use_is_described_and_given_a_layout_without_the_outputs_chan
     let reloads = vaht.logged_count("configuration reloaded");
     let edit = ProfileEdit::Save {
         name: "tv".to_owned(),
-        fields: tv.fields.clone(),
+        fields: Box::new(tv.fields.clone()),
         layout: ProfileLayout::Given {
             outputs: layout,
             copied_from: None,
@@ -1742,10 +1746,10 @@ fn a_copy_of_a_profile_finds_its_outputs_as_it_does_those_not_connected_too() {
     assert_eq!(couch.missing, ["Acme TV"]);
     let edit = ProfileEdit::Save {
         name: "mine".to_owned(),
-        fields: ProfileFields {
+        fields: Box::new(ProfileFields {
             computers: None,
             ..couch.fields.clone()
-        },
+        }),
         layout: ProfileLayout::Given {
             outputs: couch.layout.clone(),
             copied_from: Some("couch".to_owned()),

@@ -6,8 +6,8 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use clap::builder::PossibleValuesParser;
 use clap::builder::TypedValueParser as _;
 use vaht_ipc::{
-    ConfigEdit, ConfigFile, ConfigPath, OutputChange, OutputTransform, ProfileEdit, Request, Vrr,
-    WantedMode,
+    ConfigEdit, ConfigFile, ConfigPath, OutputChange, OutputKey, OutputTransform, ProfileEdit,
+    Request, Vrr, WantedMode,
 };
 
 use super::{parse_config_path, value_of};
@@ -247,6 +247,18 @@ pub enum ProfilesCommand {
         #[arg(value_parser = parse_config_path)]
         key: ConfigPath,
     },
+    /// Chooses what a profile finds an output by: its display, on any connector,
+    /// or its connector, with any display: `vaht profiles find-by desk HDMI-A-1
+    /// connector`.
+    FindBy {
+        /// The profile's name.
+        name: String,
+        /// The output, by connector: one connected that the profile turns on.
+        output: String,
+        /// What it is found by.
+        #[arg(value_parser = ProfilesCommand::output_keys())]
+        key: OutputKey,
+    },
     /// Gives a profile another name.
     Rename {
         /// Its name.
@@ -272,6 +284,16 @@ impl ProfilesCommand {
     /// Reads a profile given to `put`.
     fn profile(text: &str) -> Result<serde_json::Map<String, serde_json::Value>, String> {
         serde_json::from_str(text).map_err(|error| error.to_string())
+    }
+
+    /// Reads a choice of [`OutputKey`] by its name.
+    fn output_keys() -> impl clap::builder::TypedValueParser<Value = OutputKey> {
+        PossibleValuesParser::new(OutputKey::ALL.map(OutputKey::name)).try_map(|name| {
+            OutputKey::ALL
+                .into_iter()
+                .find(|key| key.name() == name)
+                .ok_or("neither `display` nor `connector`")
+        })
     }
 
     /// Returns the request as the protocol writes it.
@@ -303,6 +325,11 @@ impl ProfilesCommand {
             Self::Unset { name, key } => ProfileEdit::Change {
                 name,
                 edits: vec![ConfigEdit::Unset { path: key }],
+            },
+            Self::FindBy { name, output, key } => ProfileEdit::FindBy {
+                name,
+                connector: output,
+                key,
             },
             Self::Rename { from, to } => ProfileEdit::Rename { from, to },
             Self::Remove { name } => ProfileEdit::Delete { name },

@@ -613,7 +613,7 @@ impl OutputsWindow {
             };
             ProfileEdit::Save {
                 name: profile.name.clone(),
-                fields: self.fields_to_save(),
+                fields: Box::new(self.fields_to_save()),
                 layout,
             }
         });

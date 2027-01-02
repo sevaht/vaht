@@ -4,9 +4,10 @@
 use std::rc::Weak;
 
 use gtk::prelude::*;
-use vaht_ipc::{ModeDescription, OutputTransform};
+use vaht_ipc::{ModeDescription, OutputKey, OutputTransform};
 use vaht_settings_model::outputs::ArrangedOutput;
 
+use super::scoped::OUTPUT_KEYS;
 use super::{OutputsWindow, changed};
 use crate::outputs::link::VahtLink;
 use crate::outputs::state::Outputs;
@@ -49,6 +50,43 @@ pub(super) struct LayoutTab {
     position_note: gtk::Label,
     /// Whether it is the primary one.
     primary: gtk::CheckButton,
+    /// What the selected profile finds it by.
+    found_by: FoundBy,
+}
+
+/// What the selected profile finds an output by: its display or its connector.
+#[derive(Debug)]
+struct FoundBy {
+    /// What names the list.
+    name: gtk::Label,
+    /// The list.
+    list: ChoiceList<OutputKey>,
+}
+
+impl FoundBy {
+    /// Returns that of `window`, on line `line` of `grid`.
+    fn new(window: &Weak<OutputsWindow>, grid: &gtk::Grid, line: i32) -> Self {
+        let weak = Weak::clone(window);
+        let list = ChoiceList::new(move |key| {
+            changed(&weak, |state| state.find_selected_by(key));
+        });
+        list.widget().set_tooltip_text(Some(
+            "Whether the profile sets up this display wherever it is connected, or whatever \
+             display is on this connector",
+        ));
+        let name = named(grid, line, "Profile finds it by", list.widget());
+        Self { name, list }
+    }
+
+    /// Shows `key`; none hides it, as there is nothing to choose.
+    fn show(&self, key: Option<OutputKey>) {
+        self.name.set_visible(key.is_some());
+        self.list.widget().set_visible(key.is_some());
+        if let Some(key) = key {
+            let keys = OUTPUT_KEYS.map(|(key, title)| Choice::of(key, title.to_owned()));
+            self.list.show(keys.into(), &key);
+        }
+    }
 }
 
 impl LayoutTab {
@@ -131,6 +169,7 @@ impl LayoutTab {
             }
         });
         settings.attach(&primary, 0, 7, 2, 1);
+        let found_by = FoundBy::new(window, &settings, 8);
         root.append(&title);
         root.append(&on);
         root.append(&settings);
@@ -148,6 +187,7 @@ impl LayoutTab {
             down,
             position_note,
             primary,
+            found_by,
         }
     }
 
@@ -194,6 +234,8 @@ impl LayoutTab {
         );
         self.show_position(state, output);
         self.primary.set_active(setup.is_primary);
+        self.found_by
+            .show(state.model().found_by(output.connector()));
     }
 
     /// Shows the resolutions `output` has, and its refresh rates at the one

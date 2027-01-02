@@ -138,8 +138,9 @@ them when a pull changes them.
   too, as in `[outputs."Dell Inc. DELL E2416H"]`. Both are right on any
   connector, and say nothing of another computer's `DP-2`. A connector's name is
   written only for a display that does not say what it is, beside another that is
-  the same, or where you ask for it (**An output's own is for** in the window,
-  `set-style --connector`); it then applies on every computer.
+  the same, or where you ask for it (**An output's own is for** and **Profile
+  finds it by** in the window, `set-style --connector`, `vaht profiles
+  find-by`); it then applies on every computer.
 - **A profile can be for some computers only:** `computers = ["legion"]`, or **Used
   on** in the Output settings window's Profile tab. The others skip it, but it can
   be changed, renamed and deleted from any of them.

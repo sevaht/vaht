@@ -141,8 +141,8 @@ impl TargetNote {
     }
 }
 
-/// What an output's own choices are made for, with what the tabs call each.
-const OUTPUT_KEYS: [(OutputKey, &str); 2] = [
+/// What an output can be known by, with what the tabs call each.
+pub(super) const OUTPUT_KEYS: [(OutputKey, &str); 2] = [
     (OutputKey::Display, "Its display, on any connector"),
     (OutputKey::Connector, "Its connector, with any display"),
 ];

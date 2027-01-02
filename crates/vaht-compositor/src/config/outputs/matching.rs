@@ -8,7 +8,7 @@
 use std::fmt;
 
 use toml_edit::InlineTable;
-use vaht_ipc::DisplayNames;
+use vaht_ipc::{DisplayNames, OutputKey};
 
 use super::OutputProfile;
 
@@ -54,6 +54,41 @@ pub(crate) struct OutputIdentity<'output> {
     pub(crate) serial: &'output str,
 }
 
+/// What identifies an output, owned: see [`OutputIdentity`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OwnedIdentity {
+    /// The connector's name.
+    pub(crate) connector: String,
+    /// The display's manufacturer.
+    pub(crate) make: String,
+    /// The display's model.
+    pub(crate) model: String,
+    /// The display's serial number.
+    pub(crate) serial: String,
+}
+
+impl OwnedIdentity {
+    /// Returns `identity`, owned.
+    fn of(identity: OutputIdentity<'_>) -> Self {
+        Self {
+            connector: identity.connector.to_owned(),
+            make: identity.make.to_owned(),
+            model: identity.model.to_owned(),
+            serial: identity.serial.to_owned(),
+        }
+    }
+
+    /// Returns it borrowed, as a matcher takes it.
+    pub(crate) fn as_identity(&self) -> OutputIdentity<'_> {
+        OutputIdentity {
+            connector: &self.connector,
+            make: &self.make,
+            model: &self.model,
+            serial: &self.serial,
+        }
+    }
+}
+
 /// How closely a matcher says which output it is for, the closer the greater.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Precision {
@@ -70,8 +105,8 @@ pub(crate) struct OutputMatches(Vec<OutputMatch>);
 /// How a saved profile names one connected output.
 #[derive(Debug, Clone)]
 struct OutputMatch {
-    /// Its connector's name.
-    connector: String,
+    /// What it is.
+    identity: OwnedIdentity,
     /// The display, as a matcher giving its make and model says it.
     ///
     /// None for one that does not say what it is.
@@ -91,7 +126,7 @@ impl OutputMatches {
             connected
                 .iter()
                 .map(|output| OutputMatch {
-                    connector: output.connector.to_owned(),
+                    identity: OwnedIdentity::of(*output),
                     display: DisplayNames::name_of(output.make, output.model),
                     matcher: named.iter().find(|(_, found)| found == output).map_or_else(
                         || OutputMatcher::for_output(*output, connected),
@@ -108,7 +143,7 @@ impl OutputMatches {
     pub(crate) fn of_connector(&self, connector: &str) -> OutputMatcher {
         self.0
             .iter()
-            .find(|output| output.connector == connector)
+            .find(|output| output.identity.connector == connector)
             .map_or_else(
                 || OutputMatcher::for_connector(connector),
                 |output| output.matcher.clone(),
@@ -121,11 +156,32 @@ impl OutputMatches {
         self.0
             .iter()
             .find(|output| {
-                output.connector == name
+                output.identity.connector == name
                     || output.matcher.to_string() == name
                     || output.display.as_deref() == Some(name)
             })
             .map(|output| output.matcher.clone())
+    }
+
+    /// Returns what the output on `connector` is found by as `key` says, if it
+    /// is connected.
+    pub(crate) fn by(&self, connector: &str, key: OutputKey) -> Option<OutputMatcher> {
+        let connected = self.identities();
+        let output = connected
+            .iter()
+            .find(|output| output.connector == connector)?;
+        Some(match key {
+            OutputKey::Display => OutputMatcher::for_output(*output, &connected),
+            OutputKey::Connector => OutputMatcher::for_connector(connector),
+        })
+    }
+
+    /// Returns the connected outputs.
+    pub(crate) fn identities(&self) -> Vec<OutputIdentity<'_>> {
+        self.0
+            .iter()
+            .map(|output| output.identity.as_identity())
+            .collect()
     }
 }
 
@@ -193,6 +249,14 @@ impl OutputMatcher {
             .unwrap_or_else(|| self.to_string())
     }
 
+    /// Returns the connector it names if that is all it says, whatever display
+    /// is on it.
+    pub(crate) fn connector_alone(&self) -> Option<&str> {
+        self.connector
+            .as_deref()
+            .filter(|_| self.precision().display_parts == 0)
+    }
+
     /// Returns it as a file writes it.
     pub(crate) fn to_written(&self) -> InlineTable {
         [
@@ -212,7 +276,7 @@ impl OutputMatcher {
     /// Of two displays that are the same, one is thus each of two entries for
     /// such a display. The entries saying most choose first, so that one naming
     /// a connector gets that one; of those saying as much, the first written.
-    pub(super) fn assign<'output>(
+    pub(crate) fn assign<'output>(
         matchers: &[&Self],
         connected: &[OutputIdentity<'output>],
     ) -> Vec<Option<OutputIdentity<'output>>> {
@@ -248,6 +312,9 @@ impl OutputMatcher {
             /// The matcher.
             matcher: OutputMatcher,
         }
+        // Without the line it may be on in a list, and a comment there.
+        let mut written = written.clone();
+        written.decor_mut().clear();
         toml::from_str::<Written>(&format!("matcher = {written}"))
             .ok()
             .map(|written| written.matcher)
